@@ -30,7 +30,8 @@
       "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
       "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/coming-up/vehicle cards, vehicle page with tabs overview|service|fuel|charging|dates via ?tab=, service search ?q= and category ?cat=, status page; SVG economy chart)",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
-      "src/main/resources/static/app.css (theme variables, light/dark, responsive), static/logo.png and favicon.png (from the Garage app icon)"
+      "src/main/resources/static/app.css (theme variables, light/dark, responsive), static/logo.png and favicon.png (from the Garage app icon)",
+      "src/main/resources/static/app.js (only script: password show/hide eye; pages work without it; CSP script-src 'self')"
     ],
     "export": [
       "Main.kt /export/{service,fuel}.csv (formula-injection safe)"

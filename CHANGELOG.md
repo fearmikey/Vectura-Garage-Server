@@ -18,3 +18,4 @@ All notable changes to Garage Server are recorded here. The format follows
 - Branded, colorful UI matching the Garage app (logo, indigo/cyan/violet theme, light and
   dark mode, mobile layout): dashboard with totals and upcoming dates, vehicle pages with
   tabs, service search and category filters, year grouping, color-coded dates, onboarding steps.
+- Show/hide (eye) button on the sign-in and setup password fields.

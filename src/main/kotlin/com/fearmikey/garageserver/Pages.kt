@@ -25,6 +25,7 @@ import kotlinx.html.li
 import kotlinx.html.link
 import kotlinx.html.main
 import kotlinx.html.meta
+import kotlinx.html.script
 import kotlinx.html.nav
 import kotlinx.html.ol
 import kotlinx.html.option
@@ -61,6 +62,7 @@ private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bod
         title("$titleText · Garage Server")
         link(rel = "icon", href = "/static/favicon.png", type = "image/png")
         link(rel = "stylesheet", href = "/static/app.css")
+        script(src = "/static/app.js") { attributes["defer"] = "" }
     }
     body(bodyClass) {
         if (session != null) {
@@ -136,6 +138,34 @@ private fun dateWord(ms: Long): String {
 
 // ---------------------------------------------------------------- auth pages
 
+/** A password input with an eye button that shows the typed text while toggled (needs app.js). */
+private fun FlowContent.passwordInput(name: String, autocomplete: String, minLength: Int? = null, autofocus: Boolean = false) {
+    val id = "pw-$name"
+    div("pw-wrap") {
+        input(InputType.password, name = name) {
+            attributes["id"] = id
+            required = true
+            attributes["autocomplete"] = autocomplete
+            attributes["data-password"] = ""
+            attributes["autocapitalize"] = "off"
+            attributes["spellcheck"] = "false"
+            minLength?.let { attributes["minlength"] = it.toString() }
+            if (autofocus) attributes["autofocus"] = ""
+        }
+        button(classes = "eye") {
+            type = kotlinx.html.ButtonType.button
+            attributes["hidden"] = ""
+            attributes["data-target"] = id
+            attributes["aria-label"] = "Show password"
+            attributes["aria-pressed"] = "false"
+            attributes["aria-controls"] = id
+            title = "Show password"
+            span("eye-show") { icon("eye") }
+            span("eye-hide") { icon("eye-off") }
+        }
+    }
+}
+
 private fun FlowContent.authCard(heading: String, sub: String, block: FlowContent.() -> Unit) {
     section("auth-card") {
         img(alt = "Garage", src = "/static/logo.png", classes = "auth-logo")
@@ -151,8 +181,8 @@ fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NON
         form(action = "/setup", method = FormMethod.post, classes = "stack") {
             hiddenInput(name = "token") { value = token }
             label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; placeholder = "e.g. mike" } }
-            label("field") { span { +"Password" }; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "new-password"; attributes["minlength"] = "12" }; span("hint") { +"At least 12 characters." } }
-            label("field") { span { +"Repeat password" }; input(InputType.password, name = "password2") { required = true; attributes["autocomplete"] = "new-password" } }
+            label("field") { span { +"Password" }; passwordInput("password", "new-password", minLength = 12); span("hint") { +"At least 12 characters." } }
+            label("field") { span { +"Repeat password" }; passwordInput("password2", "new-password") }
             button(classes = "btn primary block") { +"Create account" }
         }
     }
@@ -163,7 +193,7 @@ fun HTML.loginPage(error: String?) = page("Sign in", null, Nav.NONE, "auth") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         form(action = "/login", method = FormMethod.post, classes = "stack") {
             label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
-            label("field") { span { +"Password" }; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "current-password" } }
+            label("field") { span { +"Password" }; passwordInput("password", "current-password") }
             button(classes = "btn primary block") { +"Sign in" }
         }
     }

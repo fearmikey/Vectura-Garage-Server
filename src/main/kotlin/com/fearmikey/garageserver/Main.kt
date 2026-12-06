@@ -94,7 +94,7 @@ fun Application.garageServer(config: Config) {
         header("X-Frame-Options", "DENY")
         header(
             "Content-Security-Policy",
-            "default-src 'none'; img-src 'self' data:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         )
     }
     install(StatusPages) {

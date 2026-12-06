@@ -16,6 +16,7 @@ Rules for AI agents and contributors working on Garage Server.
   session; WebDAV needs an app password. Never add default credentials.
 - Every state-changing form carries the session's CSRF token.
 - Keep the Content-Security-Policy strict: no inline scripts or styles, no `unsafe-*` on pages.
+  The only script is `static/app.js` (progressive enhancement; every page must work without it).
 - New dependencies need owner approval (state it in the PR).
 - **No AI attribution** lines or `Co-Authored-By` trailers in commits, tags or PRs.
 - US English in all text.
