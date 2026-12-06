@@ -26,4 +26,5 @@ ENV GARAGE_DATA_DIR=/data \
 USER 10001:10001
 VOLUME /data
 EXPOSE 8080
-ENTRYPOINT ["/app/bin/garage-server"]
+# Create the temp dir before the JVM starts (it is inside the /data volume).
+ENTRYPOINT ["/bin/sh", "-c", "mkdir -p /data/tmp && exec /app/bin/garage-server"]

@@ -94,7 +94,7 @@ fun Application.garageServer(config: Config) {
         header("X-Frame-Options", "DENY")
         header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         )
     }
     install(StatusPages) {
@@ -251,7 +251,7 @@ fun Application.garageServer(config: Config) {
             val message = call.request.queryParameters["msg"]
             val davUrl = (config.baseUrl ?: "${call.request.local.scheme}://${call.request.headers[HttpHeaders.Host] ?: "localhost"}") + "/dav/"
             call.respondHtml {
-                statusPage(s, store, config, units(), davUrl, created?.let { pendingAppPassword.remove(it) }, message)
+                statusPage(s, store, config, units(), davUrl, created?.let { pendingAppPassword.remove(it) }, message, call.request.queryParameters["kind"] == "error")
             }
         }
 
@@ -265,7 +265,7 @@ fun Application.garageServer(config: Config) {
                 }
                 part.release()
             }
-            call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode(result.message(), "UTF-8"))
+            call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode(result.message(), "UTF-8") + if (result is IngestResult.Rejected) "&kind=error" else "")
         }
 
         post("/snapshots/{id}/activate") {

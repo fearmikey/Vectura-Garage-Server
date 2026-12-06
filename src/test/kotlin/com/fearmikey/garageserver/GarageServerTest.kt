@@ -98,6 +98,15 @@ class GarageServerTest {
     }
 
     @Test
+    fun unusualFillUpsAreLeftOutOfAverages() {
+        val pts = listOf(20.0, 21.0, 19.0, 55.0, 20.5).mapIndexed { i, v -> EconomyPoint(i.toLong(), v) }
+        assertEquals(listOf(false, false, false, true, false), GarageData.isUnusual(pts))
+        assertEquals(20.125, GarageData.typical(pts).map { it.mpg }.average(), 1e-9)
+        val (lo, hi, step) = EconomyChart.niceScale(17.1, 22.0)
+        assertTrue(lo <= 17.1 && hi >= 22.0 && step in setOf(1.0, 2.0, 2.5, 5.0))
+    }
+
+    @Test
     fun passwordsHashAndVerify() {
         val h = Passwords.hash("correct horse battery")
         assertTrue(Passwords.verify("correct horse battery", h))
@@ -141,6 +150,16 @@ class GarageServerTest {
         assertTrue("Oil change" in serviceTab && "Fluids" in serviceTab, serviceTab)
         assertTrue("Nothing matches" in browser.get("/vehicles/1?tab=service&q=brakes").bodyAsText())
         assertTrue("Fill-ups" in browser.get("/vehicles/1?tab=fuel").bodyAsText())
+        val tabs = mapOf(
+            "schedule" to "Custom intervals", "expenses" to "Where the money goes", "specs" to "Specifications",
+            "mods" to "Leveling kit", "documents" to "Extended warranty", "recalls" to "23V-000", "notes" to "Jack points",
+        )
+        for ((tab, text) in tabs) {
+            val page = browser.get("/vehicles/1?tab=$tab").bodyAsText()
+            assertTrue(text in page, "tab $tab: $text missing")
+        }
+        // Old links to the dates tab land on documents.
+        assertTrue("Extended warranty" in browser.get("/vehicles/1?tab=dates").bodyAsText())
         assertEquals(HttpStatusCode.OK, browser.get("/static/app.css").status)
         assertEquals(HttpStatusCode.OK, browser.get("/static/app.js").status)
         val login = client.get("/login").bodyAsText()

@@ -47,11 +47,11 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.util.Locale
 
-private const val DAY = 86_400_000L
+internal const val DAY = 86_400_000L
 
 enum class Nav { VEHICLES, BACKUPS, NONE }
 
-private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
+internal fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
 private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bodyClass: String = "", content: FlowContent.() -> Unit) {
     head {
@@ -115,7 +115,7 @@ private fun FlowContent.freshness(snap: Snapshot, units: Units) {
 }
 
 /** Status of a date: expired, due within 30 days, or later. */
-private fun dateClass(ms: Long): String {
+internal fun dateClass(ms: Long): String {
     val now = System.currentTimeMillis()
     return when {
         ms < now -> "bad"
@@ -124,7 +124,7 @@ private fun dateClass(ms: Long): String {
     }
 }
 
-private fun dateWord(ms: Long): String {
+internal fun dateWord(ms: Long): String {
     val days = Math.floorDiv(ms - System.currentTimeMillis(), DAY)
     return when {
         days < -1 -> "expired ${-days} days ago"
@@ -218,7 +218,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     val summaries = d.vehicles().map { v ->
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
-        val econ = GarageData.economy(fuel).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
+        val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
         Summary(v, d.odometer(v), service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + d.charging(v.id).sumOf { it.totalCost }, econ, d.expirations(v.id), service.maxByOrNull { it.dateMs })
     }
     section("hero") {
@@ -243,7 +243,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
             ul("datelist") {
                 for ((v, e) in upcoming) li(dateClass(e.dateMs)) {
                     span("dot-status") {}
-                    a("/vehicles/${v.id}?tab=dates") { strong { +e.label }; span("muted") { +" · ${v.name}" } }
+                    a("/vehicles/${v.id}?tab=documents") { strong { +e.label }; span("muted") { +" · ${v.name}" } }
                     span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
                 }
             }
@@ -277,7 +277,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     }
 }
 
-private fun FlowContent.tile(iconName: String, labelText: String, value: String, color: String) = div("tile $color") {
+internal fun FlowContent.tile(iconName: String, labelText: String, value: String, color: String) = div("tile $color") {
     div("tile-icon") { icon(iconName) }
     div {
         span("tile-label") { +labelText }
@@ -336,20 +336,35 @@ fun HTML.vehiclePage(
                 div("chips") {
                     span("chip light") { icon("gauge", "icon sm"); +" ${units.distance(odometer)}" }
                     if (v.vin.isNotBlank()) span("chip light mono") { +"VIN ${v.vin}" }
-                    economy.takeIf { it.isNotEmpty() }?.let { span("chip light") { icon("fuel", "icon sm"); +" ${units.economy(it.map { e -> e.mpg }.average())} avg" } }
+                    economy.takeIf { it.isNotEmpty() }?.let { span("chip light") { icon("fuel", "icon sm"); +" ${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} avg" } }
                 }
             }
         }
     }
 
+    // Same tabs as the app (Timeline is Overview + Service). Tabs the user hid in Garage stay
+    // hidden, and tabs with nothing in them are left out to keep the bar short.
+    val hidden = d.hiddenTabs(v.id)
+    fun has(table: String) = d.rows(table, v.id).isNotEmpty()
+    val regRow = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
+    val hasDocs = has("custom_documents") || (regRow != null && regRow.any { (k, value) -> k != "vehicleId" && value != null && value.toString().isNotBlank() && value != 0L && value != 0.0 })
     val tabs = buildList {
         add(Triple("overview", "Overview", null))
         add(Triple("service", "Service", service.size))
-        add(Triple("fuel", "Fuel", fuel.size))
-        if (charging.isNotEmpty()) add(Triple("charging", "Charging", charging.size))
-        add(Triple("dates", "Dates", dates.size))
+        if ("SCHEDULE" !in hidden && (has("custom_maintenance_rules") || has("ignored_maintenance_rules") || d.rows("maintenance_records", v.id).any { (it["isDeferred"] as? Number)?.toInt() == 1 })) add(Triple("schedule", "Schedule", null))
+        if ("FUEL" !in hidden && fuel.isNotEmpty()) add(Triple("fuel", "Fuel", fuel.size))
+        if ("FUEL" !in hidden && charging.isNotEmpty()) add(Triple("charging", "Charging", charging.size))
+        if ("EXPENSES" !in hidden) add(Triple("expenses", "Expenses", null))
+        if ("SPECS" !in hidden && (has("vehicle_specs") || v.vin.isNotBlank())) add(Triple("specs", "Specs", null))
+        if ("PARTS" !in hidden && (has("vehicle_parts_info") || has("supply_records") || has("torque_specs"))) add(Triple("parts", "Parts", null))
+        if ("MODS" !in hidden && has("modification_records")) add(Triple("mods", "Mods", d.rows("modification_records", v.id).size))
+        if ("DOCUMENTS" !in hidden && hasDocs) add(Triple("documents", "Documents", null))
+        if ("RECALLS" !in hidden && (has("recall_campaign_states") || v.vin.isNotBlank())) add(Triple("recalls", "Recalls", null))
+        if ("KNOWLEDGE" !in hidden && has("vehicle_notes")) add(Triple("notes", "Notes", d.rows("vehicle_notes", v.id).size))
+        if ("TRIPS" !in hidden && has("trip_records")) add(Triple("trips", "Trips", d.rows("trip_records", v.id).size))
     }
-    val current = tabs.firstOrNull { it.first == tab }?.first ?: "overview"
+    val requested = if (tab == "dates") "documents" else tab
+    val current = tabs.firstOrNull { it.first == requested }?.first ?: "overview"
     nav("tabs") {
         for ((key, labelText, count) in tabs) {
             a("/vehicles/${v.id}?tab=$key", classes = if (key == current) "tab active" else "tab") {
@@ -361,9 +376,17 @@ fun HTML.vehiclePage(
 
     when (current) {
         "service" -> serviceTab(v, service, units, query, category)
+        "schedule" -> scheduleTab(d, v, service, odometer, units)
         "fuel" -> fuelTab(fuel, economy, units)
         "charging" -> chargingTab(charging, units)
-        "dates" -> datesTab(dates, units)
+        "expenses" -> expensesTab(d, v, service, fuel, charging, units)
+        "specs" -> specsTab(d, v)
+        "parts" -> partsTab(d, v, units)
+        "mods" -> modsTab(d, v, units)
+        "documents" -> documentsTab(d, v, units)
+        "recalls" -> recallsTab(d, v)
+        "notes" -> notesTab(d, v, units)
+        "trips" -> tripsTab(d, v, units)
         else -> {
             val spent = service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + charging.sumOf { it.totalCost }
             val driven = odometer - v.initialMiles
@@ -371,7 +394,7 @@ fun HTML.vehiclePage(
                 tile("wrench", "Service", units.money(service.sumOf { it.cost }), "blue")
                 tile("fuel", "Fuel", units.money(fuel.sumOf { it.totalCost }), "amber")
                 if (charging.isNotEmpty()) tile("bolt", "Charging", units.money(charging.sumOf { it.totalCost }), "teal")
-                if (economy.isNotEmpty()) tile("trend", "Average economy", units.economy(economy.map { it.mpg }.average()), "green")
+                if (economy.isNotEmpty()) tile("trend", "Average economy", units.economy(GarageData.typical(economy).map { it.mpg }.average()), "green")
                 if (driven > 0 && spent > 0) tile("dollar", if (units.metric) "Cost per km" else "Cost per mile", units.money(spent / (if (units.metric) driven * Units.KM_PER_MILE else driven)), "violet")
             }
             div("two-col") {
@@ -385,12 +408,12 @@ fun HTML.vehiclePage(
                 div {
                     if (economy.size >= 2) section("card") {
                         div("card-head") { h2 { icon("trend"); +" Fuel economy" } }
-                        unsafe { raw(economyChart(economy, units)) }
+                        economyChartWithLegend(economy, units)
                     }
                     section("card") {
                         div("card-head") {
                             h2 { icon("calendar"); +" Dates" }
-                            if (dates.isNotEmpty()) a("/vehicles/${v.id}?tab=dates", classes = "more") { +"All"; icon("chevron", "icon sm") }
+                            if (dates.isNotEmpty()) a("/vehicles/${v.id}?tab=documents", classes = "more") { +"All"; icon("chevron", "icon sm") }
                         }
                         if (dates.isEmpty()) emptyLine("No registration or insurance dates.") else datesList(dates.take(4), units)
                     }
@@ -400,7 +423,7 @@ fun HTML.vehiclePage(
     }
 }
 
-private fun FlowContent.emptyLine(text: String) = p("empty-line") { +text }
+internal fun FlowContent.emptyLine(text: String) = p("empty-line") { +text }
 
 private fun FlowContent.recordCard(r: ServiceRecord, units: Units) = div("record") {
     div("record-date") {
@@ -475,19 +498,21 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
         section("card") { emptyLine("No fill-ups yet.") }
         return
     }
+    val usual = GarageData.typical(economy)
     if (economy.isNotEmpty()) div("tiles") {
-        tile("trend", "Best", units.economy(economy.maxOf { it.mpg }), "green")
-        tile("gauge", "Average", units.economy(economy.map { it.mpg }.average()), "blue")
-        tile("alert", "Worst", units.economy(economy.minOf { it.mpg }), "amber")
+        tile("trend", "Best", units.economy(usual.maxOf { it.mpg }), "green")
+        tile("gauge", "Average", units.economy(usual.map { it.mpg }.average()), "blue")
+        tile("alert", "Worst", units.economy(usual.minOf { it.mpg }), "amber")
         tile("dollar", "Total", units.money(fuel.sumOf { it.totalCost }), "violet")
     }
     if (economy.size >= 2) section("card") {
         div("card-head") { h2 { icon("trend"); +" Economy over time" } }
-        unsafe { raw(economyChart(economy, units)) }
+        economyChartWithLegend(economy, units)
     }
     section("card") {
         div("card-head") { h2 { icon("fuel"); +" Fill-ups" } }
         val mpgByDate = economy.associateBy { it.dateMs }
+        val unusualSet = economy.filterIndexed { i, _ -> GarageData.isUnusual(economy)[i] }.toSet()
         div("table-wrap") {
             table("data") {
                 thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num") { +"Price" }; th(classes = "num") { +"Economy" } } }
@@ -498,7 +523,12 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
                         td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }
                         td("num") { +units.money(r.totalCost) }
                         td("num muted") { +units.pricePerVolume(r.totalCost, r.gallons) }
-                        td("num") { mpgByDate[r.dateMs]?.let { strong { +units.economy(it.mpg) } } }
+                        td("num") {
+                            mpgByDate[r.dateMs]?.let { pt ->
+                                if (pt in unusualSet) span("tag amber") { attributes["title"] = "Unusual value, maybe a missed fill-up. Left out of averages."; +"?" }
+                                strong { +units.economy(pt.mpg) }
+                            }
+                        }
                     }
                 }
             }
@@ -531,11 +561,18 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
     }
 }
 
-private fun FlowContent.datesTab(dates: List<Expiration>, units: Units) = section("card") {
-    if (dates.isEmpty()) emptyLine("No registration, insurance or inspection dates in Garage for this vehicle.") else datesList(dates, units)
+private fun FlowContent.economyChartWithLegend(economy: List<EconomyPoint>, units: Units) {
+    div("chart-box") { unsafe { raw(EconomyChart.svg(economy, units)) } }
+    div("chart-legend") {
+        span { span("lg-line") {}; +"Trend (3 fill-ups)" }
+        span { span("lg-dot") {}; +"Fill-up (hover for details)" }
+        span { span("lg-avg") {}; +"Average ${units.economy(GarageData.typical(economy).map { it.mpg }.average())}" }
+        val unusual = GarageData.isUnusual(economy).count { it }
+        if (unusual > 0) span { span("lg-out") {}; +"$unusual unusual value${if (unusual == 1) "" else "s"} (missed fill-up?), left out of averages" }
+    }
 }
 
-private fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("datelist") {
+internal fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("datelist") {
     for (e in dates) li(dateClass(e.dateMs)) {
         span("dot-status") {}
         strong { +e.label }
@@ -543,7 +580,7 @@ private fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("d
     }
 }
 
-private fun humanSize(b: Long): String = when {
+internal fun humanSize(b: Long): String = when {
     b >= 1_048_576 -> "%.1f MB".format(Locale.US, b / 1_048_576.0)
     b >= 1024 -> "%.0f KB".format(Locale.US, b / 1024.0)
     else -> "$b bytes"
@@ -553,33 +590,7 @@ private fun humanSize(b: Long): String = when {
 fun categoryLabel(c: String): String = c.replace('_', ' ').lowercase(Locale.US).replaceFirstChar { it.titlecase(Locale.US) }
 
 /** A stable color per category so the same category always looks the same. */
-private fun categoryColor(c: String): String = listOf("blue", "teal", "violet", "amber", "green", "pink")[Math.floorMod(c.hashCode(), 6)]
-
-/** Inline SVG line chart with a soft area fill (numbers only, safe to emit raw). */
-private fun economyChart(points: List<EconomyPoint>, units: Units): String {
-    val w = 640.0
-    val h = 200.0
-    val padX = 16.0
-    val padTop = 30.0
-    val padBottom = 18.0
-    val values = points.map { units.economyValue(it.mpg) }
-    val min = values.min() * 0.92
-    val max = values.max() * 1.05
-    val t0 = points.first().dateMs.toDouble()
-    val span = (points.last().dateMs - points.first().dateMs).coerceAtLeast(1).toDouble()
-    fun x(ms: Long) = padX + (ms - t0) / span * (w - 2 * padX)
-    fun y(v: Double) = h - padBottom - (v - min) / (max - min).coerceAtLeast(0.001) * (h - padTop - padBottom)
-    fun f(d: Double) = "%.1f".format(Locale.US, d)
-    val pts = points.indices.map { i -> f(x(points[i].dateMs)) + "," + f(y(values[i])) }
-    val area = "M${f(x(points.first().dateMs))},${f(h - padBottom)} L" + pts.joinToString(" L") + " L${f(x(points.last().dateMs))},${f(h - padBottom)} Z"
-    val dots = points.indices.joinToString("") { i -> "<circle cx=\"${f(x(points[i].dateMs))}\" cy=\"${f(y(values[i]))}\" r=\"3.5\"/>" }
-    val avg = values.average()
-    return """<svg class="chart" viewBox="0 0 $w $h" role="img" aria-label="Fuel economy over time">""" +
-        """<path class="area" d="$area"/>""" +
-        """<line class="avg" x1="$padX" x2="${w - padX}" y1="${f(y(avg))}" y2="${f(y(avg))}"/>""" +
-        """<polyline points="${pts.joinToString(" ")}"/>$dots""" +
-        """<text x="$padX" y="16">Average ${f(avg)} ${units.economyAxis} · best ${f(values.max())}</text></svg>"""
-}
+internal fun categoryColor(c: String): String = listOf("blue", "teal", "violet", "amber", "green", "pink")[Math.floorMod(c.hashCode(), 6)]
 
 // ---------------------------------------------------------------- backups & settings
 
@@ -591,9 +602,10 @@ fun HTML.statusPage(
     davUrl: String,
     newAppPassword: String?,
     message: String?,
+    isError: Boolean = false,
 ) = page("Backups & settings", s, Nav.BACKUPS) {
     section("hero compact") { div("hero-text") { h1 { +"Backups & settings" }; store.currentSnapshot()?.let { p { freshness(it, units) } } } }
-    message?.let { div("banner ok") { icon("check"); span { +it } } }
+    message?.let { if (isError) div("banner error") { icon("alert"); span { +it } } else div("banner ok") { icon("check"); span { +it } } }
 
     val appPasswords = store.appPasswords()
     div("two-col") {
@@ -646,13 +658,27 @@ fun HTML.statusPage(
             section("card") {
                 div("card-head") { h2 { icon("upload"); +" Upload a backup" } }
                 form(action = "/upload?csrf=${s.csrf}", method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "stack") {
+                    attributes["id"] = "upload-form"
                     label("dropzone") {
                         icon("upload", "icon xl")
                         strong { +"Choose a Garage backup (.zip)" }
                         span("muted small") { +"Garage › Settings › Data, Backup & Sync › Export backup" }
-                        input(InputType.file, name = "backup") { accept = ".zip,application/zip"; required = true }
+                        input(InputType.file, name = "backup") { accept = ".zip,application/zip"; required = true; attributes["id"] = "upload-file" }
                     }
-                    button(classes = "btn primary block") { +"Upload" }
+                    // Filled in by app.js while the upload runs; hidden without JavaScript.
+                    div("upload-progress") {
+                        attributes["id"] = "upload-progress"
+                        attributes["hidden"] = ""
+                        attributes["role"] = "status"
+                        attributes["aria-live"] = "polite"
+                        div("upload-progress-head") {
+                            span("upload-progress-label") { attributes["id"] = "upload-progress-label"; +"Uploading…" }
+                            span("upload-progress-pct") { attributes["id"] = "upload-progress-pct"; +"0%" }
+                        }
+                        div("bar") { div("bar-fill") { attributes["id"] = "upload-progress-fill" } }
+                        span("muted small") { attributes["id"] = "upload-progress-detail" }
+                    }
+                    button(classes = "btn primary block") { attributes["id"] = "upload-button"; +"Upload" }
                 }
                 config.importDir?.let { p("muted small") { +"Also watching the import folder for ${config.importFileName}." } }
             }

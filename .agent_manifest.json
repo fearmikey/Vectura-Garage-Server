@@ -31,18 +31,25 @@
       "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/coming-up/vehicle cards, vehicle page with tabs overview|service|fuel|charging|dates via ?tab=, service search ?q= and category ?cat=, status page; SVG economy chart)",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
       "src/main/resources/static/app.css (theme variables, light/dark, responsive), static/logo.png and favicon.png (from the Garage app icon)",
-      "src/main/resources/static/app.js (only script: password show/hide eye; pages work without it; CSP script-src 'self')"
+      "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
     ],
     "export": [
       "Main.kt /export/{service,fuel}.csv (formula-injection safe)"
     ],
     "files": [
       "Main.kt /files/{name} (snapshot images/ only, name allowlist, sandbox CSP)"
+    ],
+    "vehicle_sections": [
+      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with SVG bars, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
+    ],
+    "chart": [
+      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (EconomyChart: nice-scale gridlines, date ticks, 3-fill rolling trend, tooltips, outliers via GarageData.isUnusual/typical)"
     ]
   },
   "tests": {
     "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
-    "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)"
+    "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
+    "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38, 39)",
   "packaging": {

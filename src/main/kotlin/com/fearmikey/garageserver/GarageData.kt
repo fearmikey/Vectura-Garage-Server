@@ -178,6 +178,32 @@ class GarageData(private val dir: File) : AutoCloseable {
             )
         }.flatten().filter { it.dateMs > 0 }.sortedBy { it.dateMs }
 
+    /**
+     * Every row of [table] for [vehicleId] as column -> value (String, Long or Double), for the
+     * sections that are shown field by field (mods, documents, specs, parts, notes, trips...).
+     * Missing tables (older backups) give an empty list.
+     */
+    fun rows(table: String, vehicleId: Long, order: String = ""): List<Map<String, Any?>> {
+        val cols = cols(table)
+        if (cols.isEmpty() || "vehicleId" !in cols) return emptyList()
+        conn.prepareStatement("SELECT * FROM \"$table\" WHERE vehicleId=? $order").use { ps ->
+            ps.setLong(1, vehicleId)
+            ps.executeQuery().use { rs ->
+                val md = rs.metaData
+                return buildList {
+                    while (rs.next()) {
+                        add((1..md.columnCount).associate { i -> md.getColumnName(i) to rs.getObject(i) })
+                    }
+                }
+            }
+        }
+    }
+
+    /** Tabs the user hid for this vehicle in the app (comma-separated enum names). */
+    fun hiddenTabs(vehicleId: Long): Set<String> =
+        query("vehicles", "WHERE id=?", listOf(vehicleId), "") { r -> r.str("hiddenTabs").orEmpty() }
+            .firstOrNull().orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
     /** Latest known odometer: the highest reading in any record, or the initial mileage. */
     fun odometer(v: Vehicle): Double = maxOf(
         v.initialMiles,
@@ -203,6 +229,22 @@ class GarageData(private val dir: File) : AutoCloseable {
                 }.toList()
             }
             return legacyReceipt?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(Attachment(it, null)) }.orEmpty()
+        }
+
+        /**
+         * Fill-ups whose economy is more than 60% away from the median: usually a missed
+         * fill-up or a typo. They stay in the log but are left out of averages and best/worst.
+         */
+        fun isUnusual(points: List<EconomyPoint>): List<Boolean> {
+            if (points.isEmpty()) return emptyList()
+            val median = points.map { it.mpg }.sorted()[points.size / 2]
+            return points.map { it.mpg > median * 1.6 || it.mpg < median / 1.6 }
+        }
+
+        /** The usual fill-ups (see [isUnusual]); all of them when every value looks unusual. */
+        fun typical(points: List<EconomyPoint>): List<EconomyPoint> {
+            val flags = isUnusual(points)
+            return points.filterIndexed { i, _ -> !flags[i] }.ifEmpty { points }
         }
 
         /** Economy per full fill-up, oldest first. Partial fills count toward the next full tank. */

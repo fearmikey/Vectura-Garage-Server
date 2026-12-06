@@ -13,11 +13,17 @@ without a server. Garage Server only reads the backups the app already makes.
 
 - **Dashboard** with totals, a "coming up" list of registration/insurance/inspection dates
   (color-coded: expired, due soon, fine) and a card per vehicle.
-- **Vehicles** with photo, odometer, average economy and total spent; tabs for overview,
-  service, fuel, charging and dates.
+- **Vehicles** with photo, odometer, average economy and total spent, and the same tabs as
+  the app: overview, service, schedule (your custom intervals with next due), fuel, charging,
+  expenses (breakdown, by year, cost of ownership), specs, parts (cheat sheet, torque specs,
+  supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
+  purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Garage
+  stay hidden, and empty ones are left out.
 - **Service history** grouped by year, searchable, filterable by category, with every
   attached receipt, photo and PDF.
-- **Fuel log** with economy per fill-up (partial fills handled) and a chart; EV charging log.
+- **Fuel log** with economy per fill-up (partial fills handled) and a readable chart (gridlines,
+  dates, trend line, hover details; unusual values such as a missed fill-up are marked and left
+  out of averages); EV charging log.
 - **Dates**: registration, insurance, inspection and emissions expirations.
 - **CSV export** of the service history and fuel log.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
@@ -33,7 +39,8 @@ Any of these, and you can use several:
    backup on its normal schedule.
 2. **Watched folder.** Mount a folder that already receives `garage-backup.zip` (for example a
    Nextcloud or Syncthing folder) at `/import`. New backups are picked up within a minute.
-3. **Manual upload.** Export a backup in the app and upload the ZIP on the **Backups & settings** page.
+3. **Manual upload.** Export a backup in the app and upload the ZIP on the **Backups & settings**
+   page, with a progress bar.
 
 ## Quick start
 

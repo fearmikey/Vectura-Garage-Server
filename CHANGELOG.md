@@ -19,3 +19,8 @@ All notable changes to Garage Server are recorded here. The format follows
   dark mode, mobile layout): dashboard with totals and upcoming dates, vehicle pages with
   tabs, service search and category filters, year grouping, color-coded dates, onboarding steps.
 - Show/hide (eye) button on the sign-in and setup password fields.
+- All of the app's vehicle tabs: schedule, expenses, specs, parts, mods, documents, recalls,
+  notes and trips; tabs hidden in the app stay hidden.
+- Readable fuel economy chart: gridlines and dates, trend line, hover details, unusual
+  fill-ups marked and left out of best/average/worst.
+- Upload progress bar for manual backups (bytes sent, then "checking and importing"); the form still works without JavaScript.
