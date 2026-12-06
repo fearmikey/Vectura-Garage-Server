@@ -1,6 +1,114 @@
 # Garage Server
 
-A self-hosted, read-only web dashboard for the [Garage](https://github.com/fearmikey/Garage)
-Android app, run by each user on their own homelab or NAS with Docker.
+A self-hosted, **read-only web dashboard** for the [Garage](https://github.com/fearmikey/Garage)
+Android app. Run it on your own homelab, NAS or Raspberry Pi with Docker and see your vehicles,
+service history, fuel economy, costs and documents in a browser.
 
-Status: in development.
+The Garage app stays the place where you enter and edit data, and it keeps working fully offline
+without a server. Garage Server only reads the backups the app already makes.
+
+> **Status: proof of concept (0.1.0-poc).** Expect rough edges. Back up your data in the app as usual.
+
+## Features
+
+- **Dashboard** with totals, a "coming up" list of registration/insurance/inspection dates
+  (color-coded: expired, due soon, fine) and a card per vehicle.
+- **Vehicles** with photo, odometer, average economy and total spent, and the same tabs as
+  the app: overview, service, schedule (your custom intervals with next due), fuel, charging,
+  expenses (breakdown, by year, cost of ownership), specs, parts (cheat sheet, torque specs,
+  supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
+  purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Garage
+  stay hidden, and empty ones are left out.
+- **Service history** grouped by year, searchable, filterable by category, with every
+  attached receipt, photo and PDF.
+- **Fuel log** with economy per fill-up (partial fills handled) and a readable chart (gridlines,
+  dates, trend line, hover details; unusual values such as a missed fill-up are marked and left
+  out of averages); EV charging log.
+- **Dates**: registration, insurance, inspection and emissions expirations.
+- **CSV export** of the service history and fuel log.
+- **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
+- Miles/gallons or kilometers/liters, any currency symbol, light and dark mode, works on phones.
+
+## How data gets in
+
+Any of these, and you can use several:
+
+1. **WebDAV from the app (recommended).** Garage Server has a built-in WebDAV target. In Garage,
+   open **Settings › Data, Backup & Sync › WebDAV Cloud Sync** and enter the URL, username and
+   an app password shown on the server's **Backups & settings** page. Garage then uploads its
+   backup on its normal schedule.
+2. **Watched folder.** Mount a folder that already receives `garage-backup.zip` (for example a
+   Nextcloud or Syncthing folder) at `/import`. New backups are picked up within a minute.
+3. **Manual upload.** Export a backup in the app and upload the ZIP on the **Backups & settings**
+   page, with a progress bar.
+
+## Quick start
+
+```sh
+mkdir garage-server && cd garage-server
+curl -O https://raw.githubusercontent.com/fearmikey/Garage-Server/main/docker-compose.yml
+docker compose up -d
+docker compose logs garage-server   # shows the one-time setup link
+```
+
+Open the setup link, create your account, then create an **app password** for your phone on the
+**Backups & settings** page.
+
+The container stores everything in `/data` (the `./data` folder next to the compose file). It runs
+as uid 10001; if that folder must belong to another user, set `user:` in the compose file.
+
+### Building from source
+
+```sh
+docker build -t garage-server .
+# or, with JDK 21:
+./gradlew installDist && GARAGE_DATA_DIR=./data build/install/garage-server/bin/garage-server
+```
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GARAGE_BASE_URL` | (none) | Public address, e.g. `https://garage.example.com`. Used in the setup link and the WebDAV URL shown in the UI. |
+| `GARAGE_SECURE_COOKIES` | `false` | Set `true` when the server is only reached over HTTPS. |
+| `GARAGE_KEEP_SNAPSHOTS` | `7` | How many backups to keep. |
+| `GARAGE_MAX_UPLOAD_MB` | `1024` | Largest accepted backup. |
+| `GARAGE_IMPORT_DIR` | `/import` | Watched folder (only used if it exists). |
+| `GARAGE_IMPORT_FILE` | `garage-backup.zip` | File name to watch for. |
+| `GARAGE_PORT` | `8080` | Port inside the container. |
+| `TZ` | system | Time zone for dates. |
+
+## Security
+
+- **Sign-in is required** for everything. There is no default password: the first start prints
+  a one-time setup link to the log.
+- The phone uses **app passwords** (one per device, revocable), never your sign-in password.
+- Passwords are hashed with Argon2id; sessions use signed, HttpOnly, SameSite=Strict cookies;
+  forms are CSRF-protected; failed sign-ins are rate limited.
+- The server makes **no outbound connections**: no telemetry, no analytics, no CDNs.
+- It speaks plain HTTP inside the container. **Put it behind HTTPS** (Nginx Proxy Manager, Caddy,
+  Traefik) or reach it over a private network such as Tailscale, and set
+  `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
+- Uploaded backups are checked before use (ZIP paths, size limits, SQLite integrity) and opened
+  read-only. Garage Server never changes your data.
+
+## Compatibility
+
+Garage Server reads the Garage database inside the backup. It supports Garage database versions
+30 and newer. Backups from a newer app than the server knows still open, with a notice to update
+the server image.
+
+## Development
+
+```sh
+./gradlew test        # unit and HTTP tests
+./gradlew run         # runs on :8080 with data in /data (set GARAGE_DATA_DIR to change)
+```
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the design and roadmap, and [AGENTS.md](AGENTS.md) for
+contributor rules.
+
+## License
+
+MIT, same as Garage. See [LICENSE](LICENSE). Icons are adapted from
+[Feather Icons](https://feathericons.com) (MIT).

@@ -1,0 +1,66 @@
+{
+  "project": "Garage Server",
+  "summary": "Self-hosted, read-only web dashboard for the Garage Android app. Reads Garage backup ZIPs (garage.db Room snapshot + images/) received by WebDAV, a watched folder or manual upload. Kotlin/Ktor, server-rendered HTML, SQLite.",
+  "phase": "1 (read-only), proof of concept",
+  "entry_point": "src/main/kotlin/com/fearmikey/garageserver/Main.kt (main, Application.garageServer: plugins, sessions, routes, folder watcher)",
+  "feature_map": {
+    "config": [
+      "src/main/kotlin/com/fearmikey/garageserver/Config.kt (env vars, data paths, BACKUP_FILE_NAME)"
+    ],
+    "auth_and_security": [
+      "src/main/kotlin/com/fearmikey/garageserver/Security.kt (Argon2id Passwords, tokens, RateLimiter)",
+      "Main.kt (setup/login/logout routes, UserSession signed cookie, CSRF check, DefaultHeaders CSP)"
+    ],
+    "server_state": [
+      "src/main/kotlin/com/fearmikey/garageserver/Store.kt (server.db: settings, users, app_passwords, snapshots)"
+    ],
+    "ingest": [
+      "src/main/kotlin/com/fearmikey/garageserver/Ingest.kt (Ingestor: size limit, ZIP path checks, extract garage.db + images/, quick_check, user_version, snapshot dirs, pruning; SchemaSupport MIN/MAX_KNOWN)"
+    ],
+    "webdav": [
+      "src/main/kotlin/com/fearmikey/garageserver/WebDav.kt (/dav/: OPTIONS, PROPFIND, PUT/GET garage-backup.zip; Basic auth = admin username + app password)"
+    ],
+    "folder_watch": [
+      "Main.kt watchImportFolder (polls GARAGE_IMPORT_DIR every 30 s, ingests once stable)"
+    ],
+    "garage_data": [
+      "src/main/kotlin/com/fearmikey/garageserver/GarageData.kt (read-only snapshot access, column-tolerant across schema 30+, attachments JSON or legacy receiptUri, economy calc)"
+    ],
+    "display": [
+      "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
+      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/coming-up/vehicle cards, vehicle page with tabs overview|service|fuel|charging|dates via ?tab=, service search ?q= and category ?cat=, status page; SVG economy chart)",
+      "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
+      "src/main/resources/static/app.css (theme variables, light/dark, responsive), static/logo.png and favicon.png (from the Garage app icon)",
+      "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
+    ],
+    "export": [
+      "Main.kt /export/{service,fuel}.csv (formula-injection safe)"
+    ],
+    "files": [
+      "Main.kt /files/{name} (snapshot images/ only, name allowlist, sandbox CSP)"
+    ],
+    "vehicle_sections": [
+      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with SVG bars, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
+    ],
+    "chart": [
+      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (EconomyChart: nice-scale gridlines, date ticks, 3-fill rolling trend, tooltips, outliers via GarageData.isUnusual/typical)"
+    ]
+  },
+  "tests": {
+    "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
+    "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
+    "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots"
+  },
+  "schema": "schema/<version>.json copied from Garage app/schemas (38, 39)",
+  "packaging": {
+    "Dockerfile": "multi-stage JDK 21 build -> temurin 21 JRE, uid 10001, /data volume, sqlite tmpdir /data/tmp",
+    "docker-compose.yml": "sample: read_only, no-new-privileges, ./data:/data, optional /import",
+    "ci": ".github/workflows/ci.yml (tests + docker build on PRs/main; multi-arch GHCR push on v* tags)"
+  },
+  "docs": [
+    "README.md",
+    "docs/DESIGN.md",
+    "CHANGELOG.md",
+    "AGENTS.md"
+  ]
+}

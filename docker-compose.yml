@@ -1,0 +1,28 @@
+# Garage Server: sample setup. Copy this file, then run `docker compose up -d`.
+# On first start the log prints a one-time setup link: `docker compose logs garage-server`.
+services:
+  garage-server:
+    image: ghcr.io/fearmikey/garage-server:latest
+    # To build from source instead: comment out `image` and uncomment `build`.
+    # build: .
+    container_name: garage-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+      # Optional: a folder that already receives garage-backup.zip (Nextcloud, Syncthing, ...).
+      # - /path/to/garage-backups:/import:ro
+    environment:
+      TZ: America/Chicago
+      # Public address, used in the setup link and the WebDAV URL shown in the UI.
+      # GARAGE_BASE_URL: https://garage.example.com
+      # Set to true when the server is only reached over HTTPS (reverse proxy).
+      # GARAGE_SECURE_COOKIES: "true"
+    # The image runs as uid 10001. If ./data must belong to another user, set it here.
+    # user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
