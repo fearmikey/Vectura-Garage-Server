@@ -10,6 +10,7 @@ import kotlinx.html.body
 import kotlinx.html.button
 import kotlinx.html.code
 import kotlinx.html.div
+import kotlinx.html.footer
 import kotlinx.html.form
 import kotlinx.html.h1
 import kotlinx.html.h2
@@ -25,6 +26,7 @@ import kotlinx.html.link
 import kotlinx.html.main
 import kotlinx.html.meta
 import kotlinx.html.nav
+import kotlinx.html.ol
 import kotlinx.html.option
 import kotlinx.html.p
 import kotlinx.html.section
@@ -40,212 +42,458 @@ import kotlinx.html.title
 import kotlinx.html.tr
 import kotlinx.html.ul
 import kotlinx.html.unsafe
+import java.net.URLEncoder
+import java.time.Instant
 import java.util.Locale
 
-private fun HTML.page(titleText: String, session: UserSession?, content: FlowContent.() -> Unit) {
+private const val DAY = 86_400_000L
+
+enum class Nav { VEHICLES, BACKUPS, NONE }
+
+private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
+
+private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bodyClass: String = "", content: FlowContent.() -> Unit) {
     head {
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
+        meta(name = "color-scheme", content = "light dark")
+        meta(name = "theme-color", content = "#0b1020")
         title("$titleText · Garage Server")
+        link(rel = "icon", href = "/static/favicon.png", type = "image/png")
         link(rel = "stylesheet", href = "/static/app.css")
     }
-    body {
-        header("top") {
-            a("/", classes = "brand") { +"Garage Server" }
-            if (session != null) {
-                nav {
-                    a("/") { +"Vehicles" }
-                    a("/status") { +"Backups & settings" }
-                    form(action = "/logout", method = FormMethod.post, classes = "inline") {
-                        button(classes = "link") { +"Sign out" }
+    body(bodyClass) {
+        if (session != null) {
+            header("topbar") {
+                div("topbar-inner") {
+                    a("/", classes = "brand") {
+                        img(alt = "", src = "/static/logo.png", classes = "brand-logo")
+                        span("brand-name") { +"Garage"; span("brand-accent") { +" Server" } }
                     }
-                }
-            }
-        }
-        main { content() }
-    }
-}
-
-private fun FlowContent.snapshotBanner(snap: Snapshot?, units: Units) {
-    if (snap == null) return
-    if (snap.schemaVersion > SchemaSupport.MAX_KNOWN) {
-        div("banner warn") {
-            +"This backup comes from a newer Garage app (database version ${snap.schemaVersion}). Update Garage Server to see everything; some new fields may be missing."
-        }
-    }
-    p("muted small") { +"Backup from ${units.dateTime(snap.receivedMs)} (${snap.source.lowercase()})." }
-}
-
-fun HTML.setupPage(token: String, error: String?) = page("Set up", null) {
-    section("card narrow") {
-        h1 { +"Set up Garage Server" }
-        p { +"Create the account that signs in to this server. The setup link from the server log is needed once." }
-        error?.let { div("banner error") { +it } }
-        form(action = "/setup", method = FormMethod.post) {
-            hiddenInput(name = "token") { value = token }
-            label { +"Username"; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username" } }
-            label { +"Password (12+ characters)"; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "new-password"; attributes["minlength"] = "12" } }
-            label { +"Repeat password"; input(InputType.password, name = "password2") { required = true; attributes["autocomplete"] = "new-password" } }
-            button(classes = "primary") { +"Create account" }
-        }
-    }
-}
-
-fun HTML.loginPage(error: String?) = page("Sign in", null) {
-    section("card narrow") {
-        h1 { +"Sign in" }
-        error?.let { div("banner error") { +it } }
-        form(action = "/login", method = FormMethod.post) {
-            label { +"Username"; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username" } }
-            label { +"Password"; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "current-password" } }
-            button(classes = "primary") { +"Sign in" }
-        }
-    }
-}
-
-fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units) = page("Vehicles", s) {
-    h1 { +"Vehicles" }
-    if (d == null) {
-        section("card") {
-            h2 { +"No backup yet" }
-            p { +"Send a backup from the Garage app to see your vehicles here." }
-            a("/status", classes = "button primary") { +"How to connect the app" }
-        }
-        return@page
-    }
-    snapshotBanner(snap, units)
-    val vehicles = d.vehicles()
-    if (vehicles.isEmpty()) p { +"This backup has no vehicles." }
-    div("grid") {
-        for (v in vehicles) {
-            val fuel = d.fuel(v.id)
-            val economy = GarageData.economy(fuel)
-            val spent = d.service(v.id).sumOf { it.cost } + fuel.sumOf { it.totalCost } + d.charging(v.id).sumOf { it.totalCost }
-            val next = d.expirations(v.id).firstOrNull { it.dateMs >= System.currentTimeMillis() - 30L * 86_400_000 }
-            a("/vehicles/${v.id}", classes = "card vehicle") {
-                if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "cover") else div("cover placeholder") { +"🚗" }
-                div("body") {
-                    h2 { +v.name }
-                    p { +units.distance(d.odometer(v)) }
-                    if (economy.isNotEmpty()) p { +"Average ${units.economy(economy.map { it.mpg }.average())}" }
-                    p { +"Total spent ${units.money(spent)}" }
-                    next?.let { p("muted") { +"${it.label}: ${units.date(it.dateMs)}" } }
-                }
-            }
-        }
-    }
-    p("small") {
-        +"Export: "
-        a("/export/service.csv") { +"service history (CSV)" }
-        +" · "
-        a("/export/fuel.csv") { +"fuel log (CSV)" }
-    }
-}
-
-fun HTML.vehiclePage(s: UserSession, snap: Snapshot?, d: GarageData, v: Vehicle, units: Units) = page(v.name, s) {
-    a("/", classes = "back") { +"← Vehicles" }
-    div("vehicle-header") {
-        if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "hero")
-        div {
-            h1 { +v.name }
-            p { +units.distance(d.odometer(v)) }
-            if (v.vin.isNotBlank()) p("muted small") { +"VIN ${v.vin}" }
-        }
-    }
-    snapshotBanner(snap, units)
-
-    val service = d.service(v.id)
-    val fuel = d.fuel(v.id)
-    val charging = d.charging(v.id)
-    val economy = GarageData.economy(fuel)
-    val expirations = d.expirations(v.id)
-
-    div("stats") {
-        stat("Service", units.money(service.sumOf { it.cost }))
-        stat("Fuel", units.money(fuel.sumOf { it.totalCost }))
-        if (charging.isNotEmpty()) stat("Charging", units.money(charging.sumOf { it.totalCost }))
-        if (economy.isNotEmpty()) stat("Average economy", units.economy(economy.map { it.mpg }.average()))
-    }
-
-    if (expirations.isNotEmpty()) {
-        section("card") {
-            h2 { +"Dates" }
-            ul("plain") {
-                for (e in expirations) {
-                    val overdue = e.dateMs < System.currentTimeMillis()
-                    li { span(if (overdue) "tag bad" else "tag") { +(if (overdue) "Expired" else "Due") }; +" ${e.label}: ${units.date(e.dateMs)}" }
-                }
-            }
-        }
-    }
-
-    if (economy.size >= 2) {
-        section("card") {
-            h2 { +"Fuel economy" }
-            unsafe { raw(economyChart(economy, units)) }
-        }
-    }
-
-    section("card") {
-        h2 { +"Service history (${service.size})" }
-        if (service.isEmpty()) p("muted") { +"No service records." } else table {
-            thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Service" }; th { +"Cost" }; th { +"Files" } } }
-            tbody {
-                for (r in service) tr {
-                    td { +units.date(r.dateMs) }
-                    td { +units.distance(r.miles) }
-                    td {
-                        strong { +r.task.ifBlank { categoryLabel(r.category).ifBlank { "Service" } } }
-                        if (r.category.isNotBlank() && r.task.isNotBlank()) span("tag") { +categoryLabel(r.category) }
-                        if (r.description.isNotBlank()) p("muted small") { +r.description }
-                    }
-                    td("num") { +units.money(r.cost) }
-                    td {
-                        for (att in r.attachments) {
-                            if (att.isImage) {
-                                a("/files/${att.file}", classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = att.label, src = "/files/${att.file}") }
-                            } else {
-                                a("/files/${att.file}") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; +att.label }
-                            }
+                    nav("mainnav") {
+                        a("/", classes = if (active == Nav.VEHICLES) "navlink active" else "navlink") { icon("grid"); span { +"Vehicles" } }
+                        a("/status", classes = if (active == Nav.BACKUPS) "navlink active" else "navlink") { icon("sliders"); span { +"Backups & settings" } }
+                        form(action = "/logout", method = FormMethod.post, classes = "inline") {
+                            button(classes = "navlink ghost") { attributes["title"] = "Sign out"; icon("logout"); span("hide-sm") { +"Sign out" } }
                         }
                     }
                 }
             }
         }
+        main("container") { content() }
+        footer("foot") {
+            span { +"Garage Server 0.1.0" }
+            span("dot") { +"·" }
+            span { icon("shield", "icon sm"); +" Read-only view of your Garage backups. Your data never leaves this server." }
+        }
     }
+}
 
-    if (fuel.isNotEmpty()) {
+private fun FlowContent.backupStatus(snap: Snapshot?) {
+    if (snap == null) return
+    if (snap.schemaVersion > SchemaSupport.MAX_KNOWN) {
+        div("banner warn") {
+            icon("alert")
+            span { +"This backup comes from a newer Garage app (database version ${snap.schemaVersion}). Update Garage Server to see everything." }
+        }
+    }
+}
+
+private fun FlowContent.freshness(snap: Snapshot, units: Units) {
+    val ageDays = (System.currentTimeMillis() - snap.receivedMs) / DAY
+    val cls = when {
+        ageDays < 2 -> "pill ok"
+        ageDays < 8 -> "pill soon"
+        else -> "pill bad"
+    }
+    span(cls) {
+        icon("clock", "icon sm")
+        +" Last backup ${units.dateTime(snap.receivedMs)} · ${snap.source}"
+    }
+}
+
+/** Status of a date: expired, due within 30 days, or later. */
+private fun dateClass(ms: Long): String {
+    val now = System.currentTimeMillis()
+    return when {
+        ms < now -> "bad"
+        ms < now + 30 * DAY -> "soon"
+        else -> "ok"
+    }
+}
+
+private fun dateWord(ms: Long): String {
+    val days = Math.floorDiv(ms - System.currentTimeMillis(), DAY)
+    return when {
+        days < -1 -> "expired ${-days} days ago"
+        days == -1L -> "expired yesterday"
+        days == 0L -> "due today"
+        days == 1L -> "due tomorrow"
+        days < 60 -> "in $days days"
+        else -> "in ${days / 30} months"
+    }
+}
+
+// ---------------------------------------------------------------- auth pages
+
+private fun FlowContent.authCard(heading: String, sub: String, block: FlowContent.() -> Unit) {
+    section("auth-card") {
+        img(alt = "Garage", src = "/static/logo.png", classes = "auth-logo")
+        h1 { +heading }
+        p("muted") { +sub }
+        block()
+    }
+}
+
+fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NONE, "auth") {
+    authCard("Welcome to Garage Server", "Create the account you'll sign in with. You only do this once.") {
+        error?.let { div("banner error") { icon("alert"); span { +it } } }
+        form(action = "/setup", method = FormMethod.post, classes = "stack") {
+            hiddenInput(name = "token") { value = token }
+            label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; placeholder = "e.g. mike" } }
+            label("field") { span { +"Password" }; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "new-password"; attributes["minlength"] = "12" }; span("hint") { +"At least 12 characters." } }
+            label("field") { span { +"Repeat password" }; input(InputType.password, name = "password2") { required = true; attributes["autocomplete"] = "new-password" } }
+            button(classes = "btn primary block") { +"Create account" }
+        }
+    }
+}
+
+fun HTML.loginPage(error: String?) = page("Sign in", null, Nav.NONE, "auth") {
+    authCard("Garage Server", "Sign in to see your vehicles.") {
+        error?.let { div("banner error") { icon("alert"); span { +it } } }
+        form(action = "/login", method = FormMethod.post, classes = "stack") {
+            label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
+            label("field") { span { +"Password" }; input(InputType.password, name = "password") { required = true; attributes["autocomplete"] = "current-password" } }
+            button(classes = "btn primary block") { +"Sign in" }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- dashboard
+
+private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?)
+
+fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units) = page("Vehicles", s, Nav.VEHICLES) {
+    if (d == null || snap == null) {
+        section("hero") {
+            div("hero-text") {
+                h1 { +"Your garage, in the browser" }
+                p { +"Garage Server shows the vehicles, service history and fuel log from your Garage app. Connect the app once and it keeps this page up to date." }
+            }
+        }
+        onboardingSteps()
+        return@page
+    }
+    backupStatus(snap)
+    val summaries = d.vehicles().map { v ->
+        val fuel = d.fuel(v.id)
+        val service = d.service(v.id)
+        val econ = GarageData.economy(fuel).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
+        Summary(v, d.odometer(v), service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + d.charging(v.id).sumOf { it.totalCost }, econ, d.expirations(v.id), service.maxByOrNull { it.dateMs })
+    }
+    section("hero") {
+        div("hero-text") {
+            h1 { +"Your garage" }
+            p { freshness(snap, units) }
+        }
+    }
+    val now = System.currentTimeMillis()
+    val upcoming = summaries.flatMap { sm -> sm.dates.map { sm.vehicle to it } }
+        .filter { it.second.dateMs < now + 60 * DAY }
+        .sortedBy { it.second.dateMs }
+    div("tiles") {
+        tile("car", "Vehicles", summaries.size.toString(), "blue")
+        tile("dollar", "Total spent", units.money(summaries.sumOf { it.spent }), "violet")
+        tile("calendar", "Dates to watch", upcoming.size.toString(), if (upcoming.any { it.second.dateMs < now }) "red" else "amber")
+        summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs), "teal") }
+    }
+    if (upcoming.isNotEmpty()) {
         section("card") {
-            h2 { +"Fuel log (${fuel.size})" }
-            val mpgByDate = economy.associateBy { it.dateMs }
-            table {
-                thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Amount" }; th { +"Cost" }; th { +"Price" }; th { +"Economy" } } }
-                tbody {
-                    for (r in fuel) tr {
-                        td { +units.date(r.dateMs); if (!r.fullTank) span("tag") { +"Partial" } }
-                        td { +units.distance(r.miles) }
-                        td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }
-                        td("num") { +units.money(r.totalCost) }
-                        td("num") { +units.pricePerVolume(r.totalCost, r.gallons) }
-                        td("num") { +(mpgByDate[r.dateMs]?.let { units.economy(it.mpg) } ?: "") }
-                    }
+            div("card-head") { h2 { icon("calendar"); +" Coming up" } }
+            ul("datelist") {
+                for ((v, e) in upcoming) li(dateClass(e.dateMs)) {
+                    span("dot-status") {}
+                    a("/vehicles/${v.id}?tab=dates") { strong { +e.label }; span("muted") { +" · ${v.name}" } }
+                    span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
+                }
+            }
+        }
+    }
+    h2("section-title") { +"Vehicles" }
+    if (summaries.isEmpty()) div("empty") { icon("car", "icon xl"); p { +"This backup has no vehicles yet. Add one in the Garage app and sync again." } }
+    div("vgrid") {
+        for (sm in summaries) {
+            val v = sm.vehicle
+            val worst = sm.dates.minByOrNull { it.dateMs }?.let { dateClass(it.dateMs) }
+            a("/vehicles/${v.id}", classes = "vcard") {
+                div("vcard-media") {
+                    if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "vcard-img") else div("vcard-img placeholder") { icon("car", "icon xl") }
+                    div("vcard-shade") {}
+                    h3("vcard-title") { +v.name }
+                    if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +" Expired date" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +" Due soon" }
+                }
+                div("vcard-body") {
+                    span("chip") { icon("gauge", "icon sm"); +" ${units.distance(sm.odometer)}" }
+                    sm.economy?.let { span("chip") { icon("fuel", "icon sm"); +" ${units.economy(it)}" } }
+                    span("chip") { icon("dollar", "icon sm"); +" ${units.money(sm.spent)}" }
+                }
+            }
+        }
+    }
+    div("exports") {
+        span("muted") { +"Export" }
+        a("/export/service.csv", classes = "btn ghost sm") { icon("download", "icon sm"); +" Service history" }
+        a("/export/fuel.csv", classes = "btn ghost sm") { icon("download", "icon sm"); +" Fuel log" }
+    }
+}
+
+private fun FlowContent.tile(iconName: String, labelText: String, value: String, color: String) = div("tile $color") {
+    div("tile-icon") { icon(iconName) }
+    div {
+        span("tile-label") { +labelText }
+        strong("tile-value") { +value }
+    }
+}
+
+private fun FlowContent.onboardingSteps() {
+    section("card") {
+        div("card-head") { h2 { icon("phone"); +" Connect the Garage app" } }
+        ol("steps") {
+            li {
+                strong { +"Create an app password" }
+                p { +"On "; a("/status#app-passwords") { +"Backups & settings" }; +", create one for your phone. It's separate from your sign-in password and can be revoked." }
+            }
+            li {
+                strong { +"Enter it in Garage" }
+                p { +"In the app: Settings › Data, Backup & Sync › WebDAV Cloud Sync. Use the server URL and username shown on Backups & settings." }
+            }
+            li {
+                strong { +"Sync" }
+                p { +"Tap “Sync WebDAV now”. Garage then sends a backup on its normal schedule, and this page updates by itself." }
+            }
+        }
+        p("muted small") { +"Prefer not to use WebDAV? Upload a backup ZIP on Backups & settings, or let the server watch a folder." }
+    }
+}
+
+// ---------------------------------------------------------------- vehicle page
+
+fun HTML.vehiclePage(
+    s: UserSession,
+    snap: Snapshot?,
+    d: GarageData,
+    v: Vehicle,
+    units: Units,
+    tab: String = "overview",
+    query: String = "",
+    category: String = "",
+) = page(v.name, s, Nav.VEHICLES) {
+    val service = d.service(v.id)
+    val fuel = d.fuel(v.id)
+    val charging = d.charging(v.id)
+    val economy = GarageData.economy(fuel)
+    val dates = d.expirations(v.id)
+    val odometer = d.odometer(v)
+
+    a("/", classes = "crumb") { icon("arrow-left", "icon sm"); +" All vehicles" }
+    backupStatus(snap)
+    section("vhero") {
+        if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "vhero-bg")
+        div("vhero-inner") {
+            if (v.imageFile != null) img(alt = v.name, src = "/files/${v.imageFile}", classes = "vhero-photo") else div("vhero-photo placeholder") { icon("car", "icon xl") }
+            div("vhero-text") {
+                h1 { +v.name }
+                div("chips") {
+                    span("chip light") { icon("gauge", "icon sm"); +" ${units.distance(odometer)}" }
+                    if (v.vin.isNotBlank()) span("chip light mono") { +"VIN ${v.vin}" }
+                    economy.takeIf { it.isNotEmpty() }?.let { span("chip light") { icon("fuel", "icon sm"); +" ${units.economy(it.map { e -> e.mpg }.average())} avg" } }
                 }
             }
         }
     }
 
-    if (charging.isNotEmpty()) {
-        section("card") {
-            h2 { +"Charging (${charging.size})" }
-            table {
-                thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Energy" }; th { +"Cost" }; th { +"Where" } } }
+    val tabs = buildList {
+        add(Triple("overview", "Overview", null))
+        add(Triple("service", "Service", service.size))
+        add(Triple("fuel", "Fuel", fuel.size))
+        if (charging.isNotEmpty()) add(Triple("charging", "Charging", charging.size))
+        add(Triple("dates", "Dates", dates.size))
+    }
+    val current = tabs.firstOrNull { it.first == tab }?.first ?: "overview"
+    nav("tabs") {
+        for ((key, labelText, count) in tabs) {
+            a("/vehicles/${v.id}?tab=$key", classes = if (key == current) "tab active" else "tab") {
+                +labelText
+                count?.let { span("count") { +it.toString() } }
+            }
+        }
+    }
+
+    when (current) {
+        "service" -> serviceTab(v, service, units, query, category)
+        "fuel" -> fuelTab(fuel, economy, units)
+        "charging" -> chargingTab(charging, units)
+        "dates" -> datesTab(dates, units)
+        else -> {
+            val spent = service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + charging.sumOf { it.totalCost }
+            val driven = odometer - v.initialMiles
+            div("tiles") {
+                tile("wrench", "Service", units.money(service.sumOf { it.cost }), "blue")
+                tile("fuel", "Fuel", units.money(fuel.sumOf { it.totalCost }), "amber")
+                if (charging.isNotEmpty()) tile("bolt", "Charging", units.money(charging.sumOf { it.totalCost }), "teal")
+                if (economy.isNotEmpty()) tile("trend", "Average economy", units.economy(economy.map { it.mpg }.average()), "green")
+                if (driven > 0 && spent > 0) tile("dollar", if (units.metric) "Cost per km" else "Cost per mile", units.money(spent / (if (units.metric) driven * Units.KM_PER_MILE else driven)), "violet")
+            }
+            div("two-col") {
+                section("card") {
+                    div("card-head") {
+                        h2 { icon("wrench"); +" Recent service" }
+                        if (service.size > 5) a("/vehicles/${v.id}?tab=service", classes = "more") { +"See all ${service.size}"; icon("chevron", "icon sm") }
+                    }
+                    if (service.isEmpty()) emptyLine("No service records yet.") else div("records") { service.take(5).forEach { recordCard(it, units) } }
+                }
+                div {
+                    if (economy.size >= 2) section("card") {
+                        div("card-head") { h2 { icon("trend"); +" Fuel economy" } }
+                        unsafe { raw(economyChart(economy, units)) }
+                    }
+                    section("card") {
+                        div("card-head") {
+                            h2 { icon("calendar"); +" Dates" }
+                            if (dates.isNotEmpty()) a("/vehicles/${v.id}?tab=dates", classes = "more") { +"All"; icon("chevron", "icon sm") }
+                        }
+                        if (dates.isEmpty()) emptyLine("No registration or insurance dates.") else datesList(dates.take(4), units)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun FlowContent.emptyLine(text: String) = p("empty-line") { +text }
+
+private fun FlowContent.recordCard(r: ServiceRecord, units: Units) = div("record") {
+    div("record-date") {
+        val z = Instant.ofEpochMilli(r.dateMs).atZone(units.zone)
+        span("m") { +z.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US) }
+        span("d") { +z.dayOfMonth.toString() }
+        span("y") { +z.year.toString() }
+    }
+    div("record-main") {
+        div("record-title") {
+            strong { +r.task.ifBlank { categoryLabel(r.category).ifBlank { "Service" } } }
+            if (r.category.isNotBlank() && r.task.isNotBlank()) span("tag ${categoryColor(r.category)}") { +categoryLabel(r.category) }
+        }
+        div("record-meta") {
+            span { icon("gauge", "icon sm"); +" ${units.distance(r.miles)}" }
+            if (r.attachments.isNotEmpty()) span { icon("file", "icon sm"); +" ${r.attachments.size} file${if (r.attachments.size == 1) "" else "s"}" }
+        }
+        if (r.description.isNotBlank()) p("record-desc") { +r.description }
+        if (r.attachments.isNotEmpty()) div("attachments") {
+            for (att in r.attachments) {
+                if (att.isImage) {
+                    a("/files/${att.file}", classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; img(alt = att.label, src = "/files/${att.file}") }
+                } else {
+                    a("/files/${att.file}", classes = "filechip") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +" ${att.label}" }
+                }
+            }
+        }
+    }
+    div("record-cost") { +(if (r.cost > 0) units.money(r.cost) else "–") }
+}
+
+private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: Units, query: String, category: String) {
+    val categories = all.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val q = query.trim().lowercase(Locale.US)
+    val shown = all.filter { r ->
+        (category.isBlank() || r.category == category) &&
+            (q.isEmpty() || listOf(r.task, r.description, r.category).any { it.lowercase(Locale.US).contains(q) })
+    }
+    section("card") {
+        form(action = "/vehicles/${v.id}", method = FormMethod.get, classes = "searchbar") {
+            hiddenInput(name = "tab") { value = "service" }
+            if (category.isNotBlank()) hiddenInput(name = "cat") { value = category }
+            icon("search")
+            input(InputType.search, name = "q") { value = query; placeholder = "Search service records"; attributes["aria-label"] = "Search service records" }
+            button(classes = "btn primary sm") { +"Search" }
+        }
+        if (categories.isNotEmpty()) div("filters") {
+            fun link(cat: String, text: String) {
+                val href = "/vehicles/${v.id}?tab=service" + (if (cat.isNotBlank()) "&cat=${enc(cat)}" else "") + (if (query.isNotBlank()) "&q=${enc(query)}" else "")
+                a(href, classes = if (cat == category) "filter active" else "filter") { +text }
+            }
+            link("", "All")
+            categories.forEach { link(it, categoryLabel(it)) }
+        }
+        if (shown.isEmpty()) {
+            emptyLine(if (all.isEmpty()) "No service records yet." else "Nothing matches. Try another search or category.")
+            return@section
+        }
+        val byYear = shown.groupBy { Instant.ofEpochMilli(it.dateMs).atZone(units.zone).year }
+        for ((year, records) in byYear) {
+            div("year-head") {
+                h3 { +year.toString() }
+                span("muted") { +"${records.size} record${if (records.size == 1) "" else "s"} · ${units.money(records.sumOf { it.cost })}" }
+            }
+            div("records") { records.forEach { recordCard(it, units) } }
+        }
+    }
+}
+
+private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units) {
+    if (fuel.isEmpty()) {
+        section("card") { emptyLine("No fill-ups yet.") }
+        return
+    }
+    if (economy.isNotEmpty()) div("tiles") {
+        tile("trend", "Best", units.economy(economy.maxOf { it.mpg }), "green")
+        tile("gauge", "Average", units.economy(economy.map { it.mpg }.average()), "blue")
+        tile("alert", "Worst", units.economy(economy.minOf { it.mpg }), "amber")
+        tile("dollar", "Total", units.money(fuel.sumOf { it.totalCost }), "violet")
+    }
+    if (economy.size >= 2) section("card") {
+        div("card-head") { h2 { icon("trend"); +" Economy over time" } }
+        unsafe { raw(economyChart(economy, units)) }
+    }
+    section("card") {
+        div("card-head") { h2 { icon("fuel"); +" Fill-ups" } }
+        val mpgByDate = economy.associateBy { it.dateMs }
+        div("table-wrap") {
+            table("data") {
+                thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num") { +"Price" }; th(classes = "num") { +"Economy" } } }
+                tbody {
+                    for (r in fuel) tr {
+                        td { +units.date(r.dateMs); if (!r.fullTank) span("tag amber") { +"Partial" } }
+                        td { +units.distance(r.miles) }
+                        td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }
+                        td("num") { +units.money(r.totalCost) }
+                        td("num muted") { +units.pricePerVolume(r.totalCost, r.gallons) }
+                        td("num") { mpgByDate[r.dateMs]?.let { strong { +units.economy(it.mpg) } } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units) {
+    val kwh = charging.sumOf { it.kwh }
+    div("tiles") {
+        tile("bolt", "Energy", "%,.0f kWh".format(Locale.US, kwh), "teal")
+        tile("dollar", "Total", units.money(charging.sumOf { it.totalCost }), "violet")
+        if (kwh > 0) tile("gauge", "Average per kWh", units.money(charging.sumOf { it.totalCost } / kwh), "blue")
+    }
+    section("card") {
+        div("table-wrap") {
+            table("data") {
+                thead { tr { th { +"Date" }; th { +"Odometer" }; th { +"Energy" }; th(classes = "num") { +"Cost" }; th { +"Where" } } }
                 tbody {
                     for (r in charging) tr {
                         td { +units.date(r.dateMs) }
                         td { +units.distance(r.miles) }
                         td { +"%.1f kWh".format(Locale.US, r.kwh) }
                         td("num") { +units.money(r.totalCost) }
-                        td { +r.vendor.orEmpty() }
+                        td("muted") { +r.vendor.orEmpty() }
                     }
                 }
             }
@@ -253,34 +501,57 @@ fun HTML.vehiclePage(s: UserSession, snap: Snapshot?, d: GarageData, v: Vehicle,
     }
 }
 
+private fun FlowContent.datesTab(dates: List<Expiration>, units: Units) = section("card") {
+    if (dates.isEmpty()) emptyLine("No registration, insurance or inspection dates in Garage for this vehicle.") else datesList(dates, units)
+}
+
+private fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("datelist") {
+    for (e in dates) li(dateClass(e.dateMs)) {
+        span("dot-status") {}
+        strong { +e.label }
+        span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
+    }
+}
+
+private fun humanSize(b: Long): String = when {
+    b >= 1_048_576 -> "%.1f MB".format(Locale.US, b / 1_048_576.0)
+    b >= 1024 -> "%.0f KB".format(Locale.US, b / 1024.0)
+    else -> "$b bytes"
+}
+
 /** "FLUIDS" or "TIRE_ROTATION" (Garage enum names) as "Fluids", "Tire rotation". */
 fun categoryLabel(c: String): String = c.replace('_', ' ').lowercase(Locale.US).replaceFirstChar { it.titlecase(Locale.US) }
 
-private fun FlowContent.stat(labelText: String, value: String) = div("stat") {
-    span("label") { +labelText }
-    strong { +value }
-}
+/** A stable color per category so the same category always looks the same. */
+private fun categoryColor(c: String): String = listOf("blue", "teal", "violet", "amber", "green", "pink")[Math.floorMod(c.hashCode(), 6)]
 
-/** A small inline SVG line chart (numbers only, so it is safe to emit raw). */
+/** Inline SVG line chart with a soft area fill (numbers only, safe to emit raw). */
 private fun economyChart(points: List<EconomyPoint>, units: Units): String {
     val w = 640.0
-    val h = 180.0
-    val pad = 28.0
+    val h = 200.0
+    val padX = 16.0
+    val padTop = 30.0
+    val padBottom = 18.0
     val values = points.map { units.economyValue(it.mpg) }
-    val min = values.min() * 0.95
+    val min = values.min() * 0.92
     val max = values.max() * 1.05
     val t0 = points.first().dateMs.toDouble()
     val span = (points.last().dateMs - points.first().dateMs).coerceAtLeast(1).toDouble()
-    fun x(ms: Long) = pad + (ms - t0) / span * (w - 2 * pad)
-    fun y(v: Double) = h - pad - (v - min) / (max - min).coerceAtLeast(0.001) * (h - 2 * pad)
-    val line = points.indices.joinToString(" ") { i -> "%.1f,%.1f".format(Locale.US, x(points[i].dateMs), y(values[i])) }
-    val dots = points.indices.joinToString("") { i -> "<circle cx=\"%.1f\" cy=\"%.1f\" r=\"3\"/>".format(Locale.US, x(points[i].dateMs), y(values[i])) }
+    fun x(ms: Long) = padX + (ms - t0) / span * (w - 2 * padX)
+    fun y(v: Double) = h - padBottom - (v - min) / (max - min).coerceAtLeast(0.001) * (h - padTop - padBottom)
+    fun f(d: Double) = "%.1f".format(Locale.US, d)
+    val pts = points.indices.map { i -> f(x(points[i].dateMs)) + "," + f(y(values[i])) }
+    val area = "M${f(x(points.first().dateMs))},${f(h - padBottom)} L" + pts.joinToString(" L") + " L${f(x(points.last().dateMs))},${f(h - padBottom)} Z"
+    val dots = points.indices.joinToString("") { i -> "<circle cx=\"${f(x(points[i].dateMs))}\" cy=\"${f(y(values[i]))}\" r=\"3.5\"/>" }
     val avg = values.average()
     return """<svg class="chart" viewBox="0 0 $w $h" role="img" aria-label="Fuel economy over time">""" +
-        """<line class="avg" x1="$pad" x2="${w - pad}" y1="${"%.1f".format(Locale.US, y(avg))}" y2="${"%.1f".format(Locale.US, y(avg))}"/>""" +
-        """<polyline points="$line"/>$dots""" +
-        """<text x="$pad" y="16">${"%.1f".format(Locale.US, values.max())} ${units.economyAxis} max · ${"%.1f".format(Locale.US, avg)} avg</text></svg>"""
+        """<path class="area" d="$area"/>""" +
+        """<line class="avg" x1="$padX" x2="${w - padX}" y1="${f(y(avg))}" y2="${f(y(avg))}"/>""" +
+        """<polyline points="${pts.joinToString(" ")}"/>$dots""" +
+        """<text x="$padX" y="16">Average ${f(avg)} ${units.economyAxis} · best ${f(values.max())}</text></svg>"""
 }
+
+// ---------------------------------------------------------------- backups & settings
 
 fun HTML.statusPage(
     s: UserSession,
@@ -290,97 +561,110 @@ fun HTML.statusPage(
     davUrl: String,
     newAppPassword: String?,
     message: String?,
-) = page("Backups & settings", s) {
-    h1 { +"Backups & settings" }
-    message?.let { div("banner") { +it } }
+) = page("Backups & settings", s, Nav.BACKUPS) {
+    section("hero compact") { div("hero-text") { h1 { +"Backups & settings" }; store.currentSnapshot()?.let { p { freshness(it, units) } } } }
+    message?.let { div("banner ok") { icon("check"); span { +it } } }
 
-    section("card") {
-        h2 { +"Connect the Garage app" }
-        p { +"In Garage, open Settings › Data, Backup & Sync › WebDAV Cloud Sync and enter:" }
-        ul {
-            li { +"Server URL: "; code { +davUrl } }
-            li { +"Username: "; code { +s.user } }
-            li { +"Password: an app password from below (not your sign-in password)" }
-        }
-        p("muted small") { +"Use HTTPS (a reverse proxy or Tailscale) when this server is reachable from outside your home network." }
-    }
+    val appPasswords = store.appPasswords()
+    div("two-col") {
+        div {
+            section("card accent") {
+                div("card-head") { h2 { icon("phone"); +" Connect the Garage app" } }
+                p { +"In Garage, open "; strong { +"Settings › Data, Backup & Sync › WebDAV Cloud Sync" }; +" and enter:" }
+                div("kv") {
+                    div("kv-row") { span("k") { +"Server URL" }; code { +davUrl } }
+                    div("kv-row") { span("k") { +"Username" }; code { +s.user } }
+                    div("kv-row") { span("k") { +"Password" }; span { +"an app password (below)" } }
+                }
+                p("muted small") { icon("shield", "icon sm"); +" Use HTTPS (a reverse proxy) or a private network such as Tailscale if this server is reachable from outside your home." }
+            }
 
-    section("card") {
-        attributes["id"] = "app-passwords"
-        h2 { +"App passwords" }
-        newAppPassword?.let {
-            div("banner ok") { +"New app password (shown only once): "; code("secret") { +it } }
+            section("card") {
+                attributes["id"] = "app-passwords"
+                div("card-head") { h2 { icon("key"); +" App passwords" } }
+                newAppPassword?.let {
+                    div("secret-box") {
+                        span("muted small") { +"Copy it now. It won't be shown again." }
+                        code("secret") { +it }
+                    }
+                }
+                if (appPasswords.isEmpty()) {
+                    emptyLine("None yet. Create one for each phone.")
+                } else {
+                    ul("rows") {
+                        for (ap in appPasswords) li {
+                            div {
+                                strong { +ap.label }
+                                span("muted small") { +(" · created ${units.date(ap.createdMs)} · " + (ap.lastUsedMs?.let { "last used ${units.dateTime(it)}" } ?: "never used")) }
+                            }
+                            form(action = "/app-passwords/${ap.id}/revoke", method = FormMethod.post, classes = "inline") {
+                                hiddenInput(name = "csrf") { value = s.csrf }
+                                button(classes = "btn danger sm") { +"Revoke" }
+                            }
+                        }
+                    }
+                }
+                form(action = "/app-passwords", method = FormMethod.post, classes = "inline-form") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    input(InputType.text, name = "label") { placeholder = "Device name, e.g. Pixel 9"; attributes["aria-label"] = "Device name" }
+                    button(classes = "btn primary") { icon("key", "icon sm"); +" Create" }
+                }
+            }
         }
-        val list = store.appPasswords()
-        if (list.isEmpty()) p("muted") { +"None yet. Create one for each phone." } else table {
-            thead { tr { th { +"Name" }; th { +"Created" }; th { +"Last used" }; th { } } }
-            tbody {
-                for (ap in list) tr {
-                    td { +ap.label }
-                    td { +units.date(ap.createdMs) }
-                    td { +(ap.lastUsedMs?.let(units::dateTime) ?: "never") }
-                    td {
-                        form(action = "/app-passwords/${ap.id}/revoke", method = FormMethod.post, classes = "inline") {
-                            hiddenInput(name = "csrf") { value = s.csrf }
-                            button(classes = "link danger") { +"Revoke" }
+
+        div {
+            section("card") {
+                div("card-head") { h2 { icon("upload"); +" Upload a backup" } }
+                form(action = "/upload?csrf=${s.csrf}", method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "stack") {
+                    label("dropzone") {
+                        icon("upload", "icon xl")
+                        strong { +"Choose a Garage backup (.zip)" }
+                        span("muted small") { +"Garage › Settings › Data, Backup & Sync › Export backup" }
+                        input(InputType.file, name = "backup") { accept = ".zip,application/zip"; required = true }
+                    }
+                    button(classes = "btn primary block") { +"Upload" }
+                }
+                config.importDir?.let { p("muted small") { +"Also watching the import folder for ${config.importFileName}." } }
+            }
+
+            section("card") {
+                div("card-head") { h2 { icon("history"); +" Backup history" } }
+                val current = store.currentSnapshotId()
+                val snaps = store.snapshots()
+                if (snaps.isEmpty()) emptyLine("No backups received yet.") else ul("rows") {
+                    for (sn in snaps) li(if (sn.id == current) "current" else "") {
+                        div {
+                            strong { +units.dateTime(sn.receivedMs) }
+                            span("muted small") { +" · ${sn.source} · ${humanSize(sn.sizeBytes)} · db v${sn.schemaVersion}" }
+                        }
+                        if (sn.id == current) {
+                            span("pill ok") { icon("check", "icon sm"); +" Showing" }
+                        } else {
+                            form(action = "/snapshots/${sn.id}/activate", method = FormMethod.post, classes = "inline") {
+                                hiddenInput(name = "csrf") { value = s.csrf }
+                                button(classes = "btn ghost sm") { +"Show this one" }
+                            }
                         }
                     }
                 }
             }
-        }
-        form(action = "/app-passwords", method = FormMethod.post, classes = "row") {
-            hiddenInput(name = "csrf") { value = s.csrf }
-            input(InputType.text, name = "label") { placeholder = "Name, e.g. Pixel 9" }
-            button(classes = "primary") { +"Create app password" }
-        }
-    }
 
-    section("card") {
-        h2 { +"Backups" }
-        val current = store.currentSnapshotId()
-        val snaps = store.snapshots()
-        if (snaps.isEmpty()) p("muted") { +"No backups received yet." } else table {
-            thead { tr { th { +"Received" }; th { +"From" }; th { +"Database version" }; th { +"Size" }; th { } } }
-            tbody {
-                for (sn in snaps) tr {
-                    td { +units.dateTime(sn.receivedMs) }
-                    td { +sn.source }
-                    td { +sn.schemaVersion.toString() }
-                    td { +"%.1f MB".format(Locale.US, sn.sizeBytes / 1_048_576.0) }
-                    td {
-                        if (sn.id == current) span("tag") { +"Shown" } else form(action = "/snapshots/${sn.id}/activate", method = FormMethod.post, classes = "inline") {
-                            hiddenInput(name = "csrf") { value = s.csrf }
-                            button(classes = "link") { +"Show this one" }
+            section("card") {
+                div("card-head") { h2 { icon("sliders"); +" Display" } }
+                form(action = "/settings", method = FormMethod.post, classes = "stack") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    label("field") {
+                        span { +"Units" }
+                        select {
+                            name = "units"
+                            option { value = "imperial"; selected = !units.metric; +"Miles and US gallons" }
+                            option { value = "metric"; selected = units.metric; +"Kilometers and liters" }
                         }
                     }
+                    label("field") { span { +"Currency symbol" }; input(InputType.text, name = "currency") { value = units.currency; attributes["maxlength"] = "4" } }
+                    button(classes = "btn primary") { +"Save" }
                 }
             }
-        }
-        h3 { +"Upload a backup" }
-        form(action = "/upload?csrf=${s.csrf}", method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "row") {
-            input(InputType.file, name = "backup") { accept = ".zip,application/zip"; required = true }
-            button(classes = "primary") { +"Upload" }
-        }
-        p("muted small") {
-            +"Make a backup in Garage with Settings › Data, Backup & Sync › Export backup. "
-            config.importDir?.let { +"Backups saved as ${config.importFileName} in the import folder are picked up automatically." }
-        }
-    }
-
-    section("card") {
-        h2 { +"Display" }
-        form(action = "/settings", method = FormMethod.post, classes = "row") {
-            hiddenInput(name = "csrf") { value = s.csrf }
-            label {
-                +"Units "
-                select {
-                    name = "units"
-                    option { value = "imperial"; selected = !units.metric; +"Miles, US gallons" }
-                    option { value = "metric"; selected = units.metric; +"Kilometers, liters" }
-                }
-            }
-            label { +"Currency "; input(InputType.text, name = "currency") { value = units.currency; size = "4" } }
-            button(classes = "primary") { +"Save" }
         }
     }
 }

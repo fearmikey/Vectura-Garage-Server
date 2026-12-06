@@ -11,8 +11,12 @@ without a server. Garage Server only reads the backups the app already makes.
 
 ## Features
 
-- **Vehicles** with photo, odometer, average economy and total spent.
-- **Service history** with every attached receipt, photo and PDF.
+- **Dashboard** with totals, a "coming up" list of registration/insurance/inspection dates
+  (color-coded: expired, due soon, fine) and a card per vehicle.
+- **Vehicles** with photo, odometer, average economy and total spent; tabs for overview,
+  service, fuel, charging and dates.
+- **Service history** grouped by year, searchable, filterable by category, with every
+  attached receipt, photo and PDF.
 - **Fuel log** with economy per fill-up (partial fills handled) and a chart; EV charging log.
 - **Dates**: registration, insurance, inspection and emissions expirations.
 - **CSV export** of the service history and fuel log.
@@ -99,4 +103,5 @@ contributor rules.
 
 ## License
 
-MIT, same as Garage. See [LICENSE](LICENSE).
+MIT, same as Garage. See [LICENSE](LICENSE). Icons are adapted from
+[Feather Icons](https://feathericons.com) (MIT).

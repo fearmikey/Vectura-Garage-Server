@@ -219,7 +219,10 @@ fun Application.garageServer(config: Config) {
             d.use {
                 val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
                     ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
-                call.respondHtml { vehiclePage(s, store.currentSnapshot(), d, v, units()) }
+                val q = call.request.queryParameters
+                call.respondHtml {
+                    vehiclePage(s, store.currentSnapshot(), d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60))
+                }
             }
         }
 
