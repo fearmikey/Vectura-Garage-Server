@@ -1,0 +1,29 @@
+# Build stage: compile with the Gradle wrapper (no host toolchain needed).
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /src
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradle gradle
+# Download Gradle and dependencies in their own layer so code changes rebuild fast.
+RUN ./gradlew --no-daemon -q dependencies > /dev/null
+COPY schema schema
+COPY src src
+# Gradle-cache jars can be owner-only; the runtime user must be able to read them.
+RUN ./gradlew --no-daemon -q installDist -x test && chmod -R a+rX build/install
+
+# Runtime stage: JRE only, non-root, one writable volume.
+FROM eclipse-temurin:21-jre
+LABEL org.opencontainers.image.title="Garage Server" \
+      org.opencontainers.image.description="Self-hosted web dashboard for the Garage Android app" \
+      org.opencontainers.image.source="https://github.com/fearmikey/Garage-Server" \
+      org.opencontainers.image.licenses="MIT"
+RUN groupadd --system --gid 10001 garage \
+ && useradd --system --uid 10001 --gid 10001 --home-dir /data --no-create-home garage \
+ && mkdir -p /data && chown 10001:10001 /data
+COPY --from=build /src/build/install/garage-server /app
+ENV GARAGE_DATA_DIR=/data \
+    GARAGE_PORT=8080 \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/data/tmp -Dorg.sqlite.tmpdir=/data/tmp"
+USER 10001:10001
+VOLUME /data
+EXPOSE 8080
+ENTRYPOINT ["/app/bin/garage-server"]

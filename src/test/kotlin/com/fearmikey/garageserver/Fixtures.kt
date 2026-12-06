@@ -1,0 +1,63 @@
+package com.fearmikey.garageserver
+
+import java.io.File
+import java.sql.DriverManager
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Builds Garage backups for tests from the app's own exported Room schemas (schema/<v>.json),
+ * so the tables match what the app really writes.
+ */
+object Fixtures {
+    private fun schemaDir(): File = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "schema") }.first { it.isDirectory }
+
+    /** Creates garage.db with [version]'s tables and sample data. */
+    fun database(target: File, version: Int) {
+        val json = File(schemaDir(), "$version.json").readText()
+        val creates = Regex("\"tableName\"\\s*:\\s*\"([^\"]+)\",\\s*\"createSql\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(json).map {
+            it.groupValues[2].replace("\\\"", "\"").replace("\\\\", "\\").replace("\${TABLE_NAME}", it.groupValues[1])
+        }.toList()
+        require(creates.size > 10) { "schema $version not parsed" }
+        target.delete()
+        DriverManager.getConnection("jdbc:sqlite:${target.path}").use { c ->
+            c.createStatement().use { st ->
+                creates.forEach { st.executeUpdate(it) }
+                st.executeUpdate("PRAGMA user_version = $version")
+                st.executeUpdate("INSERT INTO vehicles(id,vin,year,make,model,trim,imageUri,purchasedNew,initialMileage,hiddenTabs) VALUES(1,'1FTEW1E50PFA00001',2021,'Ford','F-150','XLT','car.jpg',1,1000.0,'')")
+                st.executeUpdate("INSERT INTO vehicles(id,vin,year,make,model,trim,purchasedNew,initialMileage,hiddenTabs) VALUES(2,'',NULL,'','Golf','',0,0.0,'')")
+                val day = 86_400_000L
+                val t = 1_704_067_200_000L // 2024-01-01
+                if (version >= 39) {
+                    st.executeUpdate("INSERT INTO maintenance_records(id,vehicleId,date,mileage,description,cost,category,taskName,attachments,isDeferred,lubeLoggerFileLocations) VALUES(1,1,${t + 5 * day},5000,'Synthetic 5W-30',79.99,'FLUIDS','Oil change','[{\"filename\":\"r1.pdf\",\"name\":\"invoice.pdf\"},{\"filename\":\"p1.jpg\"}]',0,'[]')")
+                } else {
+                    st.executeUpdate("INSERT INTO maintenance_records(id,vehicleId,date,mileage,description,cost,category,taskName,receiptUri,isDeferred) VALUES(1,1,${t + 5 * day},5000,'Synthetic 5W-30',79.99,'FLUIDS','Oil change','r1.pdf',0)")
+                }
+                st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(1,1,${t + 1 * day},4000,15,52.5,3.5,1)")
+                st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(2,1,${t + 3 * day},4150,5,17.5,3.5,0)")
+                st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(3,1,${t + 6 * day},4400,15,52.5,3.5,1)")
+                st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(4,1,${t + 9 * day},4700,15,54.0,3.6,1)")
+            }
+        }
+    }
+
+    /** A backup ZIP: garage.db plus images/, plus any [extra] entries (for attack tests). */
+    fun backupZip(target: File, version: Int = 39, extra: Map<String, ByteArray> = emptyMap(), includeDb: Boolean = true) {
+        val db = File.createTempFile("fixture", ".db")
+        try {
+            database(db, version)
+            ZipOutputStream(target.outputStream()).use { zip ->
+                if (includeDb) {
+                    zip.putNextEntry(ZipEntry("garage.db")); db.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+                }
+                for ((name, bytes) in mapOf("images/car.jpg" to JPEG, "images/p1.jpg" to JPEG, "images/r1.pdf" to "%PDF-1.4\n%%EOF".toByteArray()) + extra) {
+                    zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
+                }
+            }
+        } finally {
+            db.delete()
+        }
+    }
+
+    private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+}

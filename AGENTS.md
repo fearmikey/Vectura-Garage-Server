@@ -1,0 +1,34 @@
+# AGENTS.md
+
+Rules for AI agents and contributors working on Garage Server.
+
+## Before changing code
+
+- Read `.agent_manifest.json` first: it maps every feature to its files. Update it whenever files,
+  features or data flows change.
+- Read `docs/DESIGN.md` for scope. Phase 1 is **read-only**: never add code that writes to a
+  Garage snapshot (`garage.db` is opened `mode=ro&immutable=1`).
+
+## Hard rules
+
+- **No outbound network connections** (no telemetry, analytics, update checks, CDNs, web fonts).
+- **Secure by default:** every page except `/healthz`, `/login`, `/setup` and `/static` needs a
+  session; WebDAV needs an app password. Never add default credentials.
+- Every state-changing form carries the session's CSRF token.
+- Keep the Content-Security-Policy strict: no inline scripts or styles, no `unsafe-*` on pages.
+- New dependencies need owner approval (state it in the PR).
+- **No AI attribution** lines or `Co-Authored-By` trailers in commits, tags or PRs.
+- US English in all text.
+
+## Garage schema changes
+
+Garage Server reads the app's Room database. When Garage bumps `GARAGE_DATABASE_VERSION`:
+
+1. Copy the new `app/schemas/com.fearmikey.garage.data.local.GarageDatabase/<v>.json` into `schema/`.
+2. Update reads in `GarageData.kt` (columns are looked up by name; missing ones are tolerated).
+3. Raise `SchemaSupport.MAX_KNOWN` and add a fixture test for the new version.
+4. Release a matching server version.
+
+## Checks before a PR
+
+`./gradlew test installDist` must pass, and `docker build .` must succeed for UI or packaging changes.
