@@ -286,7 +286,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
     if (dupes.isNotEmpty()) section("card") {
         attributes["id"] = "duplicates"
         div("card-head") { h2 { icon("grid"); +"Possible duplicates" } }
-        p("muted small") { +"These records look the same (same date, odometer and amount, or the same VIN). This happens when two phones with their own data were merged. Removing a duplicate vehicle moves its records to the one you keep." }
+        p("muted small") { +"These records look the same (same date, odometer and amount, or the same VIN). This happens when two phones with their own data were merged. Removing a duplicate vehicle moves its records to the one you keep; records that are then doubled show up here next." }
         val vehicles = sync.live("vehicles").associateBy { it.uuid }
         ul("rows") {
             for (g in dupes.take(50)) li {
