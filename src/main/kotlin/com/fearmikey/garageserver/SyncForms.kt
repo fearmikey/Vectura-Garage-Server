@@ -1,0 +1,403 @@
+package com.fearmikey.garageserver
+
+import io.ktor.http.Parameters
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Locale
+
+/*
+ * Browser edit forms for every synced Garage table (docs/SYNC-DESIGN.md section 3). Each form
+ * lists the columns a person edits, in the app's units and words; parse() turns posted values
+ * back into wire fields (miles, US gallons, epoch ms, enum names) and fills computed columns.
+ */
+
+enum class FieldKind { TEXT, LONGTEXT, INT, NUMBER, DISTANCE, VOLUME, MONEY, DATE, BOOL, SELECT, FILE, ATTACHMENTS, LABEL_VALUES }
+
+data class EditField(
+    val column: String,
+    val label: String,
+    val kind: FieldKind,
+    val required: Boolean = false,
+    val options: List<Pair<String, String>> = emptyList(),
+    /** Initial state of a checkbox on a new record. */
+    val defaultOn: Boolean = false,
+    val hint: String? = null,
+    /** A heading that starts a new group of fields (long forms such as registration & insurance). */
+    val section: String? = null,
+    val default: String? = null,
+)
+
+data class ParseResult(val fields: JsonObject, val error: String?)
+
+/** A file stored from a form: its server name (`web-<uuid>.<ext>`) and the name it had on the user's device. */
+data class Upload(val name: String, val originalName: String)
+
+enum class KeyKind { RANDOM, VEHICLE, VEHICLE_PLUS }
+
+data class EditForm(
+    val entity: String,
+    val title: String,
+    val fields: List<EditField>,
+    val key: KeyKind = KeyKind.RANDOM,
+    /** The vehicle tab this record type is shown on. */
+    val tab: String = "overview",
+    /** Label for the "add" action. */
+    val addLabel: String = "Add ${title.lowercase(Locale.US)}",
+    /** Natural-key tables can't rename their key column: it is the record's identity. */
+    val keyColumn: String? = null,
+) {
+    val multipart: Boolean get() = fields.any { it.kind == FieldKind.FILE || it.kind == FieldKind.ATTACHMENTS }
+
+    fun parse(p: Parameters, old: JsonObject?, units: Units, uploads: Map<String, List<Upload>> = emptyMap(), nowMs: Long = System.currentTimeMillis()): ParseResult {
+        val notNull = notNullColumns(entity)
+        val out = LinkedHashMap<String, JsonElement>()
+        fun fail(msg: String) = ParseResult(JsonObject(out), msg)
+        for (f in fields) {
+            if (keyColumn == f.column && old != null) continue // identity of an existing record
+            if (f.kind == FieldKind.BOOL) { out[f.column] = JsonPrimitive(p[f.column] == "on"); continue }
+            if (f.kind == FieldKind.FILE) {
+                val up = uploads[f.column]?.firstOrNull()
+                out[f.column] = when {
+                    up != null -> JsonPrimitive(up.name)
+                    p["${f.column}__remove"] == "on" -> JsonNull
+                    else -> old?.get(f.column) ?: JsonNull
+                }
+                continue
+            }
+            if (f.kind == FieldKind.ATTACHMENTS) {
+                out[f.column] = JsonPrimitive(mergeAttachments(old?.get(f.column), p.getAll("${f.column}__remove").orEmpty().toSet(), uploads[f.column].orEmpty()).toString())
+                continue
+            }
+            if (f.kind == FieldKind.LABEL_VALUES) {
+                out[f.column] = JsonPrimitive(labelValuesJson(p[f.column].orEmpty()).toString())
+                continue
+            }
+            // A field the form didn't send at all keeps its stored value (partial posts, older pages).
+            if (p[f.column] == null && old?.get(f.column).let { it != null && it !is JsonNull }) { out[f.column] = old!![f.column]!!; continue }
+            val raw = p[f.column]?.trim().orEmpty()
+            if (raw.isEmpty()) {
+                if (f.required) return fail("${f.label} is required.")
+                out[f.column] = when {
+                    f.column !in notNull -> JsonNull
+                    f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT -> JsonPrimitive(f.default ?: "")
+                    else -> JsonPrimitive(0)
+                }
+                continue
+            }
+            fun number(): Double? = raw.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
+            out[f.column] = when (f.kind) {
+                FieldKind.TEXT -> JsonPrimitive(raw.take(500))
+                FieldKind.LONGTEXT -> JsonPrimitive(raw.replace("\r\n", "\n").take(20_000))
+                FieldKind.SELECT -> {
+                    val current = (old?.get(f.column) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+                    if (f.options.none { it.first == raw } && raw != current) return fail("${f.label}: pick one of the choices.")
+                    JsonPrimitive(raw)
+                }
+                FieldKind.INT -> JsonPrimitive(raw.replace(",", "").toLongOrNull() ?: return fail("${f.label}: enter a whole number."))
+                FieldKind.NUMBER, FieldKind.MONEY -> JsonPrimitive(number() ?: return fail("${f.label}: enter a number."))
+                FieldKind.DISTANCE -> JsonPrimitive((number() ?: return fail("${f.label}: enter a number.")).let { if (units.metric) it / Units.KM_PER_MILE else it })
+                FieldKind.VOLUME -> JsonPrimitive((number() ?: return fail("${f.label}: enter a number.")).let { if (units.metric) it / Units.L_PER_GAL else it })
+                FieldKind.DATE -> {
+                    val d = runCatching { LocalDate.parse(raw) }.getOrNull() ?: return fail("${f.label}: pick a date.")
+                    // Keep the time of day when the date itself is unchanged.
+                    val oldMs = (old?.get(f.column) as? JsonPrimitive)?.longOrNull
+                    JsonPrimitive(
+                        if (oldMs != null && Instant.ofEpochMilli(oldMs).atZone(units.zone).toLocalDate() == d) oldMs
+                        else d.atTime(12, 0).atZone(units.zone).toInstant().toEpochMilli(),
+                    )
+                }
+                FieldKind.BOOL, FieldKind.FILE, FieldKind.ATTACHMENTS, FieldKind.LABEL_VALUES -> error("handled above")
+            }
+            if (f.column == "productUrl" && !(raw.startsWith("https://") || raw.startsWith("http://"))) return fail("${f.label}: enter a web address starting with https://")
+        }
+        fun d(k: String) = (out[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        when (entity) {
+            "fuel_records" -> out["pricePerGallon"] = JsonPrimitive(if (d("gallons") > 0) d("totalCost") / d("gallons") else 0.0)
+            "trip_records" -> {
+                if (d("endOdometer") < d("startOdometer")) return fail("End odometer: must be at least the start odometer.")
+                out["calculatedDistance"] = JsonPrimitive(d("endOdometer") - d("startOdometer"))
+            }
+            "vehicle_notes" -> out["lastUpdated"] = JsonPrimitive(nowMs)
+            "charging_records" -> for (k in listOf("batteryPercentStart", "batteryPercentEnd")) {
+                val v = (out[k] as? JsonPrimitive)?.longOrNull ?: continue
+                if (v !in 0..100) return fail("Battery: enter a percentage from 0 to 100.")
+            }
+        }
+        return ParseResult(JsonObject(out), null)
+    }
+}
+
+/** Service attachments JSON (`[{"filename", "name", "lubeLoggerLocation"}]`) minus removed files, plus uploads. */
+internal fun mergeAttachments(old: JsonElement?, remove: Set<String>, uploads: List<Upload>): JsonArray {
+    val existing = when {
+        old is JsonArray -> old
+        old is JsonPrimitive && old.isString -> runCatching { SyncStore.json.parseToJsonElement(old.content) as? JsonArray }.getOrNull()
+        else -> null
+    }.orEmpty().filterIsInstance<JsonObject>()
+    return buildJsonArray {
+        for (a in existing) if ((a["filename"] as? JsonPrimitive)?.content !in remove) add(a)
+        for (u in uploads) add(buildJsonObject { put("filename", u.name); put("name", u.originalName); put("lubeLoggerLocation", JsonNull) })
+    }
+}
+
+internal fun attachmentList(v: JsonElement?): List<Attachment> =
+    GarageData.parseAttachments((v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: (v as? JsonArray)?.toString(), null)
+
+/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value"}]`). */
+internal fun labelValuesJson(text: String): JsonArray = buildJsonArray {
+    for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)) {
+        val label = line.substringBefore(':').trim().take(100)
+        val value = line.substringAfter(':', "").trim().take(500)
+        if (label.isNotEmpty() || value.isNotEmpty()) add(buildJsonObject { put("label", label); put("value", value) })
+    }
+}
+
+internal fun labelValuesText(v: JsonElement?): String {
+    val arr = when {
+        v is JsonArray -> v
+        v is JsonPrimitive && v.isString -> runCatching { SyncStore.json.parseToJsonElement(v.content) as? JsonArray }.getOrNull()
+        else -> null
+    } ?: return ""
+    return arr.filterIsInstance<JsonObject>().joinToString("\n") { o ->
+        "${(o["label"] as? JsonPrimitive)?.content.orEmpty()}: ${(o["value"] as? JsonPrimitive)?.content.orEmpty()}"
+    }
+}
+
+/** NOT NULL columns of [entity] in the newest bundled schema. */
+internal fun notNullColumns(entity: String): Set<String> =
+    SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity }
+        ?.columns?.filter { it.notNull }?.map { it.name }?.toSet().orEmpty()
+
+/** Values for every NOT NULL column of a new record (the phone inserts the row as-is). */
+internal fun newRecordDefaults(entity: String): Map<String, JsonElement> {
+    val table = SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity } ?: return emptyMap()
+    return table.columns.filter { it.name !in setOf("id", "vehicleId", "uuid", "updatedAt") && it.notNull }.associate { c ->
+        val d = c.default?.trim('\'')
+        c.name to when {
+            d != null && c.affinity == "TEXT" -> JsonPrimitive(d)
+            d != null -> d.toLongOrNull()?.let { JsonPrimitive(it) } ?: d.toDoubleOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(d)
+            c.affinity == "TEXT" -> JsonPrimitive("")
+            c.affinity == "REAL" -> JsonPrimitive(0.0)
+            else -> JsonPrimitive(0)
+        }
+    }
+}
+
+internal fun unitSuffix(f: EditField, units: Units): String = when (f.kind) {
+    FieldKind.DISTANCE -> if (units.metric) " (km)" else " (mi)"
+    FieldKind.VOLUME -> if (units.metric) " (L)" else " (US gal)"
+    FieldKind.MONEY -> " (${units.currency})"
+    else -> ""
+}
+
+internal fun displayValue(f: EditField, v: JsonElement?, units: Units): String {
+    if (f.kind == FieldKind.LABEL_VALUES) return labelValuesText(v)
+    val p = v as? JsonPrimitive
+    if (p == null || p is JsonNull) return when {
+        f.kind == FieldKind.DATE && f.required -> LocalDate.now(units.zone).toString()
+        f.default != null -> f.default
+        f.kind == FieldKind.SELECT && f.required -> f.options.firstOrNull()?.first.orEmpty()
+        else -> ""
+    }
+    return when (f.kind) {
+        FieldKind.DATE -> p.longOrNull?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(units.zone).toLocalDate().toString() }.orEmpty()
+        FieldKind.DISTANCE -> p.doubleOrNull?.let { trimNum(if (units.metric) it * Units.KM_PER_MILE else it, 1) }.orEmpty()
+        FieldKind.VOLUME -> p.doubleOrNull?.let { trimNum(if (units.metric) it * Units.L_PER_GAL else it, 3) }.orEmpty()
+        FieldKind.MONEY -> p.doubleOrNull?.let { trimNum(it, 2) }.orEmpty()
+        FieldKind.NUMBER -> p.doubleOrNull?.let { trimNum(it, 3) }.orEmpty()
+        else -> p.content
+    }
+}
+
+internal fun trimNum(d: Double, decimals: Int): String =
+    "%.${decimals}f".format(Locale.US, d).trimEnd('0').trimEnd('.')
+
+// Choices, as the app names them (enum name -> label).
+
+val MAINTENANCE_CATEGORIES = listOf(
+    "FLUIDS" to "Fluids", "FILTERS" to "Filters", "TIRES" to "Tires", "BRAKES" to "Brakes", "BATTERY" to "Battery",
+    "ENGINE" to "Engine & Ignition", "DRIVETRAIN" to "Drivetrain & Chain", "SUSPENSION" to "Suspension & Steering",
+    "ELECTRICAL" to "Electrical & Lighting", "HVAC" to "A/C & Heating", "BODY" to "Body, Glass & Wipers",
+    "INSPECTION" to "Inspection", "REPAIR" to "Repair", "OTHER" to "Other",
+)
+private val MOD_CATEGORY_CHOICES = listOf(
+    "PERFORMANCE" to "Performance", "SUSPENSION" to "Suspension & Steering", "EXTERIOR" to "Exterior & Body",
+    "INTERIOR" to "Interior & Comfort", "LIGHTING" to "Lighting", "WHEELS_TIRES" to "Wheels & Tires",
+    "AUDIO_ELECTRICAL" to "Audio & Electrical", "EXHAUST" to "Exhaust", "OTHER" to "Other",
+)
+private val FUEL_GRADES = listOf("" to "Not set", "REGULAR" to "Regular", "MIDGRADE" to "Mid-grade", "PREMIUM" to "Premium", "DIESEL" to "Diesel")
+private val CHARGER_SPEEDS = listOf("LEVEL_2" to "Level 2 (240V)", "LEVEL_1" to "Level 1 (120V)", "DC_FAST" to "DC Fast Charging")
+private val CHARGER_VENDOR_TYPES = listOf("HOME" to "Home", "PUBLIC" to "Public")
+private val TRIP_CATEGORIES = listOf("BUSINESS" to "Business", "PERSONAL" to "Personal", "COMMUTE" to "Commute", "MEDICAL" to "Medical", "CHARITY" to "Charity", "OTHER" to "Other")
+private val RECALL_STATE_CHOICES = listOf("OPEN" to "Open", "SERVICED" to "Serviced", "DOES_NOT_AFFECT" to "Doesn't affect this vehicle")
+private val VEHICLE_TYPES = listOf("CAR" to "Car / Truck", "MOTORCYCLE" to "Motorcycle")
+private val DRIVETRAINS = listOf("UNKNOWN" to "Unknown", "FWD" to "FWD", "RWD" to "RWD", "AWD" to "AWD", "FOUR_WD" to "4WD")
+
+private fun text(c: String, l: String, required: Boolean = false, section: String? = null, hint: String? = null) = EditField(c, l, FieldKind.TEXT, required, section = section, hint = hint)
+private fun long(c: String, l: String, required: Boolean = false, section: String? = null) = EditField(c, l, FieldKind.LONGTEXT, required, section = section)
+private fun date(c: String, l: String, required: Boolean = false, section: String? = null) = EditField(c, l, FieldKind.DATE, required, section = section)
+private fun money(c: String, l: String, required: Boolean = false, section: String? = null) = EditField(c, l, FieldKind.MONEY, required, section = section)
+private fun dist(c: String, l: String, required: Boolean = false) = EditField(c, l, FieldKind.DISTANCE, required)
+private fun select(c: String, l: String, options: List<Pair<String, String>>, required: Boolean = true) = EditField(c, l, FieldKind.SELECT, required, options)
+private fun file(c: String, l: String, section: String? = null) = EditField(c, l, FieldKind.FILE, section = section)
+private fun bool(c: String, l: String, defaultOn: Boolean = false) = EditField(c, l, FieldKind.BOOL, defaultOn = defaultOn)
+
+val EDIT_FORMS: Map<String, EditForm> = listOf(
+    EditForm(
+        "vehicles", "Vehicle",
+        listOf(
+            EditField("year", "Year", FieldKind.INT), text("make", "Make", required = true), text("model", "Model", required = true), text("trim", "Trim"),
+            text("vin", "VIN"), dist("initialMileage", "Odometer when added"), EditField("vehicleType", "Type", FieldKind.SELECT, options = VEHICLE_TYPES, default = "CAR"),
+            EditField("drivetrain", "Drivetrain", FieldKind.SELECT, options = DRIVETRAINS, default = "UNKNOWN"), bool("purchasedNew", "Bought new"),
+            file("imageUri", "Photo", section = "Photos"), file("imageUri2", "Second photo"), file("imageUri3", "Third photo"),
+        ),
+        addLabel = "Add vehicle",
+    ),
+    EditForm(
+        "maintenance_records", "Service record",
+        listOf(
+            date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
+            select("category", "Category", MAINTENANCE_CATEGORIES), text("taskName", "Task", hint = "e.g. Oil change; matches your schedule intervals"),
+            money("cost", "Cost", required = true), long("description", "Description"),
+            EditField("attachments", "Receipts and photos", FieldKind.ATTACHMENTS, section = "Attachments"),
+            bool("isDeferred", "Deferred (do it later)"), EditField("deferredMiles", "Deferred by", FieldKind.DISTANCE), EditField("deferredMonths", "Deferred by (months)", FieldKind.INT),
+        ),
+        tab = "service",
+    ),
+    EditForm(
+        "fuel_records", "Fill-up",
+        listOf(
+            date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
+            EditField("gallons", "Fuel", FieldKind.VOLUME, required = true), money("totalCost", "Total cost", required = true),
+            bool("isFullTank", "Filled the tank", defaultOn = true), select("fuelGrade", "Grade", FUEL_GRADES, required = false),
+        ),
+        tab = "fuel",
+    ),
+    EditForm(
+        "charging_records", "Charging session",
+        listOf(
+            date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
+            EditField("kwhAdded", "Energy (kWh)", FieldKind.NUMBER, required = true), money("totalCost", "Total cost", required = true),
+            select("chargerSpeed", "Charger", CHARGER_SPEEDS), select("vendorType", "Where", CHARGER_VENDOR_TYPES), text("vendor", "Network or place"),
+            EditField("batteryPercentStart", "Battery at start (%)", FieldKind.INT, required = true), EditField("batteryPercentEnd", "Battery at end (%)", FieldKind.INT, required = true),
+            EditField("estimatedRangeAt100", "Estimated range at 100%", FieldKind.INT),
+        ),
+        tab = "charging",
+    ),
+    EditForm(
+        "custom_maintenance_rules", "Interval",
+        listOf(
+            text("taskName", "Task", required = true, hint = "Same name as the service records it tracks"), select("category", "Category", MAINTENANCE_CATEGORIES),
+            dist("intervalMiles", "Every (distance)"), EditField("intervalMonths", "Every (months)", FieldKind.INT),
+            bool("isDeferrable", "Can be deferred"), long("notes", "Notes"),
+        ),
+        tab = "schedule", addLabel = "Add interval",
+    ),
+    EditForm(
+        "ignored_maintenance_rules", "Skipped schedule item",
+        listOf(text("taskName", "Task to hide from the schedule", required = true)),
+        key = KeyKind.VEHICLE_PLUS, tab = "schedule", addLabel = "Hide a schedule item", keyColumn = "taskName",
+    ),
+    EditForm(
+        "vehicle_specs", "Specs",
+        listOf(
+            text("engineCylinders", "Cylinders"), text("displacementL", "Displacement (L)"), text("engineHp", "Horsepower"),
+            text("fuelType", "Fuel"), text("fuelTypeSecondary", "Secondary fuel"), text("electrificationLevel", "Electrification"),
+            text("transmissionStyle", "Transmission"), text("transmissionSpeeds", "Speeds"), text("bodyClass", "Body"), text("doors", "Doors"),
+            text("series", "Series"), text("vehicleType", "Type"), text("gvwr", "GVWR"), text("gcwr", "GCWR"), text("curbWeight", "Curb weight"),
+            text("trailerBrakedCapacity", "Towing (braked)"), text("trailerUnbrakedCapacity", "Towing (unbraked)"), text("manufacturer", "Manufacturer"),
+            text("plantCity", "Plant city"), text("plantState", "Plant state"), text("plantCountry", "Plant country"),
+            EditField("customSpecs", "Your specs", FieldKind.LABEL_VALUES, section = "Your specs", hint = "One per line, as Label: value"),
+        ),
+        key = KeyKind.VEHICLE, tab = "specs", addLabel = "Edit specs",
+    ),
+    EditForm(
+        "vehicle_parts_info", "Part numbers",
+        listOf(
+            text("oilViscosity", "Oil viscosity"), text("oilCapacity", "Oil capacity"), text("oilFilterPartNumber", "Oil filter"),
+            text("engineAirFilterPartNumber", "Engine air filter"), text("cabinAirFilterPartNumber", "Cabin air filter"),
+            text("sparkPlugPartNumber", "Spark plugs"), text("sparkPlugGap", "Spark plug gap"),
+            text("tireSizeFront", "Tire size (front)"), text("tireSizeRear", "Tire size (rear)"), text("tirePsiFront", "Tire pressure (front)"), text("tirePsiRear", "Tire pressure (rear)"),
+            text("wiperBladeSizeDriver", "Wiper (driver)"), text("wiperBladeSizePassenger", "Wiper (passenger)"), text("wiperBladeSizeRear", "Wiper (rear)"),
+        ),
+        key = KeyKind.VEHICLE, tab = "parts", addLabel = "Edit part numbers",
+    ),
+    EditForm(
+        "torque_specs", "Torque spec",
+        listOf(text("component", "Component", required = true), EditField("torqueNm", "N·m", FieldKind.NUMBER), EditField("torqueFtLbs", "ft-lb", FieldKind.NUMBER), long("notes", "Notes")),
+        tab = "parts",
+    ),
+    EditForm(
+        "supply_records", "Supply",
+        listOf(
+            text("description", "Item", required = true), text("partNumber", "Part number"), text("supplier", "Supplier"),
+            EditField("quantity", "Quantity", FieldKind.NUMBER, required = true, default = "1"), money("cost", "Cost", required = true), date("date", "Date", required = true),
+            text("productUrl", "Product page"), long("notes", "Notes"),
+        ),
+        tab = "parts",
+    ),
+    EditForm(
+        "modification_records", "Mod",
+        listOf(
+            text("title", "Title", required = true), select("category", "Category", MOD_CATEGORY_CHOICES), date("date", "Date", required = true),
+            money("cost", "Cost", required = true), text("productUrl", "Product page"), long("description", "Description"),
+            file("imageUri", "Cover photo", section = "Photos"), file("imageUri2", "Photo 2"), file("imageUri3", "Photo 3"),
+            file("imageUri4", "Photo 4"), file("imageUri5", "Photo 5"), file("imageUri6", "Photo 6"),
+        ),
+        tab = "mods",
+    ),
+    EditForm(
+        "vehicle_registration_insurance", "Registration & insurance",
+        listOf(
+            text("licensePlate", "Plate", section = "Registration"), text("registrationState", "State"), date("registrationExpiration", "Expires"),
+            money("registrationFee", "Fee"), long("registrationNotes", "Notes"), file("registrationImageUri", "Registration card"), file("registrationImageUri2", "Registration card (back)"),
+            text("insuranceProvider", "Provider", section = "Insurance"), text("policyNumber", "Policy number"), date("insuranceExpiration", "Expires"),
+            money("insurancePremium", "Premium"), text("insuranceAgentContact", "Agent"), long("insuranceNotes", "Notes"), file("insuranceImageUri", "Insurance card"),
+            date("inspectionDate", "Last inspection", section = "Inspection"), text("inspectionResult", "Result"), date("inspectionExpiration", "Expires"), long("inspectionNotes", "Notes"),
+            text("inspectionStickerNumber", "Sticker number"), date("inspectionStickerExpiration", "Sticker expires"), long("inspectionStickerNotes", "Sticker notes"),
+            date("emissionsDate", "Last test", section = "Emissions"), text("emissionsResult", "Result"), date("emissionsExpiration", "Expires"), long("emissionsNotes", "Notes"),
+            text("tollPassParkingAccount", "Account", section = "Toll pass / parking"), date("tollPassParkingExpiration", "Expires"), long("tollPassParkingNotes", "Notes"),
+            date("purchaseDate", "Date", section = "Purchase"), money("purchasePrice", "Price"), text("purchaseSeller", "Seller"), long("purchaseNotes", "Notes"), file("purchaseImageUri", "Bill of sale"),
+            text("driversLicenseNumber", "Number", section = "Driver's license"), text("driversLicenseState", "State"), date("driversLicenseExpiration", "Expires"), long("driversLicenseNotes", "Notes"),
+        ),
+        key = KeyKind.VEHICLE, tab = "documents", addLabel = "Edit registration & insurance",
+    ),
+    EditForm(
+        "custom_documents", "Document",
+        listOf(
+            text("title", "Title", required = true), text("referenceNumber", "Reference"), date("expiration", "Expires"), money("cost", "Cost"),
+            long("notes", "Notes"), file("imageUri", "Scan or photo"),
+        ),
+        tab = "documents",
+    ),
+    EditForm(
+        "recall_campaign_states", "Recall campaign",
+        listOf(text("campaignNumber", "NHTSA campaign number", required = true), select("state", "Status", RECALL_STATE_CHOICES)),
+        key = KeyKind.VEHICLE_PLUS, tab = "recalls", addLabel = "Add recall campaign", keyColumn = "campaignNumber",
+    ),
+    EditForm(
+        "vehicle_notes", "Note",
+        listOf(text("title", "Title", required = true), EditField("category", "Category", FieldKind.TEXT, default = "General"), long("content", "Note", required = true)),
+        tab = "notes",
+    ),
+    EditForm(
+        "trip_records", "Trip",
+        listOf(
+            date("startDate", "Start", required = true), date("endDate", "End", required = true),
+            dist("startOdometer", "Start odometer", required = true), dist("endOdometer", "End odometer", required = true),
+            select("category", "Category", TRIP_CATEGORIES), money("reimbursementRate", "Rate per mile"), money("tollExpense", "Tolls"), money("parkingExpense", "Parking"),
+            long("notes", "Notes"), bool("isReimbursed", "Reimbursed"),
+        ),
+        tab = "trips",
+    ),
+).associateBy { it.entity }

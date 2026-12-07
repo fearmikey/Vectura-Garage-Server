@@ -112,6 +112,8 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
             st.executeUpdate("CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, sha256 TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL)")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
             st.executeUpdate("CREATE INDEX IF NOT EXISTS conflicts_at ON conflicts(at)")
+            // Integer ids the dashboard uses for synced records, kept stable across rebuilds (URLs).
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS local_ids(entity TEXT NOT NULL, uuid TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY(entity, uuid))")
         }
         // Added after the first sync release: when a file stopped being used by any live record.
         if (!columnExists("files", "unreferenced_since")) {
@@ -428,6 +430,29 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
             it.setString(1, f.name); it.setString(2, f.sha256); it.setLong(3, f.size); it.setLong(4, now()); it.executeUpdate()
         }
         setMeta("last_change", now().toString())
+    }
+
+    // Stable integer ids for the materialized snapshot
+
+    /** The dashboard id of each of [uuids] in [entity]; new uuids get the next free id. */
+    @Synchronized
+    fun localIds(entity: String, uuids: Collection<String>): Map<String, Long> = transaction {
+        val known = idMap(entity)
+        var next = (known.values.maxOrNull() ?: 0) + 1
+        val out = HashMap<String, Long>()
+        conn.prepareStatement("INSERT INTO local_ids(entity, uuid, id) VALUES(?,?,?)").use { ps ->
+            for (u in uuids) {
+                out[u] = known[u] ?: next++.also { id -> ps.setString(1, entity); ps.setString(2, u); ps.setLong(3, id); ps.executeUpdate() }
+            }
+        }
+        out
+    }
+
+    /** uuid -> dashboard id for every record of [entity] that ever had one. */
+    @Synchronized
+    fun idMap(entity: String): Map<String, Long> = conn.prepareStatement("SELECT uuid, id FROM local_ids WHERE entity=?").use { ps ->
+        ps.setString(1, entity)
+        ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getLong(2)) } }
     }
 
     // Retention (owner decision: conflict log entries and unused files are kept for 7 days)

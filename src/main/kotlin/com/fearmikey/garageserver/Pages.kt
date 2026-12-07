@@ -159,6 +159,14 @@ private fun FlowContent.statusLine(snap: Snapshot, units: Units) {
     }
 }
 
+/** "Synced 3 minutes ago" chip for the dashboard while it shows synced data. */
+private fun FlowContent.syncLine(snap: Snapshot) {
+    a("/sync", classes = "status-line state ok") {
+        span("dot-status") {}
+        +"Synced ${ageWord(snap.receivedMs)}"
+    }
+}
+
 /**
  * Backup status card: when the last backup arrived, how, and what it contains. Built as its
  * own block (id backup-status) so sync details can be added here later without moving things.
@@ -302,7 +310,8 @@ fun HTML.loginPage(error: String?) = page("Sign in", null, Nav.NONE, "auth") {
 
 private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?)
 
-fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units) = page("Vehicles", s, Nav.VEHICLES) {
+fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
+    messageBanner(msg)
     if (d == null || snap == null) {
         section("hero") {
             div("hero-text") {
@@ -322,7 +331,10 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     }
     section("hero") {
         div("hero-text") { h1 { +"Your garage" } }
-        statusLine(snap, units)
+        div("hero-actions") {
+            if (snap.source == SyncMaterializer.SOURCE) syncLine(snap) else statusLine(snap, units)
+            if (editable) a("/sync/edit/vehicles/new?back=${enc("/")}", classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" }
+        }
     }
     val now = System.currentTimeMillis()
     val upcoming = summaries.flatMap { sm -> sm.dates.map { sm.vehicle to it } }
@@ -424,6 +436,8 @@ fun HTML.vehiclePage(
     tab: String = "overview",
     query: String = "",
     category: String = "",
+    edit: ((String) -> EditCtx)? = null,
+    msg: String? = null,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -433,11 +447,15 @@ fun HTML.vehiclePage(
     val odometer = d.odometer(v)
 
     a("/", classes = "crumb state") { icon("arrow-left", "icon sm"); +"All vehicles" }
+    messageBanner(msg)
     backupStatus(snap)
     section("vhero") {
         if (v.imageFile != null) img(alt = "Photo of ${v.name}", src = "/files/${v.imageFile}", classes = "vhero-photo") else div("vhero-photo placeholder") { icon("car", "icon xl") }
         div("vhero-text") {
-            h1 { +v.name }
+            div("vhero-title") {
+                h1 { +v.name }
+                edit?.invoke(tab)?.let { e -> a(e.editHref("vehicles", e.vehicleUuid), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" } }
+            }
             div("chips") {
                 span("chip") { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(odometer) }
                 economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average" } }
@@ -480,6 +498,7 @@ fun HTML.vehiclePage(
     }
     val requested = if (tab == "dates") "documents" else tab
     val current = tabs.firstOrNull { it.first == requested }?.first ?: "overview"
+    val ed = edit?.invoke(current)
     nav("tabs") {
         attributes["aria-label"] = "Vehicle sections"
         for ((key, labelText, count) in tabs) {
@@ -492,18 +511,18 @@ fun HTML.vehiclePage(
     }
 
     when (current) {
-        "service" -> serviceTab(v, service, units, query, category)
-        "schedule" -> scheduleTab(d, v, service, odometer, units)
-        "fuel" -> fuelTab(fuel, economy, units)
-        "charging" -> chargingTab(charging, units)
+        "service" -> serviceTab(v, service, units, query, category, ed)
+        "schedule" -> scheduleTab(d, v, service, odometer, units, ed)
+        "fuel" -> fuelTab(fuel, economy, units, ed)
+        "charging" -> chargingTab(charging, units, ed)
         "expenses" -> expensesTab(d, v, service, fuel, charging, units)
-        "specs" -> specsTab(d, v)
-        "parts" -> partsTab(d, v, units)
-        "mods" -> modsTab(d, v, units)
-        "documents" -> documentsTab(d, v, units)
-        "recalls" -> recallsTab(d, v)
-        "notes" -> notesTab(d, v, units)
-        "trips" -> tripsTab(d, v, units)
+        "specs" -> specsTab(d, v, ed)
+        "parts" -> partsTab(d, v, units, ed)
+        "mods" -> modsTab(d, v, units, ed)
+        "documents" -> documentsTab(d, v, units, ed)
+        "recalls" -> recallsTab(d, v, ed)
+        "notes" -> notesTab(d, v, units, ed)
+        "trips" -> tripsTab(d, v, units, ed)
         else -> {
             val spent = service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + charging.sumOf { it.totalCost }
             val driven = odometer - v.initialMiles
@@ -514,13 +533,14 @@ fun HTML.vehiclePage(
                 if (economy.isNotEmpty()) tile("trend", "Average economy", units.economy(GarageData.typical(economy).map { it.mpg }.average()))
                 if (driven > 0 && spent > 0) tile("dollar", if (units.metric) "Cost per km" else "Cost per mile", units.money(spent / (if (units.metric) driven * Units.KM_PER_MILE else driven)))
             }
+            addBar(ed)
             div("two-col") {
                 section("card") {
                     div("card-head") {
                         h2 { icon("wrench"); +"Recent service" }
                         if (service.size > 4) a("/vehicles/${v.id}?tab=service", classes = "more state") { +"See all ${service.size}"; icon("chevron", "icon sm") }
                     }
-                    if (service.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Garage appears here after the next backup.") else div("records") { service.take(4).forEach { recordCard(it, units) } }
+                    if (service.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Garage appears here after the next backup.") else div("records") { service.take(4).forEach { recordCard(it, units, ed) } }
                 }
                 div("stack-col") {
                     section("card") {
@@ -545,7 +565,7 @@ fun HTML.vehiclePage(
 
 internal fun FlowContent.emptyLine(text: String) = p("empty-line") { +text }
 
-private fun FlowContent.recordCard(r: ServiceRecord, units: Units) = div("record") {
+private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? = null) = div(if (ed != null) "record editable" else "record") {
     div("record-date") {
         val z = Instant.ofEpochMilli(r.dateMs).atZone(units.zone)
         span("m") { +z.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.US) }
@@ -572,16 +592,20 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units) = div("record
             }
         }
     }
-    if (r.cost > 0) div("record-cost") { +units.money(r.cost) } else div("record-cost none") { attributes["aria-label"] = "No cost"; +"–" }
+    div("record-end") {
+        if (r.cost > 0) div("record-cost") { +units.money(r.cost) } else div("record-cost none") { attributes["aria-label"] = "No cost"; +"–" }
+        rowEditButtons(ed, "maintenance_records", r.id, r.task.ifBlank { "service record" })
+    }
 }
 
-private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: Units, query: String, category: String) {
+private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: Units, query: String, category: String, ed: EditCtx? = null) {
     val categories = all.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     val q = query.trim().lowercase(Locale.US)
     val shown = all.filter { r ->
         (category.isBlank() || r.category == category) &&
             (q.isEmpty() || listOf(r.task, r.description, r.category).any { it.lowercase(Locale.US).contains(q) })
     }
+    if (ed != null) div("tab-actions") { addButton(ed, "maintenance_records") }
     section("card") {
         form(action = "/vehicles/${v.id}", method = FormMethod.get, classes = "searchbar") {
             hiddenInput(name = "tab") { value = "service" }
@@ -609,12 +633,13 @@ private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: 
                 h3 { +year.toString() }
                 span("muted") { +"${records.size} record${if (records.size == 1) "" else "s"} · ${units.money(records.sumOf { it.cost })}" }
             }
-            div("records") { records.forEach { recordCard(it, units) } }
+            div("records") { records.forEach { recordCard(it, units, ed) } }
         }
     }
 }
 
-private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units) {
+private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, ed: EditCtx? = null) {
+    if (ed != null) div("tab-actions") { addButton(ed, "fuel_records") }
     if (fuel.isEmpty()) {
         section("card") { emptyState("fuel", "No fill-ups yet") }
         return
@@ -636,7 +661,7 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
         val unusualSet = economy.filterIndexed { i, _ -> GarageData.isUnusual(economy)[i] }.toSet()
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num hide-sm") { +"Price" }; th(classes = "num") { +"Economy" } } }
+                thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num hide-sm") { +"Price" }; th(classes = "num") { +"Economy" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (r in fuel) tr {
                         td { +units.date(r.dateMs); if (!r.fullTank) span("tag warn") { +"Partial" } }
@@ -650,6 +675,7 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
                                 strong { +units.economy(pt.mpg) }
                             }
                         }
+                        if (ed != null) td("actions") { rowEditButtons(ed, "fuel_records", r.id, "fill-up of ${units.date(r.dateMs)}") }
                     }
                 }
             }
@@ -657,7 +683,8 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
     }
 }
 
-private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units) {
+private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units, ed: EditCtx? = null) {
+    if (ed != null) div("tab-actions") { addButton(ed, "charging_records") }
     val kwh = charging.sumOf { it.kwh }
     div("tiles") {
         tile("bolt", "Energy", "%,.0f kWh".format(Locale.US, kwh))
@@ -667,7 +694,7 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
     section("card") {
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Energy" }; th(classes = "num") { +"Cost" }; th { +"Where" } } }
+                thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Energy" }; th(classes = "num") { +"Cost" }; th { +"Where" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (r in charging) tr {
                         td { +units.date(r.dateMs) }
@@ -675,6 +702,7 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
                         td { +"%.1f kWh".format(Locale.US, r.kwh) }
                         td("num") { +units.money(r.totalCost) }
                         td("muted") { +r.vendor.orEmpty() }
+                        if (ed != null) td("actions") { rowEditButtons(ed, "charging_records", r.id, "charging session of ${units.date(r.dateMs)}") }
                     }
                 }
             }

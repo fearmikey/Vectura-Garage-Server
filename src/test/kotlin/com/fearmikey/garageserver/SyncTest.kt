@@ -380,4 +380,165 @@ class SyncTest {
         assertEquals("v1", fuel["vehicleUuid"]!!.jsonPrimitive.content)
         assertEquals(true, fuel["isFullTank"]!!.jsonPrimitive.content.toBoolean())
     }
+
+    @Test
+    fun dashboardIdsStayTheSameWhenRecordsChange() {
+        val store = Store(config.serverDb)
+        val s = SyncStore(config.syncDb)
+        s.touchDevice("phone-aaaa", "Pixel", "1.6.0", 40)
+        s.push("phone-aaaa", "batch-0001", listOf(rec("va", 900, f = arrayOf("make" to "Ford", "model" to "A")), rec("vb", 900, f = arrayOf("make" to "Ford", "model" to "B"))))
+        val m = SyncMaterializer(config, store, s)
+        m.rebuildNow()
+        val before = s.idMap("vehicles")
+        s.webEdit("vehicles", "va", fields("model" to "A2")) // moves va to the end of the change order
+        val snap = m.rebuildNow()!!
+        assertEquals(before, s.idMap("vehicles"))
+        GarageData(File(config.snapshotsDir, snap.dir)).use { d -> assertEquals("Ford A2", d.vehicle(before.getValue("va"))!!.name) }
+    }
+
+    /** A value each field kind accepts, for driving every form. */
+    private fun sample(f: EditField): String? = when (f.kind) {
+        FieldKind.TEXT -> if (f.column == "productUrl") "https://example.com/part" else "Test ${f.column}"
+        FieldKind.LONGTEXT -> "Notes for ${f.column}"
+        FieldKind.INT -> "5"
+        FieldKind.NUMBER -> "2.5"
+        FieldKind.DISTANCE -> "1000"
+        FieldKind.VOLUME -> "10"
+        FieldKind.MONEY -> "12.34"
+        FieldKind.DATE -> "2026-12-01"
+        FieldKind.SELECT -> f.options.first { it.first.isNotEmpty() }.first
+        FieldKind.BOOL -> "on"
+        FieldKind.LABEL_VALUES -> "Color: Blue\nTow hitch: Class III"
+        FieldKind.FILE, FieldKind.ATTACHMENTS -> null
+    }
+
+    @Test
+    fun everyEditFormSavesAndShowsOnTheVehiclePage() = testApplication {
+        application { garageServer(config) }
+        val store = Store(config.serverDb)
+        val token = run { createClient { followRedirects = false }.get("/"); store.setting("setup_token")!! }
+        val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
+        browser.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
+        val s = SyncStore(config.syncDb)
+        s.touchDevice("phone-aaaa", "Pixel", "1.6.0", 40)
+        s.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Ford", "model" to "F-150", "trim" to "", "vin" to "1FTFW1E50MFA00001"))))
+        SyncMaterializer(config, store, s).rebuildNow()
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/sync").bodyAsText())!!.groupValues[1]
+        for (form in EDIT_FORMS.values) {
+            val page = browser.get("/sync/edit/${form.entity}/new?vehicle=v1")
+            assertEquals(HttpStatusCode.OK, page.status, form.entity)
+            val html = page.bodyAsText()
+            assertTrue("name=\"csrf\"" in html, form.entity)
+            if (form.multipart) assertTrue("multipart/form-data" in html, form.entity)
+            val posted = browser.submitForm(
+                "/sync/edit/${form.entity}/new",
+                parameters {
+                    append("csrf", csrf); append("vehicle", "v1")
+                    for (f in form.fields) sample(f)?.let { append(f.column, it) }
+                },
+            )
+            assertEquals(HttpStatusCode.Found, posted.status, "${form.entity}: ${posted.bodyAsText()}")
+            val back = posted.headers["Location"]!!
+            assertTrue(back.startsWith("/vehicles/") && "msg=Saved" in back, back)
+        }
+        val live = SyncStore(config.syncDb).allLive()
+        for (form in EDIT_FORMS.values) {
+            val r = live.filter { it.entity == form.entity }.maxBy { it.seq }
+            // Every NOT NULL column is present, so the phone can insert the row as-is.
+            for (c in notNullColumns(form.entity) - setOf("id", "vehicleId", "uuid", "updatedAt")) assertTrue(c in r.fields, "${form.entity}.$c missing")
+            if (form.entity != "vehicles") assertEquals("v1", r.vehicleUuid, form.entity)
+        }
+        assertEquals("v1", live.single { it.entity == "vehicle_specs" }.uuid)
+        assertEquals("v1/Test taskName", live.single { it.entity == "ignored_maintenance_rules" }.uuid)
+        assertTrue("Tow hitch" in live.single { it.entity == "vehicle_specs" }.fields["customSpecs"]!!.jsonPrimitive.content)
+        assertEquals(0.0, live.single { it.entity == "trip_records" }.fields["calculatedDistance"]!!.jsonPrimitive.content.toDouble())
+
+        // The vehicle tabs show the new records with edit buttons in place.
+        val vid = SyncStore(config.syncDb).idMap("vehicles").getValue("v1")
+        for ((tab, text) in listOf("service" to "Test taskName", "fuel" to "/sync/edit/fuel_records/", "charging" to "/sync/edit/charging_records/", "mods" to "Test title",
+            "documents" to "Test licensePlate", "notes" to "Test title", "trips" to "/sync/edit/trip_records/", "parts" to "Test component", "schedule" to "Show again", "recalls" to "Test campaignNumber", "specs" to "Edit specs")) {
+            val html = browser.get("/vehicles/$vid?tab=$tab").bodyAsText()
+            assertTrue(text in html, "tab $tab: $text missing")
+            assertTrue("/sync/edit/" in html && ("aria-label=\"Edit" in html || tab == "specs"), "tab $tab has no edit buttons")
+        }
+        assertTrue("Edit vehicle" in browser.get("/vehicles/$vid").bodyAsText())
+
+        // Delete goes through a confirmation page (works without JavaScript).
+        val note = SyncStore(config.syncDb).live("vehicle_notes").single()
+        val confirm = browser.get("/sync/edit/vehicle_notes/${note.uuid}/delete?back=/vehicles/$vid?tab=notes").bodyAsText()
+        assertTrue("Delete this note?" in confirm && "name=\"csrf\"" in confirm, confirm)
+        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/sync/edit/vehicle_notes/${note.uuid}/delete", parameters { append("csrf", "wrong") }).status)
+        val deleted = browser.submitForm("/sync/edit/vehicle_notes/${note.uuid}/delete", parameters { append("csrf", csrf); append("back", "/vehicles/$vid?tab=notes") })
+        assertTrue(deleted.headers["Location"]!!.startsWith("/vehicles/$vid?tab=notes&msg="), deleted.headers["Location"])
+        assertTrue(SyncStore(config.syncDb).get("vehicle_notes", note.uuid)!!.deleted)
+        // Off-site "back" links are ignored.
+        val evil = browser.submitForm("/sync/edit/vehicle_notes/new", parameters { append("csrf", csrf); append("vehicle", "v1"); append("title", "x"); append("content", "y"); append("back", "//evil.example") })
+        assertTrue(evil.headers["Location"]!!.startsWith("/vehicles/$vid?tab=notes"), evil.headers["Location"])
+    }
+
+    @Test
+    fun photosAndAttachmentsUploadFromTheEditForm() = testApplication {
+        application { garageServer(config) }
+        val store = Store(config.serverDb)
+        val token = run { createClient { followRedirects = false }.get("/"); store.setting("setup_token")!! }
+        val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
+        browser.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
+        val s = SyncStore(config.syncDb)
+        s.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Ford", "model" to "F-150", "trim" to "", "vin" to ""))))
+        SyncMaterializer(config, store, s).rebuildNow()
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/sync/edit/vehicles/v1").bodyAsText())!!.groupValues[1]
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 1, 2, 3)
+        fun multipart(csrfValue: String, extra: io.ktor.client.request.forms.FormBuilder.() -> Unit) = io.ktor.client.request.forms.MultiPartFormDataContent(
+            io.ktor.client.request.forms.formData {
+                append("csrf", csrfValue)
+                append("make", "Ford"); append("model", "F-150"); append("vehicleType", "CAR"); append("drivetrain", "UNKNOWN")
+                extra()
+            },
+        )
+        val photo: io.ktor.client.request.forms.FormBuilder.() -> Unit = {
+            append("imageUri", jpeg, io.ktor.http.Headers.build {
+                append(io.ktor.http.HttpHeaders.ContentType, "image/jpeg")
+                append(io.ktor.http.HttpHeaders.ContentDisposition, "filename=\"truck.jpg\"")
+            })
+        }
+        // Wrong CSRF: refused before the file is stored.
+        assertEquals(HttpStatusCode.Forbidden, browser.post("/sync/edit/vehicles/v1") { setBody(multipart("wrong", photo)) }.status)
+        assertTrue(SyncStore(config.syncDb).files().isEmpty())
+        val ok = browser.post("/sync/edit/vehicles/v1") { setBody(multipart(csrf, photo)) }
+        assertEquals(HttpStatusCode.Found, ok.status, ok.bodyAsText())
+        val name = SyncStore(config.syncDb).get("vehicles", "v1")!!.fields["imageUri"]!!.jsonPrimitive.content
+        assertTrue(name.startsWith("web-") && name.endsWith(".jpg"), name)
+        assertEquals(sha256Hex(jpeg), SyncStore(config.syncDb).file(name)!!.sha256)
+        assertTrue(jpeg.contentEquals(browser.get("/files/$name").readRawBytes()))
+
+        // Service record with two attachments, then one removed.
+        val pdf = "%PDF-1.4".toByteArray()
+        val svc = browser.post("/sync/edit/maintenance_records/new") {
+            setBody(io.ktor.client.request.forms.MultiPartFormDataContent(io.ktor.client.request.forms.formData {
+                append("csrf", csrf); append("vehicle", "v1"); append("date", "2026-12-01"); append("mileage", "1000"); append("category", "FLUIDS"); append("cost", "40"); append("description", "Oil")
+                append("attachments", pdf, io.ktor.http.Headers.build { append(io.ktor.http.HttpHeaders.ContentDisposition, "filename=\"invoice.pdf\"") })
+                append("attachments", jpeg, io.ktor.http.Headers.build { append(io.ktor.http.HttpHeaders.ContentDisposition, "filename=\"receipt.jpg\"") })
+            }))
+        }
+        assertEquals(HttpStatusCode.Found, svc.status, svc.bodyAsText())
+        val exe = browser.post("/sync/edit/maintenance_records/new") {
+            setBody(io.ktor.client.request.forms.MultiPartFormDataContent(io.ktor.client.request.forms.formData {
+                append("csrf", csrf); append("vehicle", "v1"); append("date", "2026-12-01"); append("mileage", "1000"); append("category", "FLUIDS"); append("cost", "40")
+                append("attachments", "x".toByteArray(), io.ktor.http.Headers.build { append(io.ktor.http.HttpHeaders.ContentDisposition, "filename=\"virus.exe\"") })
+            }))
+        }
+        assertEquals(HttpStatusCode.BadRequest, exe.status)
+        assertTrue("only JPG, PNG, WebP, GIF and PDF" in exe.bodyAsText())
+        val rec = SyncStore(config.syncDb).live("maintenance_records").single()
+        val atts = attachmentList(rec.fields["attachments"])
+        assertEquals(listOf("invoice.pdf", "receipt.jpg"), atts.map { it.label })
+        val remove = browser.post("/sync/edit/maintenance_records/${rec.uuid}") {
+            setBody(io.ktor.client.request.forms.MultiPartFormDataContent(io.ktor.client.request.forms.formData {
+                append("csrf", csrf); append("date", "2026-12-01"); append("mileage", "1000"); append("category", "FLUIDS"); append("cost", "40"); append("description", "Oil")
+                append("attachments__remove", atts[0].file)
+            }))
+        }
+        assertEquals(HttpStatusCode.Found, remove.status)
+        assertEquals(listOf("receipt.jpg"), attachmentList(SyncStore(config.syncDb).get("maintenance_records", rec.uuid)!!.fields["attachments"]).map { it.label })
+    }
 }

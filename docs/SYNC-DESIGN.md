@@ -341,6 +341,29 @@ incompatible server) stop retrying, as `CloudBackupWorker` does.
 with "restore this version" (writes the loser back as a new edit), and the "use this backup as
 sync data" action. Phase 3: edit/add/delete forms for vehicles, service and fuel records first.
 
+**Browser editing, all tables (owner decision, Dec 7, 2026; built Dec 2026).** Every synced table
+has an edit form (`SyncForms.kt`), reached from the normal vehicle tabs while the dashboard shows
+synced data: "Edit vehicle" in the header, add buttons per tab plus an "Add" bar on the overview
+(so empty, hidden-when-empty tabs can be filled), and edit/delete icon buttons on each row, card
+or table line. Details:
+
+- Units as displayed (km/L converted back to miles/US gallons), dates as local days (the time of
+  day is kept when only other fields change), choices by the app's enum names.
+- Computed columns: fuel `pricePerGallon`, trip `calculatedDistance`, note `lastUpdated`.
+- Key tables: specs, parts and registration use the vehicle uuid (edit in place or create);
+  skipped schedule items and recall states use `<vehicleUuid>/<taskName|campaignNumber>`, so
+  their key field is read-only once saved (delete and add to change it).
+- Photos and documents: `FILE` fields (vehicle photos, mod photos, registration/insurance/purchase
+  scans, document scans) and the service `attachments` list accept JPG/PNG/WebP/GIF/PDF uploads
+  (multipart, 50 MB each). Files are stored as blobs by SHA-256 under a new name
+  `web-<uuid>.<ext>` and phones download them on their next pull like any synced file. Removed
+  files fall under the 7-day retention.
+- Deletes go through a confirmation page (works without JavaScript); deleting a vehicle lists how
+  many records go with it. Every form carries the CSRF token; uploads are stored only after the
+  CSRF field (first in the form) matched; "back" links must be local.
+- Dashboard ids are stable (`local_ids` table in sync.db), so `/vehicles/3` keeps pointing at the
+  same vehicle after edits, and a web edit rebuilds the dashboard before redirecting.
+
 ## 13. Testing
 
 - **App JVM tests**: wire mapping (row ↔ JSON, `vehicleId` ↔ `vehicleUuid`, derived keys),

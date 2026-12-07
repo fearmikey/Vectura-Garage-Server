@@ -23,6 +23,12 @@ All notable changes to Garage Server are recorded here. The format follows
   shows how many unused files are waiting. `GET /api/sync/v1/info` reports `retentionDays`.
 - Browser editing of vehicles, service records and fill-ups (`/sync/edit`); edits reach phones on
   their next sync.
+- Browser editing of everything the app syncs, from the vehicle tabs: charging, schedule
+  intervals and skipped items, specs (including your own specs), part numbers, torque specs,
+  supplies, mods with photos, registration/insurance/inspection/emissions/purchase/license with
+  scans, documents with scans, recall status, notes and trips, plus photo and receipt uploads for
+  vehicles and service records. Add buttons on each tab and an "Add" bar on the overview; deletes
+  ask for confirmation first. Vehicle ids stay stable across edits.
 - Proof of concept: read-only web dashboard for Garage backups (vehicles, service history with
   attachments, fuel log with economy chart, charging log, expiration dates, CSV export).
 - Backups in by built-in WebDAV target (app passwords), watched folder and manual upload;

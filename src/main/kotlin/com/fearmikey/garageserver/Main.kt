@@ -161,6 +161,7 @@ fun Application.garageServer(config: Config) {
         webDav(store, ingestor, config, limiter)
         syncApi(this@garageServer, store, sync, materializer, config, limiter)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
+        syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
 
         get("/setup") {
             if (store.hasUser()) return@get call.respondRedirect("/login")
@@ -213,7 +214,7 @@ fun Application.garageServer(config: Config) {
             val s = call.user() ?: return@get
             val d = data()
             try {
-                call.respondHtml { dashboardPage(s, store.currentSnapshot(), d, units()) }
+                call.respondHtml { dashboardPage(s, store.currentSnapshot(), d, units(), store.currentSnapshot()?.source == SyncMaterializer.SOURCE, call.request.queryParameters["msg"]?.take(200)) }
             } finally {
                 d?.close()
             }
@@ -226,8 +227,12 @@ fun Application.garageServer(config: Config) {
                 val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
                     ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
                 val q = call.request.queryParameters
+                val snap = store.currentSnapshot()
+                // Edit buttons only while the dashboard shows synced data (edits go to the sync store).
+                val vehicleUuid = if (snap?.source == SyncMaterializer.SOURCE) sync.idMap("vehicles").entries.firstOrNull { it.value == v.id }?.key else null
+                val edit: ((String) -> EditCtx)? = vehicleUuid?.let { u -> { tab: String -> EditCtx(sync, v.id, u, tab) } }
                 call.respondHtml {
-                    vehiclePage(s, store.currentSnapshot(), d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60))
+                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200))
                 }
             }
         }

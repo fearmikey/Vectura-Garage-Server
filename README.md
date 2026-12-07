@@ -1,11 +1,12 @@
 # Garage Server
 
-A self-hosted, **read-only web dashboard** for the [Garage](https://github.com/fearmikey/Garage)
+A self-hosted **web dashboard and sync server** for the [Garage](https://github.com/fearmikey/Garage)
 Android app. Run it on your own homelab, NAS or Raspberry Pi with Docker and see your vehicles,
 service history, fuel economy, costs and documents in a browser.
 
-The Garage app stays the place where you enter and edit data, and it keeps working fully offline
-without a server. Garage Server only reads the backups the app already makes.
+Garage keeps working fully offline without a server. Garage Server can simply read the backups
+the app already makes, or, with the optional two-way sync turned on in the app, let you edit
+everything in the browser too.
 
 > **Status: proof of concept (0.1.0-poc).** Expect rough edges. Back up your data in the app as usual.
 
@@ -27,6 +28,10 @@ without a server. Garage Server only reads the backups the app already makes.
 - **Dates**: registration, insurance, inspection and emissions expirations.
 - **CSV export** of the service history and fuel log.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
+- **Two-way sync (optional)** with the app: edit, add and delete any record in the browser
+  (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,
+  mods with photos, registration and insurance, documents, recalls, notes, trips) right from the
+  vehicle tabs. The most recent edit wins; overwritten versions stay in a conflict log for 7 days.
 - Miles/gallons or kilometers/liters, any currency symbol, light and dark mode, works on phones.
 
 ## How data gets in
@@ -90,7 +95,7 @@ docker build -t garage-server .
   Traefik) or reach it over a private network such as Tailscale, and set
   `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
 - Uploaded backups are checked before use (ZIP paths, size limits, SQLite integrity) and opened
-  read-only. Garage Server never changes your data.
+  read-only; they are never changed. Browser edits go only to the sync store (`/data/sync.db`).
 
 ## Compatibility
 
