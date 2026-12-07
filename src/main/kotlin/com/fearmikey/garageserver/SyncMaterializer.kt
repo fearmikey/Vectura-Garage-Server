@@ -70,12 +70,14 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
                     val rows = live[table.name] ?: continue
                     val cols = table.columns
                     val sql = "INSERT INTO `${table.name}` (${cols.joinToString { "`${it.name}`" }}) VALUES (${cols.joinToString { "?" }})"
+                    // Ids stay the same from one build to the next, so /vehicles/3 keeps meaning the same car.
+                    val ids = if (table.hasId) sync.localIds(table.name, rows.map { it.uuid }) else emptyMap()
                     c.prepareStatement(sql).use { ps ->
                         var nextId = 1L
                         for (r in rows) {
                             val vehicleId = r.vehicleUuid?.let { vehicleIds[it] }
                             if (table.name != "vehicles" && cols.any { it.name == "vehicleId" } && vehicleId == null) continue // orphan
-                            val id = nextId++
+                            val id = ids[r.uuid] ?: nextId++
                             cols.forEachIndexed { i, col ->
                                 val idx = i + 1
                                 when (col.name) {

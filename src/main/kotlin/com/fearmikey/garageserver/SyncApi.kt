@@ -36,7 +36,7 @@ const val SERVER_VERSION = "0.2.0"
 private const val MAX_PUSH_RECORDS = 500
 private const val MAX_MATCH_RECORDS = 5000
 private const val MAX_JSON_BYTES = 5L * 1024 * 1024
-private const val MAX_FILE_BYTES = 50L * 1024 * 1024
+internal const val MAX_FILE_BYTES = 50L * 1024 * 1024
 private val ENTITY_RE = Regex("[a-z_]{1,64}")
 private val DEVICE_RE = Regex("[A-Za-z0-9-]{8,64}")
 internal val FILE_NAME_RE = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
@@ -316,7 +316,7 @@ private fun readLimited(input: InputStream, max: Long): String? {
 }
 
 /** Copies [input] to [target] while hashing; null when it exceeds [max]. */
-private fun copyHashing(input: InputStream, target: File, max: Long): Pair<Long, String>? {
+internal fun copyHashing(input: InputStream, target: File, max: Long): Pair<Long, String>? {
     val md = MessageDigest.getInstance("SHA-256")
     var total = 0L
     target.outputStream().use { out ->

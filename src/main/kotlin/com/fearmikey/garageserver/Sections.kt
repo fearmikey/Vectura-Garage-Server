@@ -70,19 +70,20 @@ private fun FlowContent.dateFact(label: String, ms: Long?, units: Units): Pair<S
 
 // ---------------------------------------------------------------- Schedule
 
-fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, odometer: Double, units: Units) {
+fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, odometer: Double, units: Units, ed: EditCtx? = null) {
     val rules = d.rows("custom_maintenance_rules", v.id, "ORDER BY taskName")
-    val ignored = d.rows("ignored_maintenance_rules", v.id).mapNotNull { it.str("taskName") }
+    val ignoredRows = d.rows("ignored_maintenance_rules", v.id)
+    val ignored = ignoredRows.mapNotNull { it.str("taskName") }
     val deferredRows = d.rows("maintenance_records", v.id).filter { (it.long("isDeferred") ?: 0) != 0L }
     section("card") {
-        div("card-head") { h2 { icon("calendar"); +"Custom intervals" } }
+        div("card-head") { h2 { icon("calendar"); +"Custom intervals" }; addButton(ed, "custom_maintenance_rules") }
         p("muted small") { +"The intervals you set in Garage. Garage's built-in schedule for this model is calculated in the app and isn't part of the backup." }
         if (rules.isEmpty()) {
             emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
         } else {
             div("table-wrap") {
                 table("data") {
-                    thead { tr { th { +"Task" }; th { +"Every" }; th { +"Last done" }; th { +"Next due" } } }
+                    thead { tr { th { +"Task" }; th { +"Every" }; th { +"Last done" }; th { +"Next due" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                     tbody {
                         for (r in rules) {
                             val task = r.str("taskName") ?: continue
@@ -109,6 +110,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                                     else if (parts.isEmpty()) +"–"
                                     else { val text = (if (overdue) "Overdue · " else "") + parts.joinToString(" or "); span(if (overdue) "pill bad" else "pill ok") { +text } }
                                 }
+                                if (ed != null) td("actions") { rowEditButtons(ed, "custom_maintenance_rules", r.long("id"), task) }
                             }
                         }
                     }
@@ -116,8 +118,8 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
             }
         }
     }
-    if (deferredRows.isNotEmpty() || ignored.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("clock"); +"Deferred and skipped" } }
+    if (deferredRows.isNotEmpty() || ignored.isNotEmpty() || ed != null) section("card") {
+        div("card-head") { h2 { icon("clock"); +"Deferred and skipped" }; addButton(ed, "ignored_maintenance_rules") }
         if (deferredRows.isNotEmpty()) ul("rows") {
             for (r in deferredRows) li {
                 div {
@@ -125,9 +127,21 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                     val by = listOfNotNull(r.num("deferredMiles")?.takeIf { it > 0 }?.let { units.distance(it) }, r.long("deferredMonths")?.takeIf { it > 0 }?.let { "$it months" })
                     span("muted small") { +(" · deferred" + if (by.isNotEmpty()) " by ${by.joinToString(" or ")}" else "") }
                 }
+                rowEditButtons(ed, "maintenance_records", r.long("id"), r.str("taskName") ?: "deferred service")
             }
         }
-        if (ignored.isNotEmpty()) p("muted small") { +"Hidden from the schedule: ${ignored.joinToString(", ")}" }
+        if (ed != null && ignoredRows.isNotEmpty()) {
+            p("muted small") { +"Hidden from the schedule:" }
+            ul("rows") {
+                for (r in ignoredRows) li {
+                    strong { +(r.str("taskName") ?: "–") }
+                    ed.uuid("ignored_maintenance_rules", r.long("id"))?.let { u ->
+                        a(ed.deleteHref("ignored_maintenance_rules", u), classes = "btn text sm") { attributes["aria-label"] = "Show ${r.str("taskName")} in the schedule again"; +"Show again" }
+                    }
+                }
+            }
+        } else if (ignored.isNotEmpty()) p("muted small") { +"Hidden from the schedule: ${ignored.joinToString(", ")}" }
+        if (ed != null && deferredRows.isEmpty() && ignoredRows.isEmpty()) emptyLine("Nothing deferred or hidden.")
     }
 }
 
@@ -210,11 +224,11 @@ private val SPEC_LABELS = listOf(
     "manufacturer" to "Manufacturer", "plantCity" to "Plant city", "plantState" to "Plant state", "plantCountry" to "Plant country",
 )
 
-fun FlowContent.specsTab(d: GarageData, v: Vehicle) {
+fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
     val s = d.rows("vehicle_specs", v.id).firstOrNull()
     val custom = s?.str("customSpecs")?.let { parseLabelValues(it) }.orEmpty()
     section("card") {
-        div("card-head") { h2 { icon("gauge"); +"Specifications" } }
+        div("card-head") { h2 { icon("gauge"); +"Specifications" }; oneButton(ed, "vehicle_specs") }
         facts(listOf("VIN" to v.vin.ifBlank { null }, "Year" to v.year?.toString(), "Make" to v.make.ifBlank { null }, "Model" to v.model.ifBlank { null }, "Trim" to v.trim.ifBlank { null }) +
             SPEC_LABELS.map { (c, l) -> l to s?.str(c) })
         if (s == null && v.vin.isBlank()) emptyState("gauge", "No specifications", "Garage fills these in when you decode the VIN.", compact = true)
@@ -242,35 +256,38 @@ private val PART_LABELS = listOf(
     "wiperBladeSizeDriver" to "Wiper (driver)", "wiperBladeSizePassenger" to "Wiper (passenger)", "wiperBladeSizeRear" to "Wiper (rear)",
 )
 
-fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units) {
+fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val parts = d.rows("vehicle_parts_info", v.id).firstOrNull()
     val supplies = d.rows("supply_records", v.id, "ORDER BY date DESC")
     val torque = d.rows("torque_specs", v.id, "ORDER BY component")
     section("card") {
-        div("card-head") { h2 { icon("wrench"); +"Parts cheat sheet" } }
+        div("card-head") { h2 { icon("wrench"); +"Parts cheat sheet" }; oneButton(ed, "vehicle_parts_info") }
         if (parts == null || PART_LABELS.all { parts.str(it.first) == null }) emptyState("wrench", "No part numbers saved", compact = true) else facts(PART_LABELS.map { (c, l) -> l to parts.str(c) })
     }
-    if (torque.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("sliders"); +"Torque specs" } }
+    if (torque.isNotEmpty() || ed != null) section("card") {
+        div("card-head") { h2 { icon("sliders"); +"Torque specs" }; addButton(ed, "torque_specs") }
+        if (torque.isEmpty()) emptyLine("None yet.")
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Component" }; th(classes = "num") { +"N·m" }; th(classes = "num") { +"ft-lb" }; th { +"Notes" } } }
+                thead { tr { th { +"Component" }; th(classes = "num") { +"N·m" }; th(classes = "num") { +"ft-lb" }; th { +"Notes" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (t in torque) tr {
                         td { strong { +(t.str("component") ?: "–") } }
                         td("num") { +(t.num("torqueNm")?.let { "%.0f".format(Locale.US, it) } ?: "–") }
                         td("num") { +(t.num("torqueFtLbs")?.let { "%.0f".format(Locale.US, it) } ?: "–") }
                         td("muted") { +(t.str("notes") ?: "") }
+                        if (ed != null) td("actions") { rowEditButtons(ed, "torque_specs", t.long("id"), t.str("component") ?: "torque spec") }
                     }
                 }
             }
         }
     }
-    if (supplies.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("grid"); +"Supplies" } }
+    if (supplies.isNotEmpty() || ed != null) section("card") {
+        div("card-head") { h2 { icon("grid"); +"Supplies" }; addButton(ed, "supply_records") }
+        if (supplies.isEmpty()) emptyLine("None yet.")
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Item" }; th(classes = "hide-sm") { +"Part #" }; th(classes = "hide-sm") { +"Supplier" }; th(classes = "num") { +"Qty" }; th(classes = "num") { +"Cost" }; th { +"Date" } } }
+                thead { tr { th { +"Item" }; th(classes = "hide-sm") { +"Part #" }; th(classes = "hide-sm") { +"Supplier" }; th(classes = "num") { +"Qty" }; th(classes = "num") { +"Cost" }; th { +"Date" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (s in supplies) tr {
                         td {
@@ -283,6 +300,7 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units) {
                         td("num") { +(s.num("quantity")?.let { if (it % 1.0 == 0.0) "%.0f".format(Locale.US, it) else "%.2f".format(Locale.US, it) } ?: "") }
                         td("num") { +(s.num("cost")?.takeIf { it > 0 }?.let(units::money) ?: "–") }
                         td { +(s.date("date")?.let(units::date) ?: "") }
+                        if (ed != null) td("actions") { rowEditButtons(ed, "supply_records", s.long("id"), s.str("description") ?: "supply") }
                     }
                 }
             }
@@ -298,8 +316,9 @@ private val MOD_CATEGORIES = mapOf(
     "AUDIO_ELECTRICAL" to "Audio & Electrical", "EXHAUST" to "Exhaust", "OTHER" to "Other",
 )
 
-fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units) {
+fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val mods = d.rows("modification_records", v.id, "ORDER BY date DESC")
+    if (ed != null) div("tab-actions") { addButton(ed, "modification_records") }
     if (mods.isEmpty()) {
         section("card") { emptyState("wrench", "No mods yet") }
         return
@@ -314,7 +333,7 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units) {
             div("card mod") {
                 if (images.isNotEmpty()) a("/files/${images.first()}", classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = "/files/${images.first()}") }
                 div("mod-body") {
-                    h3 { +(m.str("title") ?: "Mod") }
+                    div("title-row") { h3 { +(m.str("title") ?: "Mod") }; rowEditButtons(ed, "modification_records", m.long("id"), m.str("title") ?: "mod") }
                     div("record-meta") {
                         m.str("category")?.let { span("tag") { +(MOD_CATEGORIES[it] ?: categoryLabel(it)) } }
                         m.date("date")?.let { span { icon("calendar", "icon sm"); +" ${units.date(it)}" } }
@@ -333,15 +352,16 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units) {
 
 // ---------------------------------------------------------------- Documents
 
-fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units) {
+fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val r = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
     val custom = d.rows("custom_documents", v.id, "ORDER BY title")
     var any = false
-    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, String?>>, images: List<String?> = emptyList()) {
-        if (items.all { it.second.isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
+    if (ed != null) div("tab-actions") { oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents") }
+    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, String?>>, images: List<String?> = emptyList(), editId: Long? = null) {
+        if (editId == null && items.all { it.second.isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
         any = true
         section("card doc") {
-            div("card-head") { h2 { icon(iconName); +" $title" } }
+            div("card-head") { h2 { icon(iconName); +" $title" }; if (editId != null) rowEditButtons(ed, "custom_documents", editId, title) }
             facts(items)
             imageStrip(images)
         }
@@ -380,7 +400,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units) {
         for (c in custom) group(c.str("title") ?: "Document", "file", listOf(
             "Reference" to c.str("referenceNumber"), dateFact("Expires", c.date("expiration"), units),
             "Cost" to c.num("cost")?.takeIf { it > 0 }?.let(units::money), "Notes" to c.str("notes"),
-        ), listOf(c.str("imageUri")))
+        ), listOf(c.str("imageUri")), editId = c.long("id"))
     }
     if (!any) section("card") { emptyState("file", "No documents saved for this vehicle", "Registration, insurance and other documents from Garage show up here.") }
 }
@@ -389,10 +409,10 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units) {
 
 private val RECALL_STATES = mapOf("OPEN" to ("Open" to "bad"), "SERVICED" to ("Serviced" to "ok"), "DOES_NOT_AFFECT" to ("Doesn't affect this vehicle" to "muted-pill"))
 
-fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
+fun FlowContent.recallsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
     val states = d.rows("recall_campaign_states", v.id, "ORDER BY campaignNumber")
     section("card") {
-        div("card-head") { h2 { icon("alert"); +"Recalls" } }
+        div("card-head") { h2 { icon("alert"); +"Recalls" }; addButton(ed, "recall_campaign_states") }
         p("muted small") {
             +"Garage looks recalls up from NHTSA in the app; the backup keeps only what you marked for each campaign. Garage Server doesn't contact NHTSA. "
             if (v.vin.isNotBlank()) {
@@ -408,7 +428,14 @@ fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
                 for (s in states) li {
                     div { strong("mono") { +(s.str("campaignNumber") ?: "–") }; span("muted small") { +" · NHTSA campaign" } }
                     val (label, cls) = RECALL_STATES[s.str("state")] ?: ((s.str("state") ?: "Unknown") to "muted-pill")
-                    span("pill $cls") { +label }
+                    div("row-actions") {
+                        span("pill $cls") { +label }
+                        if (ed != null) s.str("campaignNumber")?.let { n ->
+                            val u = "${ed.vehicleUuid}/$n"
+                            a(ed.editHref("recall_campaign_states", u), classes = "icon-btn state") { attributes["aria-label"] = "Edit status of $n"; attributes["title"] = "Edit"; icon("edit") }
+                            a(ed.deleteHref("recall_campaign_states", u), classes = "icon-btn state danger") { attributes["aria-label"] = "Delete $n"; attributes["title"] = "Delete"; icon("trash") }
+                        }
+                    }
                 }
             }
         }
@@ -417,8 +444,9 @@ fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
 
 // ---------------------------------------------------------------- Notes (Knowledge)
 
-fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units) {
+fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val notes = d.rows("vehicle_notes", v.id, "ORDER BY lastUpdated DESC")
+    if (ed != null) div("tab-actions") { addButton(ed, "vehicle_notes") }
     if (notes.isEmpty()) {
         section("card") { emptyState("file", "No notes for this vehicle") }
         return
@@ -427,7 +455,10 @@ fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units) {
         for (n in notes) section("card note") {
             div("card-head") {
                 h2 { icon("file"); +"${n.str("title") ?: "Note"}" }
-                n.str("category")?.let { span("tag") { +categoryLabel(it) } }
+                div("row-actions") {
+                    n.str("category")?.let { span("tag") { +categoryLabel(it) } }
+                    rowEditButtons(ed, "vehicle_notes", n.long("id"), n.str("title") ?: "note")
+                }
             }
             p("pre") { +(n.str("content") ?: "") }
             n.date("lastUpdated")?.let { p("muted small") { +"Updated ${units.date(it)}" } }
@@ -437,8 +468,9 @@ fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units) {
 
 // ---------------------------------------------------------------- Trips
 
-fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units) {
+fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val trips = d.rows("trip_records", v.id, "ORDER BY startDate DESC")
+    if (ed != null) div("tab-actions") { addButton(ed, "trip_records") }
     if (trips.isEmpty()) {
         section("card") { emptyState("car", "No trips logged") }
         return
@@ -454,7 +486,7 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units) {
     section("card") {
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Date" }; th { +"Category" }; th(classes = "num") { +"Distance" }; th(classes = "num hide-sm") { +"Tolls + parking" }; th(classes = "num") { +"Amount" }; th { +"Status" } } }
+                thead { tr { th { +"Date" }; th { +"Category" }; th(classes = "num") { +"Distance" }; th(classes = "num hide-sm") { +"Tolls + parking" }; th(classes = "num") { +"Amount" }; th { +"Status" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (t in trips) tr {
                         td {
@@ -466,6 +498,7 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units) {
                         td("num hide-sm") { val e = (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0); +(if (e > 0) units.money(e) else "–") }
                         td("num") { val a = reimb(t); +(if (a > 0) units.money(a) else "–") }
                         td { if ((t.long("isReimbursed") ?: 0) != 0L) span("pill ok") { +"Reimbursed" } else span("pill soon") { +"Open" } }
+                        if (ed != null) td("actions") { rowEditButtons(ed, "trip_records", t.long("id"), "trip of ${t.date("startDate")?.let(units::date).orEmpty()}") }
                     }
                 }
             }
