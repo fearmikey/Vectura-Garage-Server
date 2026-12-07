@@ -12,7 +12,7 @@ import java.util.zip.ZipFile
 /** Garage database schema versions this server knows (Room `user_version`). */
 object SchemaSupport {
     const val MIN = 30
-    const val MAX_KNOWN = 39
+    const val MAX_KNOWN = 40
 }
 
 sealed interface IngestResult {
@@ -84,7 +84,8 @@ class Ingestor(private val config: Config, private val store: Store) {
             zipFile.copyTo(config.latestZip, overwrite = true)
             val snap = Snapshot(0, received, source, version, zipFile.length(), sha, dirName)
             val id = store.addSnapshot(snap)
-            store.setCurrentSnapshot(id)
+            // Once two-way sync is live, the dashboard shows the sync store; backups stay as history.
+            if (store.setting(SyncMaterializer.LIVE_SETTING) != "1") store.setCurrentSnapshot(id)
             prune()
             log.info("Accepted backup from {} (schema {}, {} bytes)", source, version, zipFile.length())
             return IngestResult.Accepted(snap.copy(id = id))

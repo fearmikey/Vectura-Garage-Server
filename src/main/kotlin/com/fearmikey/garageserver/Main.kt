@@ -74,6 +74,8 @@ fun Application.garageServer(config: Config) {
     config.tmpDir.mkdirs()
     val store = Store(config.serverDb)
     val ingestor = Ingestor(config, store)
+    val sync = SyncStore(config.syncDb)
+    val materializer = SyncMaterializer(config, store, sync)
     val limiter = RateLimiter()
     val signKey = HexFormat.of().parseHex(store.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
 
@@ -155,6 +157,8 @@ fun Application.garageServer(config: Config) {
         get("/healthz") { call.respondText("ok") }
 
         webDav(store, ingestor, config, limiter)
+        syncApi(this@garageServer, store, sync, materializer, config, limiter)
+        syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
 
         get("/setup") {
             if (store.hasUser()) return@get call.respondRedirect("/login")

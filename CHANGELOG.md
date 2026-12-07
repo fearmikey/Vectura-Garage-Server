@@ -8,6 +8,12 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- Two-way sync with the Garage app (`/api/sync/v1`, app-password auth): a writable sync store
+  (`/data/sync.db`) beside the read-only backups, last-edit-wins per record with a conflict log
+  you can restore from, photos and attachments by SHA-256, and a **Sync** page with devices and
+  conflicts. The dashboard is built from the synced data once a phone syncs.
+- Browser editing of vehicles, service records and fill-ups (`/sync/edit`); edits reach phones on
+  their next sync.
 - Proof of concept: read-only web dashboard for Garage backups (vehicles, service history with
   attachments, fuel log with economy chart, charging log, expiration dates, CSV export).
 - Backups in by built-in WebDAV target (app passwords), watched folder and manual upload;

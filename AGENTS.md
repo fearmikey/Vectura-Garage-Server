@@ -6,8 +6,9 @@ Rules for AI agents and contributors working on Garage Server.
 
 - Read `.agent_manifest.json` first: it maps every feature to its files. Update it whenever files,
   features or data flows change.
-- Read `docs/DESIGN.md` for scope. Phase 1 is **read-only**: never add code that writes to a
-  Garage snapshot (`garage.db` is opened `mode=ro&immutable=1`).
+- Read `docs/DESIGN.md` for scope and `docs/SYNC-DESIGN.md` for two-way sync. Never write to an
+  ingested Garage snapshot (`garage.db` is opened `mode=ro&immutable=1`): synced data lives in
+  `sync.db` (SyncStore), and the "Sync" snapshot is rebuilt from it by SyncMaterializer.
 
 ## Hard rules
 

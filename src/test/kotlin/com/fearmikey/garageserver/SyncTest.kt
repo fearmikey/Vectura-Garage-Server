@@ -1,0 +1,260 @@
+package com.fearmikey.garageserver
+
+import io.ktor.client.request.basicAuth
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.parameters
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SyncTest {
+    private val dir = Files.createTempDirectory("garage-sync-test").toFile()
+    private val config = Config(File(dir, "data"), null, BACKUP_FILE_NAME, 0, 3, 50L * 1024 * 1024, false, null)
+    private var clock = 1_000_000L
+    private val sync = SyncStore(File(dir, "unit-sync.db")) { clock }
+
+    @AfterTest
+    fun cleanup() {
+        dir.deleteRecursively()
+    }
+
+    private fun fields(vararg pairs: Pair<String, Any?>) = JsonObject(
+        pairs.associate { (k, v) ->
+            k to when (v) {
+                null -> kotlinx.serialization.json.JsonNull
+                is Number -> JsonPrimitive(v)
+                is Boolean -> JsonPrimitive(v)
+                else -> JsonPrimitive(v.toString())
+            }
+        },
+    )
+
+    private fun rec(uuid: String, updatedAt: Long, base: Long = 0, deletedAt: Long? = null, entity: String = "vehicles", vararg f: Pair<String, Any?>) =
+        IncomingRecord(entity, uuid, updatedAt, deletedAt, base, fields(*f))
+
+    private fun status(r: JsonObject, i: Int = 0) = r["results"]!!.jsonArray[i].jsonObject["status"]!!.jsonPrimitive.content
+
+    @Test
+    fun newRecordsAreAcceptedAndPulledInOrder() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Honda")), rec("v2", 950, f = arrayOf("make" to "Ford"))))
+        val (rows, more) = sync.changes(0, 1)
+        assertEquals(listOf("v1"), rows.map { it.uuid })
+        assertTrue(more)
+        val (rest, more2) = sync.changes(rows.last().seq, 10)
+        assertEquals(listOf("v2"), rest.map { it.uuid })
+        assertEquals(false, more2)
+    }
+
+    @Test
+    fun sequentialEditIsNotAConflict() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Honda"))))
+        val r = sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 950, base = 900, f = arrayOf("make" to "Acura"))))
+        assertEquals("accepted", status(r))
+        assertEquals("Acura", sync.get("vehicles", "v1")!!.fields["make"]!!.jsonPrimitive.content)
+        assertTrue(sync.conflicts().isEmpty())
+    }
+
+    @Test
+    fun concurrentEditsLastWriterWinsAndTheLoserIsLogged() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Honda", "model" to "Civic"))))
+        // Phone B never saw A's version (base 0) but edited later: B wins, A's version is logged.
+        val r = sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 980, base = 0, f = arrayOf("make" to "Honda", "model" to "Accord"))))
+        assertEquals("accepted", status(r))
+        val c = sync.conflicts().single()
+        assertEquals("phone-bbbb", c.winnerDevice)
+        assertEquals("phone-aaaa", c.loserDevice)
+        assertEquals("Civic", c.loserFields["model"]!!.jsonPrimitive.content)
+
+        // An older concurrent edit loses: the server's version comes back as "stale" and is logged too.
+        val stale = sync.push("phone-cccc", "batch-0003", listOf(rec("v1", 950, base = 900, f = arrayOf("model" to "Fit"))))
+        assertEquals("stale", status(stale))
+        assertEquals("Accord", stale["results"]!!.jsonArray[0].jsonObject["record"]!!.jsonObject["fields"]!!.jsonObject["model"]!!.jsonPrimitive.content)
+        assertEquals("Accord", sync.get("vehicles", "v1")!!.fields["model"]!!.jsonPrimitive.content)
+        assertEquals("phone-cccc", sync.conflicts().first().loserDevice)
+        assertEquals(2, sync.conflicts().size)
+    }
+
+    @Test
+    fun restoringAConflictWritesTheLoserBack() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("model" to "Civic"))))
+        sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 980, f = arrayOf("model" to "Accord"))))
+        clock = 2_000_000
+        val restored = sync.restoreConflict(sync.conflicts().single().id)!!
+        assertEquals("Civic", restored.fields["model"]!!.jsonPrimitive.content)
+        assertEquals(SyncStore.WEB_DEVICE, restored.deviceId)
+        assertNotNull(sync.conflicts().single().restoredMs)
+    }
+
+    @Test
+    fun futureTimestampsAreClampedToServerTime() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", clock + 3_600_000)))
+        assertEquals(clock, sync.get("vehicles", "v1")!!.updatedAt)
+    }
+
+    @Test
+    fun absentFieldsAreKeptForOlderApps() {
+        sync.push("phone-new1", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Honda", "newColumn" to "keep me"))))
+        sync.push("phone-old1", "batch-0002", listOf(rec("v1", 950, base = 900, f = arrayOf("make" to "Acura"))))
+        val f = sync.get("vehicles", "v1")!!.fields
+        assertEquals("Acura", f["make"]!!.jsonPrimitive.content)
+        assertEquals("keep me", f["newColumn"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun replayedBatchGetsTheSameAnswerWithoutNewChanges() {
+        val first = sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900)))
+        val seq = sync.lastSeq()
+        val again = sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900)))
+        assertEquals(first, again)
+        assertEquals(seq, sync.lastSeq())
+    }
+
+    @Test
+    fun deletingAVehicleInTheBrowserDeletesItsRecords() {
+        sync.push(
+            "phone-aaaa", "batch-0001",
+            listOf(rec("v1", 900), rec("f1", 900, entity = "fuel_records", f = arrayOf("vehicleUuid" to "v1")), rec("f2", 900, entity = "fuel_records", f = arrayOf("vehicleUuid" to "v2"))),
+        )
+        sync.webEdit("vehicles", "v1", JsonObject(emptyMap()), delete = true)
+        assertTrue(sync.get("vehicles", "v1")!!.deleted)
+        assertTrue(sync.get("fuel_records", "f1")!!.deleted)
+        assertEquals(false, sync.get("fuel_records", "f2")!!.deleted)
+        assertTrue(sync.conflicts().isEmpty())
+    }
+
+    @Test
+    fun editWinsOverOlderDeleteAndTheDeleteIsLogged() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("make" to "Honda"))))
+        sync.push("phone-aaaa", "batch-0002", listOf(rec("v1", 950, base = 900, deletedAt = 950)))
+        val r = sync.push("phone-bbbb", "batch-0003", listOf(rec("v1", 990, base = 900, f = arrayOf("make" to "Acura"))))
+        assertEquals("accepted", status(r))
+        assertNull(sync.get("vehicles", "v1")!!.deletedAt)
+        assertTrue(sync.conflicts().single().loserDeleted)
+    }
+
+    @Test
+    fun materializedSnapshotIsReadableByTheDashboard() {
+        val store = Store(config.serverDb)
+        val s = SyncStore(config.syncDb)
+        s.touchDevice("phone-aaaa", "Pixel", "1.6.0", 40)
+        s.push(
+            "phone-aaaa", "batch-0001",
+            listOf(
+                rec("v1", 900, f = arrayOf("year" to 2021, "make" to "Ford", "model" to "F-150", "trim" to "XLT", "vin" to "", "drivetrain" to "FOUR_WD", "vehicleType" to "CAR")),
+                rec("m1", 900, entity = "maintenance_records", f = arrayOf("vehicleUuid" to "v1", "date" to 1_700_000_000_000L, "mileage" to 5000.0, "description" to "Oil change", "cost" to 49.5, "category" to "FLUIDS", "attachments" to "[]")),
+                rec("f1", 900, entity = "fuel_records", f = arrayOf("vehicleUuid" to "v1", "date" to 1_700_000_000_000L, "mileage" to 5100.0, "gallons" to 20.0, "totalCost" to 70.0, "pricePerGallon" to 3.5, "isFullTank" to true)),
+                rec("o1", 900, entity = "fuel_records", f = arrayOf("vehicleUuid" to "gone", "date" to 1L, "mileage" to 1.0, "gallons" to 1.0, "totalCost" to 1.0, "pricePerGallon" to 1.0)),
+            ),
+        )
+        val snap = SyncMaterializer(config, store, s).rebuildNow()!!
+        assertEquals(40, snap.schemaVersion)
+        assertEquals(snap.id, store.currentSnapshotId())
+        GarageData(File(config.snapshotsDir, snap.dir)).use { d ->
+            val v = d.vehicles().single()
+            assertEquals("2021 Ford F-150 XLT", v.name)
+            assertEquals("Oil change", d.service(v.id).single().description)
+            assertEquals(20.0, d.fuel(v.id).single().gallons) // the orphan fill-up is left out
+        }
+        // A backup uploaded while sync is live is kept as history but doesn't replace the view.
+        kotlinx.coroutines.runBlocking { Ingestor(config, store).ingestFile(File(dir, "b.zip").also { Fixtures.backupZip(it, 39) }, "Test") }
+        assertEquals(snap.id, store.currentSnapshotId())
+    }
+
+    @Test
+    fun syncApiEndToEnd() = testApplication {
+        application { garageServer(config) }
+        val store = Store(config.serverDb)
+        val client = createClient { followRedirects = false }
+        val token = run { client.get("/"); store.setting("setup_token")!! }
+        client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
+        val appPw = store.createAppPassword("Phone")
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/sync/v1/info").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/sync/v1/info") { basicAuth("mike", "a-long-password!") }.status)
+        val info = SyncStore.parseObject(client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText())
+        assertEquals(SYNC_API_VERSION, info["apiVersion"]!!.jsonPrimitive.content.toInt())
+        assertEquals(true, info["empty"]!!.jsonPrimitive.content.toBoolean())
+
+        val body = buildJsonObject {
+            put("batchId", "batch-0001")
+            put("deviceName", "Pixel 9")
+            put("records", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject { put("entity", "vehicles"); put("uuid", "v1"); put("updatedAt", 900); put("base", 0); put("fields", fields("make" to "Honda", "model" to "Civic", "trim" to "", "vin" to "")) })
+            })
+        }
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/sync/v1/push") { basicAuth("mike", appPw); setBody(body.toString()) }.status) // no device header
+        val push = client.post("/api/sync/v1/push") {
+            basicAuth("mike", appPw); header("X-Garage-Device", "phone-aaaa-1111"); header("X-Garage-Schema", "40"); header("X-Garage-App", "1.6.0")
+            setBody(body.toString())
+        }
+        assertEquals(HttpStatusCode.OK, push.status)
+        assertEquals("accepted", status(SyncStore.parseObject(push.bodyAsText())))
+
+        val changes = SyncStore.parseObject(client.get("/api/sync/v1/changes?since=0") { basicAuth("mike", appPw); header("X-Garage-Device", "phone-bbbb-2222") }.bodyAsText())
+        val records = changes["records"]!!.jsonArray
+        assertEquals("v1", records.single().jsonObject["uuid"]!!.jsonPrimitive.content)
+        assertEquals(records.single().jsonObject["seq"]!!.jsonPrimitive.long, changes["next"]!!.jsonPrimitive.long)
+
+        // Files: wrong hash refused, right hash stored and served back.
+        val bytes = "fake jpeg".toByteArray()
+        val sha = sha256Hex(bytes)
+        val missing = client.post("/api/sync/v1/files/missing") { basicAuth("mike", appPw); setBody("""{"files":[{"name":"car.jpg","sha256":"$sha","size":9}]}""") }
+        assertTrue("car.jpg" in missing.bodyAsText())
+        assertEquals(HttpStatusCode.UnprocessableEntity, client.put("/api/sync/v1/files/car.jpg") { basicAuth("mike", appPw); header("X-Content-SHA256", "0".repeat(64)); setBody(bytes) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/sync/v1/files/..evil") { basicAuth("mike", appPw); header("X-Content-SHA256", sha); setBody(bytes) }.status)
+        assertEquals(HttpStatusCode.Created, client.put("/api/sync/v1/files/car.jpg") { basicAuth("mike", appPw); header("X-Content-SHA256", sha); setBody(bytes) }.status)
+        assertEquals("fake jpeg", String(client.get("/api/sync/v1/files/car.jpg") { basicAuth("mike", appPw) }.readRawBytes()))
+        assertTrue("\"missing\":[]" in client.post("/api/sync/v1/files/missing") { basicAuth("mike", appPw); setBody("""{"files":[{"name":"car.jpg","sha256":"$sha","size":9}]}""") }.bodyAsText())
+
+        // The dashboard switches to the synced data, and browser edits flow back to the phones.
+        val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
+        browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
+        var home = ""
+        repeat(50) { if ("Honda Civic" !in home) { Thread.sleep(100); home = browser.get("/").bodyAsText() } }
+        assertTrue("Honda Civic" in home, home)
+        val syncPage = browser.get("/sync").bodyAsText()
+        assertTrue("Pixel 9" in syncPage && "No conflicts" in syncPage, syncPage)
+        val editPage = browser.get("/sync/edit/vehicles/v1").bodyAsText()
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(editPage)!!.groupValues[1]
+        val saved = browser.submitForm("/sync/edit/vehicles/v1", parameters { append("csrf", csrf); append("make", "Honda"); append("model", "Civic"); append("trim", "Si"); append("year", "2019") })
+        assertTrue(saved.status == HttpStatusCode.Found || saved.status == HttpStatusCode.OK, saved.status.toString())
+        val after = SyncStore.parseObject(client.get("/api/sync/v1/changes?since=${changes["next"]!!.jsonPrimitive.long}") { basicAuth("mike", appPw); header("X-Garage-Device", "phone-aaaa-1111") }.bodyAsText())
+        val webVersion = after["records"]!!.jsonArray.single().jsonObject
+        assertEquals("web", webVersion["deviceId"]!!.jsonPrimitive.content)
+        assertEquals("Si", webVersion["fields"]!!.jsonObject["trim"]!!.jsonPrimitive.content)
+        assertEquals(2019, webVersion["fields"]!!.jsonObject["year"]!!.jsonPrimitive.content.toInt())
+
+        // A new fill-up added in the browser carries every NOT NULL column the phone needs.
+        val added = browser.submitForm(
+            "/sync/edit/fuel_records/new",
+            parameters { append("csrf", csrf); append("vehicle", "v1"); append("date", "2026-12-01"); append("mileage", "12000"); append("gallons", "10"); append("totalCost", "35"); append("isFullTank", "on") },
+        )
+        assertTrue(added.status == HttpStatusCode.Found || added.status == HttpStatusCode.OK, added.status.toString())
+        val fuel = SyncStore(config.syncDb).live("fuel_records").single().fields
+        assertEquals(3.5, fuel["pricePerGallon"]!!.jsonPrimitive.content.toDouble())
+        assertEquals("v1", fuel["vehicleUuid"]!!.jsonPrimitive.content)
+        assertEquals(true, fuel["isFullTank"]!!.jsonPrimitive.content.toBoolean())
+    }
+}

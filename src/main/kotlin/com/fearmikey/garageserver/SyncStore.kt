@@ -1,0 +1,419 @@
+package com.fearmikey.garageserver
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.sql.Connection
+import java.sql.DriverManager
+import java.sql.ResultSet
+
+/** One synced Garage row as the server keeps it (see docs/SYNC-DESIGN.md). */
+data class SyncRecord(
+    val entity: String,
+    val uuid: String,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+    val deviceId: String,
+    val seq: Long,
+    val fields: JsonObject,
+) {
+    val deleted: Boolean get() = deletedAt != null
+    val vehicleUuid: String? get() = (fields["vehicleUuid"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+}
+
+/** A row a device pushes. [base] is the `updatedAt` the device last saw (0 = new to it). */
+data class IncomingRecord(
+    val entity: String,
+    val uuid: String,
+    val updatedAt: Long,
+    val deletedAt: Long?,
+    val base: Long,
+    val fields: JsonObject,
+)
+
+data class PushOutcome(val record: SyncRecord, val accepted: Boolean)
+
+data class SyncConflict(
+    val id: Long,
+    val atMs: Long,
+    val entity: String,
+    val uuid: String,
+    val winnerDevice: String,
+    val loserDevice: String,
+    val winnerUpdatedAt: Long,
+    val loserUpdatedAt: Long,
+    val winnerFields: JsonObject,
+    val loserFields: JsonObject,
+    val loserDeleted: Boolean,
+    val winnerDeleted: Boolean,
+    val restoredMs: Long?,
+)
+
+data class SyncDevice(
+    val id: String,
+    val name: String,
+    val appVersion: String,
+    val schemaVersion: Int,
+    val firstSeenMs: Long,
+    val lastSeenMs: Long,
+    val lastPushMs: Long?,
+    val lastPullMs: Long?,
+)
+
+data class SyncFile(val name: String, val sha256: String, val size: Long)
+
+/**
+ * The writable sync store (`/data/sync.db`): every synced row as schema-agnostic JSON keyed by
+ * entity + uuid, a strictly increasing change sequence for pulls, the conflict log, devices,
+ * push receipts (idempotency) and the file index. Read-only backup snapshots are untouched.
+ *
+ * Conflict rule (owner decision): last writer wins per record by `updatedAt` (ties: higher device
+ * id); the overwritten version of a concurrent edit is kept in the conflict log.
+ */
+class SyncStore(file: File, private val now: () -> Long = System::currentTimeMillis) {
+    private val conn: Connection = run {
+        file.parentFile?.mkdirs()
+        DriverManager.getConnection("jdbc:sqlite:${file.path}")
+    }
+
+    init {
+        conn.createStatement().use { st ->
+            st.executeUpdate("PRAGMA journal_mode=WAL")
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS records(entity TEXT NOT NULL, uuid TEXT NOT NULL, updated_at INTEGER NOT NULL, " +
+                    "deleted_at INTEGER, device_id TEXT NOT NULL, seq INTEGER NOT NULL UNIQUE, fields TEXT NOT NULL, " +
+                    "PRIMARY KEY(entity, uuid))",
+            )
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, entity TEXT NOT NULL, " +
+                    "uuid TEXT NOT NULL, winner_device TEXT NOT NULL, loser_device TEXT NOT NULL, winner_updated_at INTEGER NOT NULL, " +
+                    "loser_updated_at INTEGER NOT NULL, winner_fields TEXT NOT NULL, loser_fields TEXT NOT NULL, " +
+                    "winner_deleted INTEGER NOT NULL DEFAULT 0, loser_deleted INTEGER NOT NULL DEFAULT 0, restored_at INTEGER)",
+            )
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '', " +
+                    "schema_version INTEGER NOT NULL DEFAULT 0, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, " +
+                    "last_push INTEGER, last_pull INTEGER)",
+            )
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS push_receipts(batch_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, at INTEGER NOT NULL, response TEXT NOT NULL)")
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, sha256 TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL)")
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+        }
+    }
+
+    // Records
+
+    @Synchronized
+    fun get(entity: String, uuid: String): SyncRecord? =
+        conn.prepareStatement("SELECT $COLS FROM records WHERE entity=? AND uuid=?").use { ps ->
+            ps.setString(1, entity); ps.setString(2, uuid)
+            ps.executeQuery().use { if (it.next()) it.record() else null }
+        }
+
+    /** Changes after [since] in sequence order; one extra row is read to tell whether there are more. */
+    @Synchronized
+    fun changes(since: Long, limit: Int): Pair<List<SyncRecord>, Boolean> =
+        conn.prepareStatement("SELECT $COLS FROM records WHERE seq > ? ORDER BY seq LIMIT ?").use { ps ->
+            ps.setLong(1, since); ps.setInt(2, limit + 1)
+            val rows = ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.record()) } }
+            rows.take(limit) to (rows.size > limit)
+        }
+
+    /** Live (not deleted) records of [entity]. */
+    @Synchronized
+    fun live(entity: String): List<SyncRecord> =
+        conn.prepareStatement("SELECT $COLS FROM records WHERE entity=? AND deleted_at IS NULL ORDER BY seq").use { ps ->
+            ps.setString(1, entity)
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.record()) } }
+        }
+
+    @Synchronized
+    fun allLive(): List<SyncRecord> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT $COLS FROM records WHERE deleted_at IS NULL ORDER BY seq").use { rs -> buildList { while (rs.next()) add(rs.record()) } }
+    }
+
+    @Synchronized
+    fun counts(): Map<String, Int> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT entity, COUNT(*) FROM records WHERE deleted_at IS NULL GROUP BY entity ORDER BY entity").use { rs ->
+            buildMap { while (rs.next()) put(rs.getString(1), rs.getInt(2)) }
+        }
+    }
+
+    @Synchronized
+    fun liveCount(): Int = conn.createStatement().use { st ->
+        st.executeQuery("SELECT COUNT(*) FROM records WHERE deleted_at IS NULL").use { it.next(); it.getInt(1) }
+    }
+
+    @Synchronized
+    fun isEmpty(): Boolean = conn.createStatement().use { st -> st.executeQuery("SELECT 1 FROM records LIMIT 1").use { !it.next() } }
+
+    @Synchronized
+    fun lastSeq(): Long = meta("seq")?.toLongOrNull() ?: 0
+
+    @Synchronized
+    fun lastChangeMs(): Long? = meta("last_change")?.toLongOrNull()
+
+    /**
+     * Applies a pushed batch with last-writer-wins. Replaying a [batchId] returns the stored answer.
+     * Returns the response JSON (also what `/push` sends).
+     */
+    @Synchronized
+    fun push(deviceId: String, batchId: String, records: List<IncomingRecord>): JsonObject {
+        receipt(batchId)?.let { return it }
+        val outcomes = transaction { records.map { apply(deviceId, it) } }
+        val response = buildJsonObject {
+            put("results", buildJsonArray {
+                for (o in outcomes) add(buildJsonObject {
+                    put("entity", o.record.entity)
+                    put("uuid", o.record.uuid)
+                    put("status", if (o.accepted) "accepted" else "stale")
+                    put("record", o.record.toJson())
+                })
+            })
+            put("seq", lastSeq())
+        }
+        conn.prepareStatement("INSERT OR REPLACE INTO push_receipts(batch_id, device_id, at, response) VALUES(?,?,?,?)").use {
+            it.setString(1, batchId); it.setString(2, deviceId); it.setLong(3, now()); it.setString(4, response.toString()); it.executeUpdate()
+        }
+        conn.prepareStatement("DELETE FROM push_receipts WHERE at < ?").use { it.setLong(1, now() - RECEIPT_DAYS * DAY); it.executeUpdate() }
+        return response
+    }
+
+    /** An edit made in the browser: always based on the current version, so it never conflicts. */
+    @Synchronized
+    fun webEdit(entity: String, uuid: String, fields: JsonObject, delete: Boolean = false): SyncRecord = transaction {
+        val stored = get(entity, uuid)
+        val ts = maxOf(now(), (stored?.updatedAt ?: 0) + 1)
+        val incoming = IncomingRecord(entity, uuid, ts, if (delete) ts else null, stored?.updatedAt ?: 0, fields)
+        val out = apply(WEB_DEVICE, incoming).record
+        // Deleting a vehicle in the browser deletes its records too, as the app's cascade does.
+        if (delete && entity == "vehicles") {
+            allLive().filter { it.vehicleUuid == uuid }.forEach { child ->
+                apply(WEB_DEVICE, IncomingRecord(child.entity, child.uuid, ts, ts, child.updatedAt, JsonObject(emptyMap())))
+            }
+        }
+        out
+    }
+
+    private fun apply(deviceId: String, inc: IncomingRecord): PushOutcome {
+        val nowMs = now()
+        // A phone whose clock runs ahead must not win every future conflict.
+        val ts = if (inc.updatedAt > nowMs + MAX_FUTURE_MS) nowMs else inc.updatedAt
+        val deletedAt = inc.deletedAt?.let { if (it > nowMs + MAX_FUTURE_MS) nowMs else it }
+        val stored = get(inc.entity, inc.uuid)
+        if (stored == null) {
+            return PushOutcome(write(inc.entity, inc.uuid, ts, deletedAt, deviceId, inc.fields), true)
+        }
+        if (ts == stored.updatedAt && deviceId == stored.deviceId) return PushOutcome(stored, true) // replay
+        val incomingWins = ts > stored.updatedAt || (ts == stored.updatedAt && deviceId > stored.deviceId)
+        val concurrent = stored.updatedAt != inc.base && stored.deviceId != deviceId
+        return if (incomingWins) {
+            // Absent fields are kept: an older app that doesn't know a newer column can't wipe it.
+            val merged = JsonObject(stored.fields + inc.fields)
+            val record = write(inc.entity, inc.uuid, ts, deletedAt, deviceId, merged)
+            if (concurrent && !(stored.deleted && deletedAt != null)) logConflict(record, stored)
+            PushOutcome(record, true)
+        } else {
+            val loser = SyncRecord(inc.entity, inc.uuid, ts, deletedAt, deviceId, 0, JsonObject(stored.fields + inc.fields))
+            if (stored.deviceId != deviceId && !(stored.deleted && deletedAt != null)) logConflict(stored, loser)
+            PushOutcome(stored, false)
+        }
+    }
+
+    private fun write(entity: String, uuid: String, updatedAt: Long, deletedAt: Long?, deviceId: String, fields: JsonObject): SyncRecord {
+        val seq = lastSeq() + 1
+        setMeta("seq", seq.toString())
+        setMeta("last_change", now().toString())
+        conn.prepareStatement(
+            "INSERT INTO records(entity, uuid, updated_at, deleted_at, device_id, seq, fields) VALUES(?,?,?,?,?,?,?) " +
+                "ON CONFLICT(entity, uuid) DO UPDATE SET updated_at=excluded.updated_at, deleted_at=excluded.deleted_at, " +
+                "device_id=excluded.device_id, seq=excluded.seq, fields=excluded.fields",
+        ).use {
+            it.setString(1, entity); it.setString(2, uuid); it.setLong(3, updatedAt)
+            if (deletedAt == null) it.setNull(4, java.sql.Types.INTEGER) else it.setLong(4, deletedAt)
+            it.setString(5, deviceId); it.setLong(6, seq); it.setString(7, fields.toString())
+            it.executeUpdate()
+        }
+        return SyncRecord(entity, uuid, updatedAt, deletedAt, deviceId, seq, fields)
+    }
+
+    // Conflict log
+
+    private fun logConflict(winner: SyncRecord, loser: SyncRecord) {
+        conn.prepareStatement(
+            "INSERT INTO conflicts(at, entity, uuid, winner_device, loser_device, winner_updated_at, loser_updated_at, " +
+                "winner_fields, loser_fields, winner_deleted, loser_deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        ).use {
+            it.setLong(1, now()); it.setString(2, winner.entity); it.setString(3, winner.uuid)
+            it.setString(4, winner.deviceId); it.setString(5, loser.deviceId)
+            it.setLong(6, winner.updatedAt); it.setLong(7, loser.updatedAt)
+            it.setString(8, winner.fields.toString()); it.setString(9, loser.fields.toString())
+            it.setInt(10, if (winner.deleted) 1 else 0); it.setInt(11, if (loser.deleted) 1 else 0)
+            it.executeUpdate()
+        }
+    }
+
+    @Synchronized
+    fun conflicts(limit: Int = 100): List<SyncConflict> =
+        conn.prepareStatement(
+            "SELECT id, at, entity, uuid, winner_device, loser_device, winner_updated_at, loser_updated_at, winner_fields, " +
+                "loser_fields, loser_deleted, winner_deleted, restored_at FROM conflicts ORDER BY id DESC LIMIT ?",
+        ).use { ps ->
+            ps.setInt(1, limit)
+            ps.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) add(
+                        SyncConflict(
+                            rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                            rs.getLong(7), rs.getLong(8), parseObject(rs.getString(9)), parseObject(rs.getString(10)),
+                            rs.getInt(11) == 1, rs.getInt(12) == 1, rs.getLong(13).takeIf { !rs.wasNull() },
+                        ),
+                    )
+                }
+            }
+        }
+
+    /** Writes a conflict's losing version back as a new browser edit. */
+    @Synchronized
+    fun restoreConflict(id: Long): SyncRecord? {
+        val c = conflicts(10_000).firstOrNull { it.id == id } ?: return null
+        val record = webEdit(c.entity, c.uuid, c.loserFields, delete = c.loserDeleted)
+        conn.prepareStatement("UPDATE conflicts SET restored_at=? WHERE id=?").use { it.setLong(1, now()); it.setLong(2, id); it.executeUpdate() }
+        return record
+    }
+
+    // Devices
+
+    @Synchronized
+    fun touchDevice(id: String, name: String?, appVersion: String?, schemaVersion: Int?, pushed: Boolean = false, pulled: Boolean = false) {
+        val t = now()
+        conn.prepareStatement(
+            "INSERT INTO devices(id, name, app_version, schema_version, first_seen, last_seen) VALUES(?,?,?,?,?,?) " +
+                "ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen, " +
+                "name=CASE WHEN excluded.name <> '' THEN excluded.name ELSE devices.name END, " +
+                "app_version=CASE WHEN excluded.app_version <> '' THEN excluded.app_version ELSE devices.app_version END, " +
+                "schema_version=CASE WHEN excluded.schema_version > 0 THEN excluded.schema_version ELSE devices.schema_version END",
+        ).use {
+            it.setString(1, id); it.setString(2, name.orEmpty().take(60)); it.setString(3, appVersion.orEmpty().take(40))
+            it.setInt(4, schemaVersion ?: 0); it.setLong(5, t); it.setLong(6, t); it.executeUpdate()
+        }
+        if (pushed) conn.prepareStatement("UPDATE devices SET last_push=? WHERE id=?").use { it.setLong(1, t); it.setString(2, id); it.executeUpdate() }
+        if (pulled) conn.prepareStatement("UPDATE devices SET last_pull=? WHERE id=?").use { it.setLong(1, t); it.setString(2, id); it.executeUpdate() }
+        if ((schemaVersion ?: 0) > (meta("client_schema")?.toIntOrNull() ?: 0)) setMeta("client_schema", schemaVersion.toString())
+    }
+
+    @Synchronized
+    fun devices(): List<SyncDevice> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT id, name, app_version, schema_version, first_seen, last_seen, last_push, last_pull FROM devices ORDER BY last_seen DESC").use { rs ->
+            buildList {
+                while (rs.next()) add(
+                    SyncDevice(
+                        rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4), rs.getLong(5), rs.getLong(6),
+                        rs.getLong(7).takeIf { !rs.wasNull() }, rs.getLong(8).takeIf { !rs.wasNull() },
+                    ),
+                )
+            }
+        }
+    }
+
+    @Synchronized
+    fun forgetDevice(id: String) {
+        conn.prepareStatement("DELETE FROM devices WHERE id=?").use { it.setString(1, id); it.executeUpdate() }
+    }
+
+    /** The newest Room schema version any device reported (drives the materialized snapshot). */
+    fun clientSchema(): Int? = meta("client_schema")?.toIntOrNull()
+
+    // Files
+
+    @Synchronized
+    fun file(name: String): SyncFile? = conn.prepareStatement("SELECT name, sha256, size FROM files WHERE name=?").use { ps ->
+        ps.setString(1, name)
+        ps.executeQuery().use { if (it.next()) SyncFile(it.getString(1), it.getString(2), it.getLong(3)) else null }
+    }
+
+    @Synchronized
+    fun files(): List<SyncFile> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT name, sha256, size FROM files").use { rs -> buildList { while (rs.next()) add(SyncFile(rs.getString(1), rs.getString(2), rs.getLong(3))) } }
+    }
+
+    @Synchronized
+    fun putFile(f: SyncFile) {
+        conn.prepareStatement("INSERT OR REPLACE INTO files(name, sha256, size, created) VALUES(?,?,?,?)").use {
+            it.setString(1, f.name); it.setString(2, f.sha256); it.setLong(3, f.size); it.setLong(4, now()); it.executeUpdate()
+        }
+        setMeta("last_change", now().toString())
+    }
+
+    // Helpers
+
+    private fun receipt(batchId: String): JsonObject? =
+        conn.prepareStatement("SELECT response FROM push_receipts WHERE batch_id=?").use { ps ->
+            ps.setString(1, batchId)
+            ps.executeQuery().use { if (it.next()) parseObject(it.getString(1)) else null }
+        }
+
+    private fun meta(k: String): String? = conn.prepareStatement("SELECT v FROM meta WHERE k=?").use { ps ->
+        ps.setString(1, k)
+        ps.executeQuery().use { if (it.next()) it.getString(1) else null }
+    }
+
+    private fun setMeta(k: String, v: String) {
+        conn.prepareStatement("INSERT INTO meta(k, v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").use {
+            it.setString(1, k); it.setString(2, v); it.executeUpdate()
+        }
+    }
+
+    private fun <T> transaction(block: () -> T): T {
+        if (!conn.autoCommit) return block() // already inside one (webEdit from restoreConflict)
+        conn.autoCommit = false
+        try {
+            val r = block()
+            conn.commit()
+            return r
+        } catch (e: Throwable) {
+            conn.rollback()
+            throw e
+        } finally {
+            conn.autoCommit = true
+        }
+    }
+
+    private fun ResultSet.record() = SyncRecord(
+        getString(1), getString(2), getLong(3), getLong(4).takeIf { !wasNull() }, getString(5), getLong(6), parseObject(getString(7)),
+    )
+
+    companion object {
+        private const val COLS = "entity, uuid, updated_at, deleted_at, device_id, seq, fields"
+        const val WEB_DEVICE = "web"
+        const val MAX_FUTURE_MS = 5 * 60_000L
+        const val RECEIPT_DAYS = 7L
+        private const val DAY = 86_400_000L
+        val json = Json { ignoreUnknownKeys = true }
+
+        fun parseObject(s: String): JsonObject = json.parseToJsonElement(s) as? JsonObject ?: JsonObject(emptyMap())
+    }
+}
+
+fun SyncRecord.toJson(): JsonObject = buildJsonObject {
+    put("entity", entity)
+    put("uuid", uuid)
+    put("updatedAt", updatedAt)
+    if (deletedAt != null) put("deletedAt", deletedAt) else put("deletedAt", JsonNull)
+    put("deviceId", deviceId)
+    put("seq", seq)
+    put("fields", fields)
+}
+
+/** A JSON value as a display string (strings unquoted). */
+fun JsonElement.display(): String = when (this) {
+    is JsonPrimitive -> if (this is JsonNull) "" else content
+    is JsonArray, is JsonObject -> toString()
+}
