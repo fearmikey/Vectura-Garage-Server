@@ -8,6 +8,15 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- The web pages follow the Garage app's accent color: its palette, or the phone's wallpaper
+  colors (Material You). Newer apps send their colors through sync (`PUT /api/sync/v1/appearance`,
+  feature `appearance`) and as `appearance.json` in backups; `/theme.css` (generated, cached by
+  content hash, CSP `style-src 'self'`) overrides the Material tokens. "Backups & settings ›
+  Display › Accent color" picks one of the app's six palettes instead. Garage Blue until the app
+  sends its colors.
+- A bit of color: tonal primary/secondary/tertiary containers on stat tiles and section icons, an
+  accent-tinted top bar and dashboard header, chart dots and cost meters in tertiary, and each
+  vehicle's own color (set in the app) on its card and page header. Buttons stay calm.
 - Two-way sync with the Garage app (`/api/sync/v1`, app-password auth): a writable sync store
   (`/data/sync.db`) beside the read-only backups, last-edit-wins per record with a conflict log
   you can restore from, photos and attachments by SHA-256, and a **Sync** page with devices and

@@ -25,7 +25,7 @@ sealed interface IngestResult {
  * Validates a Garage backup ZIP (garage.db + images/) and keeps it as a read-only snapshot.
  * All ingests (WebDAV, watched folder, manual upload) go through [ingest], one at a time.
  */
-class Ingestor(private val config: Config, private val store: Store) {
+class Ingestor(private val config: Config, private val store: Store, private val onAppearance: (AppAppearance) -> Unit = {}) {
     private val log = LoggerFactory.getLogger(Ingestor::class.java)
     private val mutex = Mutex()
 
@@ -79,6 +79,9 @@ class Ingestor(private val config: Config, private val store: Store) {
                     "This backup comes from an older Garage app (database version $version). Update the app, then back up again.",
                 )
             }
+            // The app's colors (optional, newer apps): the web pages follow them (Theme.kt).
+            val appearance = File(target, APPEARANCE_NAME).takeIf { it.isFile && it.length() <= AppAppearance.MAX_BYTES }
+                ?.let { AppAppearance.parse(it.readText(), received, source) }
             val final = File(config.snapshotsDir, dirName)
             require(target.renameTo(final)) { "could not store the snapshot" }
             zipFile.copyTo(config.latestZip, overwrite = true)
@@ -87,6 +90,7 @@ class Ingestor(private val config: Config, private val store: Store) {
             // Once two-way sync is live, the dashboard shows the sync store; backups stay as history.
             if (store.setting(SyncMaterializer.LIVE_SETTING) != "1") store.setCurrentSnapshot(id)
             prune()
+            appearance?.let { onAppearance(it) }
             log.info("Accepted backup from {} (schema {}, {} bytes)", source, version, zipFile.length())
             return IngestResult.Accepted(snap.copy(id = id))
         } finally {
@@ -104,7 +108,7 @@ class Ingestor(private val config: Config, private val store: Store) {
                 require(count <= MAX_ENTRIES) { "too many files" }
                 val name = entry.name
                 require(!name.startsWith("/") && !name.contains('\\') && name.split('/').none { it == ".." }) { "unsafe path $name" }
-                val wanted = name == DB_NAME || (name.startsWith(IMAGES_PREFIX) && name.length > IMAGES_PREFIX.length)
+                val wanted = name == DB_NAME || name == APPEARANCE_NAME || (name.startsWith(IMAGES_PREFIX) && name.length > IMAGES_PREFIX.length)
                 if (!wanted || entry.isDirectory) continue
                 val out = File(target, name).canonicalFile
                 require(out.path.startsWith(target.canonicalPath + File.separator)) { "unsafe path $name" }
@@ -163,6 +167,7 @@ class Ingestor(private val config: Config, private val store: Store) {
 
     companion object {
         const val DB_NAME = "garage.db"
+        const val APPEARANCE_NAME = "appearance.json"
         const val IMAGES_PREFIX = "images/"
         const val MAX_ENTRIES = 100_000
         const val MAX_UNCOMPRESSED = 4L * 1024 * 1024 * 1024

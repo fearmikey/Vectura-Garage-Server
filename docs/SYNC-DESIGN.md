@@ -183,6 +183,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 | `GET /files/<name>` | download (only names referenced by a live record) |
 | `GET /conflicts?limit=` | conflict log for the app's viewer |
 | `POST /match` *(added Dec 2026, feature `match`)* | `{records:[{entity, uuid, fields}], vehicleMap?}` (≤ 5000) → `{matches:[{entity, uuid, serverUuid}]}`: which of the device's own rows already exist on the server under another uuid (section 8.1) |
+| `PUT /appearance` *(added Dec 2026, feature `appearance`)* | the app's `appearance.json` (≤ 64 KB, below) → `{stored}`; 400 when a scheme lacks an accent role |
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`) and
@@ -190,6 +191,33 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
 Clients check `features` before relying on any of them. Nothing was removed or changed in meaning.
+
+**Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
+accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
+schemes; the server never reimplements Material's color science. The same file is written as
+`appearance.json` in the backup ZIP root (restores ignore it):
+
+```json
+{"format": 1, "app": "Garage", "appVersion": "1.6.0", "generatedAt": 1796654990595,
+ "paletteId": "tuner_amber", "paletteName": "Tuner Amber", "dynamicColor": false,
+ "dynamicColorActive": false, "amoledDark": false, "vehicleTheming": true, "themeMode": "system",
+ "light": {"primary": "#9C4300", "onPrimary": "#FFFFFF", "primaryContainer": "#FFDBCF", "...": "..."},
+ "dark":  {"primary": "#FFB59A", "...": "..."}}
+```
+
+Each scheme carries the Material 3 roles by their Compose names (`primary`, `onPrimary`,
+`primaryContainer`, `onPrimaryContainer`, `inversePrimary`, `secondary…`, `tertiary…`,
+`background`, `surface`, `surfaceVariant`, `surfaceDim`, `surfaceBright`,
+`surfaceContainerLowest…Highest`, `inverseSurface`, `inverseOnSurface`, `outline`,
+`outlineVariant`, `error…`) as opaque `#RRGGBB`. `dynamicColorActive` is true when wallpaper
+colors are really in use (switch on and Android 12+). Readers ignore unknown keys. The app sends it
+after a successful cycle when `/info` lists `appearance` and the colors changed; a failure never
+fails the sync. The server keeps the copy with the latest `generatedAt` (an old backup uploaded by
+hand doesn't override newer colors), and serves `/theme.css` from it: the 12 accent roles always,
+surfaces only for wallpaper colors (the app's palettes keep the web's neutral surfaces). Server
+setting "Accent color": follow the app (default) or one of the app's six palettes. Garage Blue is
+the fallback until the app sends anything. Each vehicle's `themeColor` becomes its accent on the
+vehicle cards and header (contrast-adjusted server-side), unless `vehicleTheming` is false.
 
 - **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
   answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).

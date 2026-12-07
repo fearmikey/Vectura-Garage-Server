@@ -59,11 +59,14 @@ internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bo
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
         meta(name = "color-scheme", content = "light dark")
-        meta(name = "theme-color", content = "#efedf4") { attributes["media"] = "(prefers-color-scheme: light)" }
-        meta(name = "theme-color", content = "#1f1f25") { attributes["media"] = "(prefers-color-scheme: dark)" }
+        val theme = runCatching { ThemeService.active?.current() }.getOrNull()
+        meta(name = "theme-color", content = theme?.barLight ?: "#efedf4") { attributes["media"] = "(prefers-color-scheme: light)" }
+        meta(name = "theme-color", content = theme?.barDark ?: "#1f1f25") { attributes["media"] = "(prefers-color-scheme: dark)" }
         title("$titleText · Garage Server")
         link(rel = "icon", href = "/static/favicon.png", type = "image/png")
         link(rel = "stylesheet", href = "/static/app.css")
+        // Accent colors from the Garage app (and vehicle colors once signed in); after app.css so they win.
+        link(rel = "stylesheet", href = if (session != null) "/theme.css?v=${theme?.version.orEmpty()}" else "/theme.css?v=${theme?.baseVersion.orEmpty()}&base=1")
         script(src = "/static/app.js") { attributes["defer"] = "" }
     }
     body(bodyClass) {
@@ -329,8 +332,10 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
         Summary(v, d.odometer(v), service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + d.charging(v.id).sumOf { it.totalCost }, econ, d.expirations(v.id), service.maxByOrNull { it.dateMs })
     }
-    section("hero") {
-        div("hero-text") { h1 { +"Your garage" } }
+    section("hero tinted") {
+        div("hero-text") {
+            h1 { +"Your garage" }
+        }
         div("hero-actions") {
             if (snap.source == SyncMaterializer.SOURCE) syncLine(snap) else statusLine(snap, units)
             if (editable) a("/sync/edit/vehicles/new?back=${enc("/")}", classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" }
@@ -358,6 +363,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
             val v = sm.vehicle
             val worst = sm.dates.minByOrNull { it.dateMs }?.let { dateClass(it.dateMs) }
             a("/vehicles/${v.id}", classes = "vcard state") {
+                attributes["data-v"] = v.id.toString()
                 div("vcard-media") {
                     if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "vcard-img") else div("vcard-img placeholder") { icon("car", "icon xl") }
                     if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Expired date" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
@@ -450,6 +456,7 @@ fun HTML.vehiclePage(
     messageBanner(msg)
     backupStatus(snap)
     section("vhero") {
+        attributes["data-v"] = v.id.toString()
         if (v.imageFile != null) img(alt = "Photo of ${v.name}", src = "/files/${v.imageFile}", classes = "vhero-photo") else div("vhero-photo placeholder") { icon("car", "icon xl") }
         div("vhero-text") {
             div("vhero-title") {
@@ -752,6 +759,7 @@ fun HTML.statusPage(
     newAppPassword: String?,
     message: String?,
     isError: Boolean = false,
+    theme: ThemeService.Theme? = null,
 ) = page("Backups & settings", s, Nav.BACKUPS) {
     section("hero compact") { div("hero-text") { h1 { +"Backups & settings" } } }
     message?.let { if (isError) div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } else div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
@@ -871,8 +879,47 @@ fun HTML.statusPage(
                         }
                     }
                     label("field") { span { +"Currency symbol" }; input(InputType.text, name = "currency") { value = units.currency; attributes["maxlength"] = "4" } }
+                    if (theme != null) accentField(theme)
                     div { button(classes = "btn tonal") { +"Save" } }
                 }
+            }
+        }
+    }
+}
+
+/** "Accent color": follow the Garage app (default) or one of its six palettes, with what the app last sent. */
+private fun FlowContent.accentField(theme: ThemeService.Theme) {
+    label("field") {
+        span { +"Accent color" }
+        select {
+            name = "accent"
+            option { value = EffectiveAccent.FOLLOW_APP; selected = theme.setting == EffectiveAccent.FOLLOW_APP; +"Follow the Garage app" }
+            for (p in AccentPreset.entries) option { value = p.id; selected = theme.setting == p.id; +p.displayName }
+        }
+    }
+    div("accent-now") {
+        // Swatches as SVG presentation attributes (no inline styles under the CSP).
+        val l = theme.accent.light
+        val swatches = listOf("primary", "secondary", "tertiary").joinToString("") { r ->
+            val i = listOf("primary", "secondary", "tertiary").indexOf(r)
+            """<circle cx="${10 + i * 22}" cy="10" r="9" fill="${l.getValue(r)}"/>"""
+        }
+        span("swatches") { unsafe { raw("""<svg viewBox="0 0 62 20" width="62" height="20" aria-hidden="true">$swatches</svg>""") } }
+        span("hint") {
+            val app = theme.app
+            +when {
+                theme.setting != EffectiveAccent.FOLLOW_APP -> "Using ${theme.accent.label}. "
+                app == null -> "Using Garage Blue until the app sends its colors (Garage with sync or a new backup). "
+                else -> "Using the app's ${if (app.dynamicColor) "wallpaper colors (Material You)" else app.paletteName}. "
+            }
+            theme.app?.let {
+                val how = when (it.source) {
+                    "Sync" -> "through sync"
+                    "Upload" -> "in an uploaded backup"
+                    "Folder" -> "in a backup from the import folder"
+                    else -> "in a backup"
+                }
+                +"Garage last sent its colors ${ageWord(it.receivedMs)}, $how."
             }
         }
     }

@@ -15,6 +15,8 @@ data class Vehicle(
     val imageFile: String?,
     val initialMiles: Double,
     val type: String?,
+    /** The vehicle's own color from the app (ARGB), or null. */
+    val themeColor: Int? = null,
 ) {
     val name: String get() = listOfNotNull(year?.toString(), make, model, trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { vin.ifBlank { "Unnamed vehicle" } }
 }
@@ -119,6 +121,7 @@ class GarageData(private val dir: File) : AutoCloseable {
             imageFile = r.str("imageUri")?.takeIf { it.isNotBlank() },
             initialMiles = r.dbl("initialMileage") ?: 0.0,
             type = r.str("vehicleType"),
+            themeColor = r.long("themeColor")?.toInt(),
         )
     }
 

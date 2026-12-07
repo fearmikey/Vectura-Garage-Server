@@ -73,7 +73,13 @@ fun Application.garageServer(config: Config) {
     // Native libraries (sqlite-jdbc, jansi) unpack here: the root filesystem and /tmp may be read-only or noexec.
     config.tmpDir.mkdirs()
     val store = Store(config.serverDb)
-    val ingestor = Ingestor(config, store)
+    fun data(): GarageData? = store.currentSnapshot()?.let { s ->
+        File(config.snapshotsDir, s.dir).takeIf { File(it, Ingestor.DB_NAME).isFile }?.let { GarageData(it) }
+    }
+    // Accent colors from the app (appearance.json) plus each vehicle's own color, served as /theme.css.
+    val theme = ThemeService(store) { data()?.use { d -> d.vehicles().map { it.id to it.themeColor } }.orEmpty() }
+    ThemeService.active = theme
+    val ingestor = Ingestor(config, store) { theme.offer(it) }
     val sync = SyncStore(config.syncDb)
     val materializer = SyncMaterializer(config, store, sync)
     val limiter = RateLimiter()
@@ -149,17 +155,25 @@ fun Application.garageServer(config: Config) {
         return true
     }
 
-    fun data(): GarageData? = store.currentSnapshot()?.let { s ->
-        File(config.snapshotsDir, s.dir).takeIf { File(it, Ingestor.DB_NAME).isFile }?.let { GarageData(it) }
-    }
-
     routing {
         staticResources("/static", "static")
+
+        // Public like /static (the sign-in page uses the accent too); vehicle colors only for a signed-in session.
+        get("/theme.css") {
+            val t = theme.current()
+            val s = call.sessions.get<UserSession>()
+            val signedIn = s != null && System.currentTimeMillis() - s.issuedMs <= SESSION_DAYS * 24 * 3600 * 1000 && store.userHash(s.user) != null
+            val full = signedIn && call.request.queryParameters["base"] == null
+            // The link carries a hash of the content, so a versioned URL never changes.
+            val versioned = call.request.queryParameters["v"] == (if (full) t.version else t.baseVersion)
+            call.response.header(HttpHeaders.CacheControl, if (versioned) "private, max-age=31536000, immutable" else "no-cache")
+            call.respondText(if (full) t.css else t.baseCss, ContentType.Text.CSS)
+        }
 
         get("/healthz") { call.respondText("ok") }
 
         webDav(store, ingestor, config, limiter)
-        syncApi(this@garageServer, store, sync, materializer, config, limiter)
+        syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
         syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
 
@@ -262,7 +276,7 @@ fun Application.garageServer(config: Config) {
             val message = call.request.queryParameters["msg"]
             val davUrl = (config.baseUrl ?: "${call.request.local.scheme}://${call.request.headers[HttpHeaders.Host] ?: "localhost"}") + "/dav/"
             call.respondHtml {
-                statusPage(s, store, config, units(), davUrl, created?.let { pendingAppPassword.remove(it) }, message, call.request.queryParameters["kind"] == "error")
+                statusPage(s, store, config, units(), davUrl, created?.let { pendingAppPassword.remove(it) }, message, call.request.queryParameters["kind"] == "error", theme.current())
             }
         }
 
@@ -312,6 +326,7 @@ fun Application.garageServer(config: Config) {
             if (!call.checkCsrf(s, p["csrf"])) return@post
             store.setSetting("units", if (p["units"] == "metric") "metric" else "imperial")
             store.setSetting("currency", p["currency"].orEmpty().trim().take(4).ifBlank { "$" })
+            p["accent"]?.let { theme.setAccent(it) }
             call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode("Settings saved.", "UTF-8"))
         }
 
