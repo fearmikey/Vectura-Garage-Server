@@ -481,7 +481,7 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .sync-status .status-icon .icon { width: 24px; height: 24px; }
 .sync-status .status-title { font-size: 1.05rem; font-weight: 500; }
 .sync-status .status-sub { color: var(--on-surface-variant); font-size: .875rem; }
-.sync-facts { margin-top: 1rem; }
+.sync-facts { margin-top: 1rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .status-line { display: inline-flex; align-items: center; gap: .5rem; min-height: 32px; padding: 0 .75rem 0 .6rem; border-radius: var(--shape-sm); background: var(--surface-container-high); color: var(--on-surface-variant); font-size: .85rem; font-weight: 500; }
 .status-line:hover { text-decoration: none; }
 .status-line .dot-status { width: 8px; height: 8px; }
