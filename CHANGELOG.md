@@ -36,6 +36,9 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Changed
 
+- The Sync pages (status, devices, conflict log, browser editing) use the main Material You page
+  shell: the same top bar and phone navigation bar (now Vehicles · Sync · Backups), status card,
+  tonal/outlined buttons, two-column forms that stack on phones, and readable conflict diffs.
 - UI restyled to match the app's Material You look: Material 3 color tokens from the app's
   Garage Blue palette (light and dark), tonal surface containers, one primary accent, and a
   filled / tonal / outlined / text button hierarchy with hover and focus state layers. The

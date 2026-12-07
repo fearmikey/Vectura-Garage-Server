@@ -49,11 +49,12 @@ import java.util.Locale
 
 internal const val DAY = 86_400_000L
 
-enum class Nav { VEHICLES, BACKUPS, NONE }
+enum class Nav { VEHICLES, SYNC, BACKUPS, NONE }
 
 internal fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
-private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bodyClass: String = "", content: FlowContent.() -> Unit) {
+/** The page shell every signed-in page uses: top app bar, phone navigation bar, footer. */
+internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bodyClass: String = "", content: FlowContent.() -> Unit) {
     head {
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
@@ -79,6 +80,7 @@ private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bod
                     nav("mainnav") {
                         attributes["aria-label"] = "Main"
                         a("/", classes = if (active == Nav.VEHICLES) "navlink state active" else "navlink state") { navAttrs(this, Nav.VEHICLES); icon("car"); span { +"Vehicles" } }
+                        a("/sync", classes = if (active == Nav.SYNC) "navlink state active" else "navlink state") { navAttrs(this, Nav.SYNC); icon("sync"); span { +"Sync" } }
                         a("/status", classes = if (active == Nav.BACKUPS) "navlink state active" else "navlink state") { navAttrs(this, Nav.BACKUPS); icon("history"); span { +"Backups & settings" } }
                         form(action = "/logout", method = FormMethod.post, classes = "inline") {
                             button(classes = "navlink state") { icon("logout"); span { +"Sign out" } }
@@ -93,13 +95,14 @@ private fun HTML.page(titleText: String, session: UserSession?, active: Nav, bod
             nav("navbar") {
                 attributes["aria-label"] = "Main"
                 a("/", classes = if (active == Nav.VEHICLES) "active" else null) { navAttrs(this, Nav.VEHICLES); span("ind") { icon("car") }; span { +"Vehicles" } }
+                a("/sync", classes = if (active == Nav.SYNC) "active" else null) { navAttrs(this, Nav.SYNC); span("ind") { icon("sync") }; span { +"Sync" } }
                 a("/status", classes = if (active == Nav.BACKUPS) "active" else null) { navAttrs(this, Nav.BACKUPS); span("ind") { icon("history") }; span { +"Backups" } }
             }
         }
         main("container") { attributes["id"] = "main"; content() }
         footer("foot") {
-            span { +"Garage Server 0.1.0" }
-            span { icon("shield", "icon sm"); +"Read-only view of your Garage backups. Your data never leaves this server." }
+            span { +"Garage Server $SERVER_VERSION" }
+            span { icon("shield", "icon sm"); +"Your Garage data stays on this server." }
         }
     }
 }

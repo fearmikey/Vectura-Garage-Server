@@ -15,34 +15,25 @@ import kotlinx.html.FormMethod
 import kotlinx.html.HTML
 import kotlinx.html.InputType
 import kotlinx.html.a
-import kotlinx.html.body
 import kotlinx.html.button
 import kotlinx.html.code
 import kotlinx.html.div
-import kotlinx.html.footer
 import kotlinx.html.form
 import kotlinx.html.h1
 import kotlinx.html.h2
 import kotlinx.html.h3
-import kotlinx.html.head
-import kotlinx.html.header
 import kotlinx.html.hiddenInput
-import kotlinx.html.img
 import kotlinx.html.input
 import kotlinx.html.label
 import kotlinx.html.li
-import kotlinx.html.link
-import kotlinx.html.main
-import kotlinx.html.meta
 import kotlinx.html.nav
+import kotlinx.html.ol
 import kotlinx.html.option
 import kotlinx.html.p
-import kotlinx.html.script
 import kotlinx.html.section
 import kotlinx.html.select
 import kotlinx.html.span
 import kotlinx.html.strong
-import kotlinx.html.title
 import kotlinx.html.ul
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -139,128 +130,151 @@ fun Route.syncPages(
     }
 }
 
-// Page shell (same classes as the rest of the UI)
-
-private fun HTML.syncShell(titleText: String, s: UserSession, content: FlowContent.() -> Unit) {
-    head {
-        meta(charset = "utf-8")
-        meta(name = "viewport", content = "width=device-width, initial-scale=1")
-        meta(name = "color-scheme", content = "light dark")
-        title("$titleText · Garage Server")
-        link(rel = "icon", href = "/static/favicon.png", type = "image/png")
-        link(rel = "stylesheet", href = "/static/app.css")
-        script(src = "/static/app.js") { attributes["defer"] = "" }
-    }
-    body {
-        header("topbar") {
-            div("topbar-inner") {
-                a("/", classes = "brand") {
-                    img(alt = "", src = "/static/logo.png", classes = "brand-logo")
-                    span("brand-name") { +"Garage"; span("brand-accent") { +" Server" } }
-                }
-                nav("mainnav") {
-                    a("/", classes = "navlink") { icon("grid"); span { +"Vehicles" } }
-                    a("/sync", classes = "navlink active") { icon("phone"); span { +"Sync" } }
-                    a("/status", classes = "navlink") { icon("sliders"); span { +"Backups & settings" } }
-                    form(action = "/logout", method = FormMethod.post, classes = "inline") {
-                        button(classes = "navlink ghost") { attributes["title"] = "Sign out"; icon("logout"); span("hide-sm") { +"Sign out" } }
-                    }
-                }
-            }
-        }
-        main("container") { content() }
-        footer("foot") { span { +"Garage Server $SERVER_VERSION · user ${s.user}" } }
-    }
-}
-
 private fun FlowContent.messageBanner(msg: String?) {
-    msg?.let { div("banner ok") { icon("check"); span { +it } } }
+    msg?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
 }
 
-fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Units, msg: String?) = syncShell("Sync", s) {
+private fun FlowContent.errorBanner(msg: String?) {
+    msg?.let { div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } }
+}
+
+private fun FlowContent.syncFact(k: String, v: String) = div("fact") { span("fact-k") { +k }; span("fact-v") { +v } }
+
+fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Units, msg: String?) = page("Sync", s, Nav.SYNC) {
+    val devices = sync.devices()
+    val lastChange = sync.lastChangeMs()
+    val counts = sync.counts()
     section("hero compact") {
         div("hero-text") {
-            h1 { +"Two-way sync" }
-            p("muted") {
-                +(sync.lastChangeMs()?.let { "Last change ${units.dateTime(it)}" } ?: "No phone has synced yet.")
-            }
+            h1 { +"Sync" }
+            p { +"Two-way sync with the Garage app. Edits made on a phone or here reach every device on its next sync." }
         }
     }
     messageBanner(msg)
-    div("two-col") {
-        div {
-            section("card accent") {
-                div("card-head") { h2 { icon("phone"); +" Connect a phone" } }
-                p { +"In Garage, open "; strong { +"Settings › Data, Backup & Sync › Garage Server sync" }; +" and enter this server's address, your username "; code { +s.user }; +" and an app password from "; a("/status#app-passwords") { +"Backups & settings" }; +"." }
-                p("muted small") { +"Sync is optional: Garage keeps working offline, and edits made here reach the phone on its next sync. When two devices change the same record, the most recent edit wins and the other version is kept in the conflict log below." }
-                a("/sync/edit", classes = "btn primary") { icon("sliders", "icon sm"); +" Edit data in the browser" }
-            }
-            section("card") {
-                div("card-head") { h2 { icon("grid"); +" Synced records" } }
-                val counts = sync.counts()
-                if (counts.isEmpty()) emptyLine("Nothing synced yet.") else div("chips") {
-                    for ((entity, n) in counts) span("chip") { +"${entityLabel(entity)} · $n" }
+
+    section("card") {
+        attributes["id"] = "sync-status"
+        val phones = devices.filter { it.id != SyncStore.WEB_DEVICE }
+        if (lastChange == null) {
+            div("sync-status none") {
+                span("status-icon") { icon("sync") }
+                div {
+                    div("status-title") { +"No phone has synced yet" }
+                    div("status-sub") { +"Turn on Garage Server sync in the app (steps below). Until then the dashboard shows your backups." }
                 }
-                val built = store.currentSnapshot()?.takeIf { it.source == SyncMaterializer.SOURCE }?.let { " · dashboard built ${units.dateTime(it.receivedMs)}" }.orEmpty()
-                val line = "Change sequence ${sync.lastSeq()} · ${sync.files().size} files$built"
-                p("muted small") { +line }
+            }
+        } else {
+            div("sync-status ok") {
+                span("status-icon") { icon("check") }
+                div {
+                    div("status-title") { +"Last change ${ageWord(lastChange)}" }
+                    div("status-sub") {
+                        +("${phones.size} device${if (phones.size == 1) "" else "s"} · ${units.dateTime(lastChange)}")
+                    }
+                }
+                a("/sync/edit", classes = "btn tonal") { icon("edit", "icon sm"); +"Edit in the browser" }
+            }
+            div("facts sync-facts") {
+                syncFact("Records", counts.values.sum().toString())
+                syncFact("Files", sync.files().size.toString())
+                syncFact("Change number", sync.lastSeq().toString())
+                store.currentSnapshot()?.takeIf { it.source == SyncMaterializer.SOURCE }?.let { syncFact("Dashboard built", ageWord(it.receivedMs)) }
             }
         }
+    }
+
+    div("two-col") {
         div {
             section("card") {
-                div("card-head") { h2 { icon("phone"); +" Devices" } }
-                val devices = sync.devices()
-                if (devices.isEmpty()) emptyLine("No devices yet.") else ul("rows") {
+                attributes["id"] = "devices"
+                div("card-head") { h2 { icon("phone"); +"Devices" } }
+                if (devices.isEmpty()) {
+                    emptyState("phone", "No devices yet", "Each phone that syncs shows up here with its app version and last sync.", compact = true)
+                } else ul("rows") {
                     for (d in devices) li {
-                        div {
+                        div("row-main") {
                             strong { +deviceLabel(d.id, mapOf(d.id to d.name)) }
-                            span("muted small") {
-                                +(" · Garage ${d.appVersion.ifBlank { "?" }} (database ${d.schemaVersion}) · last push " +
-                                    (d.lastPushMs?.let(units::dateTime) ?: "never") + " · last pull " + (d.lastPullMs?.let(units::dateTime) ?: "never"))
+                            span("muted") {
+                                +(if (d.id == SyncStore.WEB_DEVICE) "Edits made in this browser" else "Garage ${d.appVersion.ifBlank { "?" }} · database ${d.schemaVersion}")
+                            }
+                            span("muted") {
+                                +("Last push " + (d.lastPushMs?.let { ageWord(it) } ?: "never") + " · last pull " + (d.lastPullMs?.let { ageWord(it) } ?: "never"))
                             }
                         }
                         form(action = "/sync/devices/${enc(d.id)}/forget", method = FormMethod.post, classes = "inline") {
                             hiddenInput(name = "csrf") { value = s.csrf }
-                            button(classes = "btn sm") { +"Forget" }
+                            button(classes = "btn text sm") { attributes["aria-label"] = "Forget ${deviceLabel(d.id, mapOf(d.id to d.name))}"; +"Forget" }
                         }
+                    }
+                }
+                p("muted small") { +"Forgetting only clears the list entry. To block a phone, revoke its app password on "; a("/status#app-passwords") { +"Backups & settings" }; +"." }
+            }
+            section("card") {
+                attributes["id"] = "records"
+                div("card-head") { h2 { icon("grid"); +"Synced records" } }
+                if (counts.isEmpty()) emptyState("grid", "Nothing synced yet", compact = true) else div("facts count-facts") {
+                    for ((entity, n) in counts) syncFact(entityLabel(entity), n.toString())
+                }
+            }
+        }
+        div {
+            section("card") {
+                attributes["id"] = "connect"
+                div("card-head") { h2 { icon("sync"); +"Connect a phone" } }
+                ol("steps") {
+                    li {
+                        strong { +"Create an app password" }
+                        p { +"On "; a("/status#app-passwords") { +"Backups & settings" }; +", one per phone. It can be revoked any time." }
+                    }
+                    li {
+                        strong { +"Turn on sync in Garage" }
+                        p { +"Settings › Data, Backup & Sync › Garage Server sync: this server's address, username "; code { +s.user }; +" and the app password." }
+                    }
+                    li {
+                        strong { +"Sync" }
+                        p { +"Garage syncs every 15 minutes and when you tap Sync now. Sync is optional: the app keeps working offline." }
                     }
                 }
             }
         }
     }
+
     section("card") {
         attributes["id"] = "conflicts"
-        div("card-head") { h2 { icon("alert"); +" Conflict log" } }
+        div("card-head") { h2 { icon("alert"); +"Conflict log" } }
+        p("muted small") { +"When two devices change the same record, the most recent edit wins and the other version is kept here, so you can bring it back." }
         val conflicts = sync.conflicts(100)
-        val names = sync.devices().associate { it.id to it.name }
+        val names = devices.associate { it.id to it.name }
         if (conflicts.isEmpty()) {
-            emptyLine("No conflicts. When two devices edit the same record, the overwritten version shows up here.")
+            emptyState("check", "No conflicts", "Overwritten versions show up here.", compact = true)
         } else {
-            ul("rows") {
+            ul("rows conflicts") {
                 for (c in conflicts) li {
-                    div {
+                    div("row-main") {
                         strong { +"${entityLabel(c.entity)}: ${recordTitle(c.entity, if (c.winnerDeleted) c.loserFields else c.winnerFields)}" }
-                        span("muted small") { +" · ${units.dateTime(c.atMs)}" }
+                        span("muted") { +units.dateTime(c.atMs) }
                         p("small") {
                             +"Kept: ${deviceLabel(c.winnerDevice, names)} (${if (c.winnerDeleted) "deleted, " else ""}edited ${units.dateTime(c.winnerUpdatedAt)}). "
                             +"Overwritten: ${deviceLabel(c.loserDevice, names)} (${if (c.loserDeleted) "deleted, " else ""}edited ${units.dateTime(c.loserUpdatedAt)})."
                         }
-                        val diff = fieldDiff(c.loserFields, c.winnerFields)
                         if (!c.winnerDeleted && !c.loserDeleted) {
+                            val diff = fieldDiff(c.loserFields, c.winnerFields)
                             // "field: overwritten → kept" lines read well at any width.
-                            for ((k, a, b) in diff) p("small") {
-                                strong { +k }
-                                val change = ": ${a.ifBlank { "(empty)" }} → ${b.ifBlank { "(empty)" }}"
-                                +change
+                            if (diff.isNotEmpty()) ul("diff") {
+                                for ((k, a, b) in diff) li {
+                                    strong { +k }
+                                    span("old") { +a.ifBlank { "(empty)" } }
+                                    span("arrow") { +"→" }
+                                    span("new") { +b.ifBlank { "(empty)" } }
+                                }
                             }
                         }
                         if (c.restoredMs != null) {
-                            p("muted small") { +"Restored ${units.dateTime(c.restoredMs)}." }
+                            span("pill ok") { icon("check", "icon sm"); +"Restored ${units.dateTime(c.restoredMs)}" }
                         } else {
-                            // Inside the text column, so the diff table gets the full width on phones.
                             form(action = "/sync/conflicts/${c.id}/restore", method = FormMethod.post, classes = "inline") {
                                 hiddenInput(name = "csrf") { value = s.csrf }
-                                button(classes = "btn sm") { +"Restore the overwritten version" }
+                                button(classes = "btn tonal sm") { icon("history", "icon sm"); +"Restore the overwritten version" }
                             }
                         }
                     }
@@ -389,33 +403,49 @@ internal fun newRecordDefaults(entity: String): Map<String, kotlinx.serializatio
 private fun JsonObject.text(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.takeIf { it.isNotBlank() }
 private fun JsonObject.num(k: String): Double? = (this[k] as? JsonPrimitive)?.doubleOrNull
 
-fun HTML.editHomePage(s: UserSession, sync: SyncStore, units: Units, vehicleUuid: String?, msg: String?) = syncShell("Edit data", s) {
+fun HTML.editHomePage(s: UserSession, sync: SyncStore, units: Units, vehicleUuid: String?, msg: String?) = page("Edit data", s, Nav.SYNC) {
     val vehicles = sync.live("vehicles")
-    section("hero compact") { div("hero-text") { h1 { +"Edit data" }; p("muted") { +"Changes made here sync to your phones." } } }
+    a("/sync", classes = "crumb state") { icon("arrow-left", "icon sm"); +"Sync" }
+    section("hero compact") {
+        div("hero-text") { h1 { +"Edit data" }; p { +"Changes made here reach your phones on their next sync." } }
+        a("/sync/edit/vehicles/new", classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" }
+    }
     messageBanner(msg)
     if (vehicles.isEmpty()) {
-        p { +"No synced data yet. Connect the Garage app first ("; a("/sync") { +"how" }; +"), or add a vehicle." }
+        section("card") { emptyState("sync", "No synced data yet", "Connect the Garage app first (see Sync), or add a vehicle here.") }
+        return@page
     }
-    div("chips") {
-        for (v in vehicles) a("/sync/edit?vehicle=${enc(v.uuid)}", classes = if (v.uuid == vehicleUuid) "chip active" else "chip") { +recordTitle("vehicles", v.fields) }
-        a("/sync/edit/vehicles/new", classes = "chip") { +"+ Add vehicle" }
+    nav("filters vehicle-picker") {
+        attributes["aria-label"] = "Vehicles"
+        for (v in vehicles) a("/sync/edit?vehicle=${enc(v.uuid)}", classes = if (v.uuid == vehicleUuid) "filter state active" else "filter state") {
+            if (v.uuid == vehicleUuid) attributes["aria-current"] = "true"
+            +recordTitle("vehicles", v.fields)
+        }
     }
-    val v = vehicles.firstOrNull { it.uuid == vehicleUuid } ?: return@syncShell
+    val v = vehicles.firstOrNull { it.uuid == vehicleUuid }
+    if (v == null) {
+        section("card") { emptyState("car", "Pick a vehicle", "Choose a vehicle above to edit it and its records.", compact = true) }
+        return@page
+    }
     section("card") {
         div("card-head") {
-            h2 { +recordTitle("vehicles", v.fields) }
-            a("/sync/edit/vehicles/${enc(v.uuid)}", classes = "btn sm") { +"Edit vehicle" }
+            h2 { icon("car"); +recordTitle("vehicles", v.fields) }
+            a("/sync/edit/vehicles/${enc(v.uuid)}", classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" }
         }
         val service = sync.live("maintenance_records").filter { it.vehicleUuid == v.uuid }.sortedByDescending { it.fields.num("date") ?: 0.0 }
         val fuel = sync.live("fuel_records").filter { it.vehicleUuid == v.uuid }.sortedByDescending { it.fields.num("date") ?: 0.0 }
-        h3 { +"Service" }
-        a("/sync/edit/maintenance_records/new?vehicle=${enc(v.uuid)}", classes = "btn primary sm") { +"+ Add service record" }
+        div("card-head sub") {
+            h3 { +"Service" }
+            a("/sync/edit/maintenance_records/new?vehicle=${enc(v.uuid)}", classes = "btn tonal sm") { icon("plus", "icon sm"); +"Add service record" }
+        }
         recordRows(s, "maintenance_records", service) { r ->
             val date = r.fields.num("date")?.toLong()?.let(units::date).orEmpty()
             "$date · ${r.fields.text("taskName") ?: r.fields.text("description").orEmpty()} · ${units.distance(r.fields.num("mileage") ?: 0.0)} · ${units.money(r.fields.num("cost") ?: 0.0)}"
         }
-        h3 { +"Fuel" }
-        a("/sync/edit/fuel_records/new?vehicle=${enc(v.uuid)}", classes = "btn primary sm") { +"+ Add fill-up" }
+        div("card-head sub") {
+            h3 { +"Fuel" }
+            a("/sync/edit/fuel_records/new?vehicle=${enc(v.uuid)}", classes = "btn tonal sm") { icon("plus", "icon sm"); +"Add fill-up" }
+        }
         recordRows(s, "fuel_records", fuel) { r ->
             val date = r.fields.num("date")?.toLong()?.let(units::date).orEmpty()
             "$date · ${units.volume(r.fields.num("gallons") ?: 0.0)} · ${units.distance(r.fields.num("mileage") ?: 0.0)} · ${units.money(r.fields.num("totalCost") ?: 0.0)}"
@@ -427,10 +457,13 @@ private fun FlowContent.recordRows(s: UserSession, entity: String, rows: List<Sy
     if (rows.isEmpty()) { emptyLine("None yet."); return }
     ul("rows") {
         for (r in rows) li {
-            a("/sync/edit/$entity/${enc(r.uuid)}") { +label(r) }
-            form(action = "/sync/edit/$entity/${enc(r.uuid)}/delete", method = FormMethod.post, classes = "inline") {
-                hiddenInput(name = "csrf") { value = s.csrf }
-                button(classes = "btn danger sm") { +"Delete" }
+            a("/sync/edit/$entity/${enc(r.uuid)}", classes = "row-link") { +label(r) }
+            div("row-actions") {
+                a("/sync/edit/$entity/${enc(r.uuid)}", classes = "btn outlined sm") { attributes["aria-label"] = "Edit ${label(r)}"; icon("edit", "icon sm"); +"Edit" }
+                form(action = "/sync/edit/$entity/${enc(r.uuid)}/delete", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    button(classes = "btn text danger sm") { attributes["aria-label"] = "Delete ${label(r)}"; +"Delete" }
+                }
             }
         }
     }
@@ -444,45 +477,47 @@ fun HTML.editRecordPage(
     units: Units,
     error: String?,
     posted: io.ktor.http.Parameters? = null,
-) = syncShell(form.title, s) {
+) = page(form.title, s, Nav.SYNC) {
+    val back = if (vehicleUuid != null) "/sync/edit?vehicle=${enc(vehicleUuid)}" else "/sync/edit"
+    a(back, classes = "crumb state") { icon("arrow-left", "icon sm"); +"Edit data" }
     section("hero compact") { div("hero-text") { h1 { +((if (existing == null) "Add " else "Edit ") + form.title.lowercase(Locale.US)) } } }
-    error?.let { div("banner error") { icon("alert"); span { +it } } }
+    errorBanner(error)
     section("card") {
         form(action = "/sync/edit/${form.entity}/${existing?.let { enc(it.uuid) } ?: "new"}", method = FormMethod.post, classes = "stack") {
             hiddenInput(name = "csrf") { value = s.csrf }
             vehicleUuid?.let { hiddenInput(name = "vehicle") { value = it } }
-            for (f in form.fields) {
-                val stored = existing?.fields?.get(f.column) as? JsonPrimitive
-                val shown = posted?.get(f.column) ?: displayValue(f, stored, units)
-                label("field") {
-                    span { +(f.label + unitSuffix(f, units)) }
-                    when (f.kind) {
-                        FieldKind.BOOL -> input(InputType.checkBox, name = f.column) {
-                            checked = posted?.let { it[f.column] == "on" } ?: (stored?.booleanOrNull ?: (stored?.longOrNull?.let { it != 0L }) ?: true)
+            div("form-grid") {
+                for (f in form.fields) {
+                    val stored = existing?.fields?.get(f.column) as? JsonPrimitive
+                    val shown = posted?.get(f.column) ?: displayValue(f, stored, units)
+                    if (f.kind == FieldKind.BOOL) {
+                        label("check-field") {
+                            input(InputType.checkBox, name = f.column) {
+                                checked = posted?.let { it[f.column] == "on" } ?: (stored?.booleanOrNull ?: (stored?.longOrNull?.let { it != 0L }) ?: true)
+                            }
+                            span { +f.label }
                         }
-                        FieldKind.CATEGORY -> select {
-                            name = f.column
-                            for (c in MAINTENANCE_CATEGORIES) option { value = c; selected = c == shown; +categoryLabel(c) }
-                        }
-                        else -> input(
-                            when (f.kind) {
-                                FieldKind.DATE -> InputType.date
-                                FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY -> InputType.text
-                                else -> InputType.text
-                            },
-                            name = f.column,
-                        ) {
-                            value = shown
-                            if (f.required) required = true
-                            if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY)) attributes["inputmode"] = "decimal"
+                        continue
+                    }
+                    label("field") {
+                        span { +(f.label + unitSuffix(f, units)); if (f.required) span("req") { attributes["aria-hidden"] = "true"; +" *" } }
+                        when (f.kind) {
+                            FieldKind.CATEGORY -> select {
+                                name = f.column
+                                for (c in MAINTENANCE_CATEGORIES) option { value = c; selected = c == shown; +categoryLabel(c) }
+                            }
+                            else -> input(if (f.kind == FieldKind.DATE) InputType.date else InputType.text, name = f.column) {
+                                value = shown
+                                if (f.required) required = true
+                                if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY)) attributes["inputmode"] = "decimal"
+                            }
                         }
                     }
                 }
             }
-            div {
-                button(classes = "btn primary") { +"Save" }
-                +" "
-                a(if (vehicleUuid != null) "/sync/edit?vehicle=${enc(vehicleUuid)}" else "/sync/edit", classes = "btn") { +"Cancel" }
+            div("form-actions") {
+                button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
+                a(back, classes = "btn outlined") { +"Cancel" }
             }
         }
     }
