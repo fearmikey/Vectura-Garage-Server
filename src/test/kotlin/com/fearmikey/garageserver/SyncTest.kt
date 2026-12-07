@@ -155,6 +155,53 @@ class SyncTest {
     }
 
     @Test
+    fun conflictLogEntriesAreDeletedAfterSevenDays() {
+        sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("model" to "Civic"))))
+        sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 980, f = arrayOf("model" to "Accord"))))
+        assertEquals(1, sync.conflicts().size)
+        clock += 6 * 86_400_000L
+        assertEquals(0, sync.pruneConflicts())
+        clock += 86_400_000L + 1
+        assertEquals(1, sync.pruneConflicts())
+        assertTrue(sync.conflicts().isEmpty())
+    }
+
+    @Test
+    fun unusedFilesAreDeletedSevenDaysAfterTheirLastUse() {
+        val day = 86_400_000L
+        fun blob(sha: String) = config.blobFile(sha).apply { parentFile.mkdirs(); writeText(sha) }
+        val shaA = "a".repeat(64); val shaB = "b".repeat(64); val shaC = "c".repeat(64)
+        blob(shaA); blob(shaB); blob(shaC)
+        sync.putFile(SyncFile("car.jpg", shaA, 1)); sync.putFile(SyncFile("receipt.pdf", shaB, 1)); sync.putFile(SyncFile("old.jpg", shaC, 1))
+        sync.push(
+            "phone-aaaa", "batch-0001",
+            listOf(
+                rec("v1", 900, f = arrayOf("imageUri" to "car.jpg")),
+                rec("m1", 900, entity = "maintenance_records", f = arrayOf("vehicleUuid" to "v1", "attachments" to """[{"filename":"receipt.pdf","name":"Invoice"}]""")),
+            ),
+        )
+        assertEquals(setOf("car.jpg", "receipt.pdf"), sync.referencedFiles())
+        val retention = SyncRetention(config, sync)
+        assertEquals(0, retention.runOnce().files) // old.jpg is only marked
+        assertEquals(listOf("old.jpg"), sync.unreferencedFiles().map { it.first.name })
+        // The service record is deleted: its attachment becomes unused from now on.
+        clock += 3 * day
+        sync.push("phone-aaaa", "batch-0002", listOf(rec("m1", clock, base = 900, deletedAt = clock, entity = "maintenance_records")))
+        retention.runOnce()
+        clock += 4 * day + 1
+        val r = retention.runOnce()
+        assertEquals(1, r.files) // old.jpg: unused for 7 days
+        assertTrue(!config.blobFile(shaC).exists())
+        assertNotNull(sync.file("receipt.pdf")) // unused for 4 days only
+        clock += 3 * day
+        retention.runOnce()
+        assertNull(sync.file("receipt.pdf"))
+        assertTrue(!config.blobFile(shaB).exists())
+        assertNotNull(sync.file("car.jpg"))
+        assertTrue(config.blobFile(shaA).exists())
+    }
+
+    @Test
     fun materializedSnapshotIsReadableByTheDashboard() {
         val store = Store(config.serverDb)
         val s = SyncStore(config.syncDb)

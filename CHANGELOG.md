@@ -12,6 +12,9 @@ All notable changes to Garage Server are recorded here. The format follows
   (`/data/sync.db`) beside the read-only backups, last-edit-wins per record with a conflict log
   you can restore from, photos and attachments by SHA-256, and a **Sync** page with devices and
   conflicts. The dashboard is built from the synced data once a phone syncs.
+- Sync retention: conflict log entries older than 7 days, and synced photos/documents that no
+  record has used for 7 days, are deleted at startup and every 6 hours; the Sync page says so and
+  shows how many unused files are waiting. `GET /api/sync/v1/info` reports `retentionDays`.
 - Browser editing of vehicles, service records and fill-ups (`/sync/edit`); edits reach phones on
   their next sync.
 - Proof of concept: read-only web dashboard for Garage backups (vehicles, service history with

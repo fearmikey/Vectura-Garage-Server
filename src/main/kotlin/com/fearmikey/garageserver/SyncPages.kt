@@ -177,8 +177,14 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
             div("facts sync-facts") {
                 syncFact("Records", counts.values.sum().toString())
                 syncFact("Files", sync.files().size.toString())
+                val unused = sync.unreferencedFiles()
+                if (unused.isNotEmpty()) syncFact("Unused files", "${unused.size} · deleted ${SyncStore.RETENTION_DAYS} days after their last use")
                 syncFact("Change number", sync.lastSeq().toString())
                 store.currentSnapshot()?.takeIf { it.source == SyncMaterializer.SOURCE }?.let { syncFact("Dashboard built", ageWord(it.receivedMs)) }
+            }
+            p("retention-note") {
+                icon("clock", "icon sm")
+                span { +"Photos and documents no record uses any more, and conflict log entries, are kept for ${SyncStore.RETENTION_DAYS} days, then deleted." }
             }
         }
     }
@@ -242,7 +248,8 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
     section("card") {
         attributes["id"] = "conflicts"
         div("card-head") { h2 { icon("alert"); +"Conflict log" } }
-        p("muted small") { +"When two devices change the same record, the most recent edit wins and the other version is kept here, so you can bring it back." }
+        p("muted small") { +"When two devices change the same record, the most recent edit wins and the other version is kept here, so you can bring it back. " }
+        p("retention-note") { icon("clock", "icon sm"); span { +"Kept for ${SyncStore.RETENTION_DAYS} days, then deleted." } }
         val conflicts = sync.conflicts(100)
         val names = devices.associate { it.id to it.name }
         if (conflicts.isEmpty()) {

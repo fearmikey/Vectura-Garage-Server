@@ -105,7 +105,16 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
             st.executeUpdate("CREATE TABLE IF NOT EXISTS push_receipts(batch_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, at INTEGER NOT NULL, response TEXT NOT NULL)")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS files(name TEXT PRIMARY KEY, sha256 TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL)")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
+            st.executeUpdate("CREATE INDEX IF NOT EXISTS conflicts_at ON conflicts(at)")
         }
+        // Added after the first sync release: when a file stopped being used by any live record.
+        if (!columnExists("files", "unreferenced_since")) {
+            conn.createStatement().use { it.executeUpdate("ALTER TABLE files ADD COLUMN unreferenced_since INTEGER") }
+        }
+    }
+
+    private fun columnExists(table: String, column: String): Boolean = conn.createStatement().use { st ->
+        st.executeQuery("PRAGMA table_info($table)").use { rs -> generateSequence { if (rs.next()) rs.getString("name") else null }.any { it == column } }
     }
 
     // Records
@@ -352,6 +361,66 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         setMeta("last_change", now().toString())
     }
 
+    // Retention (owner decision: conflict log entries and unused files are kept for 7 days)
+
+    /** Deletes conflict log entries older than [maxAgeMs]; returns how many. */
+    @Synchronized
+    fun pruneConflicts(maxAgeMs: Long = RETENTION_DAYS * DAY): Int =
+        conn.prepareStatement("DELETE FROM conflicts WHERE at < ?").use { it.setLong(1, now() - maxAgeMs); it.executeUpdate() }
+
+    /** File names referenced by live records (photos, document scans, service attachments). */
+    @Synchronized
+    fun referencedFiles(): Set<String> = allLive().flatMapTo(HashSet()) { referencedFiles(it.fields) }
+
+    /**
+     * Marks files no live record uses (keeping the time they were first seen unused), clears the
+     * mark on files that are used again, and drops index rows unused for longer than [maxAgeMs].
+     * Returns the dropped rows; the caller deletes blobs no remaining row points to.
+     */
+    @Synchronized
+    fun sweepFiles(maxAgeMs: Long = RETENTION_DAYS * DAY): List<SyncFile> = transaction {
+        val used = referencedFiles()
+        val t = now()
+        val rows = conn.createStatement().use { st ->
+            st.executeQuery("SELECT name, sha256, size, unreferenced_since FROM files").use { rs ->
+                buildList { while (rs.next()) add(SyncFile(rs.getString(1), rs.getString(2), rs.getLong(3)) to rs.getLong(4).takeIf { !rs.wasNull() }) }
+            }
+        }
+        val dropped = mutableListOf<SyncFile>()
+        for ((f, since) in rows) {
+            when {
+                f.name in used -> if (since != null) setUnreferenced(f.name, null)
+                since == null -> setUnreferenced(f.name, t)
+                t - since >= maxAgeMs -> {
+                    conn.prepareStatement("DELETE FROM files WHERE name=?").use { it.setString(1, f.name); it.executeUpdate() }
+                    dropped += f
+                }
+            }
+        }
+        dropped
+    }
+
+    /** Files no live record uses, with the time they became unused. */
+    @Synchronized
+    fun unreferencedFiles(): List<Pair<SyncFile, Long>> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT name, sha256, size, unreferenced_since FROM files WHERE unreferenced_since IS NOT NULL ORDER BY unreferenced_since").use { rs ->
+            buildList { while (rs.next()) add(SyncFile(rs.getString(1), rs.getString(2), rs.getLong(3)) to rs.getLong(4)) }
+        }
+    }
+
+    @Synchronized
+    fun isBlobUsed(sha256: String): Boolean = conn.prepareStatement("SELECT 1 FROM files WHERE sha256=? LIMIT 1").use { ps ->
+        ps.setString(1, sha256)
+        ps.executeQuery().use { it.next() }
+    }
+
+    private fun setUnreferenced(name: String, since: Long?) {
+        conn.prepareStatement("UPDATE files SET unreferenced_since=? WHERE name=?").use {
+            if (since == null) it.setNull(1, java.sql.Types.INTEGER) else it.setLong(1, since)
+            it.setString(2, name); it.executeUpdate()
+        }
+    }
+
     // Helpers
 
     private fun receipt(batchId: String): JsonObject? =
@@ -395,10 +464,33 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         const val WEB_DEVICE = "web"
         const val MAX_FUTURE_MS = 5 * 60_000L
         const val RECEIPT_DAYS = 7L
+        /** Conflict log entries and unused files are kept this long (owner decision, Dec 7, 2026). */
+        const val RETENTION_DAYS = 7L
         private const val DAY = 86_400_000L
         val json = Json { ignoreUnknownKeys = true }
 
         fun parseObject(s: String): JsonObject = json.parseToJsonElement(s) as? JsonObject ?: JsonObject(emptyMap())
+
+        /** Columns holding one file name (same rule as the app's SyncWire.FILE_COLUMN, plus the pre-v39 receipt). */
+        private val FILE_COLUMN = Regex("(imageUri\\d?|.*ImageUri\\d?|receiptUri)")
+        private val SAFE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
+
+        /** File names one record points to: photo/scan columns and the service `attachments` JSON. */
+        fun referencedFiles(fields: JsonObject): Set<String> = buildSet {
+            for ((k, v) in fields) {
+                if (FILE_COLUMN.matches(k) && v is JsonPrimitive && v.isString) v.content.trim().takeIf { SAFE_NAME.matches(it) }?.let(::add)
+            }
+            val att = fields["attachments"]
+            val list = when {
+                att is JsonArray -> att
+                att is JsonPrimitive && att.isString -> runCatching { json.parseToJsonElement(att.content) as? JsonArray }.getOrNull()
+                else -> null
+            }
+            list?.forEach { a ->
+                val name = ((a as? JsonObject)?.get("filename") as? JsonPrimitive)?.content
+                if (name != null && SAFE_NAME.matches(name)) add(name)
+            }
+        }
     }
 }
 

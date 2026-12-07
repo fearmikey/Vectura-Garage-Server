@@ -59,6 +59,7 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("serverTime", System.currentTimeMillis())
                     put("empty", sync.isEmpty())
                     put("seq", sync.lastSeq())
+                    put("retentionDays", SyncStore.RETENTION_DAYS)
                 },
             )
         }
