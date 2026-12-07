@@ -1,0 +1,325 @@
+package com.fearmikey.garageserver
+
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.header
+import io.ktor.server.request.receiveStream
+import io.ktor.server.response.header
+import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+
+/** Sync API version (docs/SYNC-DESIGN.md section 6). Bump only for breaking changes, served side by side. */
+const val SYNC_API_VERSION = 1
+const val SYNC_MIN_API_VERSION = 1
+const val SERVER_VERSION = "0.2.0"
+
+private const val MAX_PUSH_RECORDS = 500
+private const val MAX_JSON_BYTES = 5L * 1024 * 1024
+private const val MAX_FILE_BYTES = 50L * 1024 * 1024
+private val ENTITY_RE = Regex("[a-z_]{1,64}")
+private val DEVICE_RE = Regex("[A-Za-z0-9-]{8,64}")
+internal val FILE_NAME_RE = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
+private val SHA_RE = Regex("[0-9a-f]{64}")
+
+/**
+ * `/api/sync/v1`: the Garage app's two-way sync. HTTP Basic with the server username and an app
+ * password (as `/dav/`); every call names its device in `X-Garage-Device`.
+ */
+fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer: SyncMaterializer, config: Config, limiter: RateLimiter) {
+    val auth = SyncAuth(store)
+    route("/api/sync/v1") {
+        get("/info") {
+            if (!call.syncAuthorized(auth, limiter)) return@get
+            call.respondJson(
+                buildJsonObject {
+                    put("apiVersion", SYNC_API_VERSION)
+                    put("minApiVersion", SYNC_MIN_API_VERSION)
+                    put("serverVersion", SERVER_VERSION)
+                    put("knownSchema", SchemaSupport.MAX_KNOWN)
+                    put("serverTime", System.currentTimeMillis())
+                    put("empty", sync.isEmpty())
+                    put("seq", sync.lastSeq())
+                },
+            )
+        }
+
+        post("/push") {
+            if (!call.syncAuthorized(auth, limiter)) return@post
+            val device = call.device(sync) ?: return@post
+            val body = call.readJson() ?: return@post
+            val batchId = (body["batchId"] as? JsonPrimitive)?.content?.takeIf { it.length in 8..64 }
+                ?: return@post call.respondText("batchId is required.", status = HttpStatusCode.BadRequest)
+            val raw = body["records"] as? JsonArray ?: JsonArray(emptyList())
+            if (raw.size > MAX_PUSH_RECORDS) return@post call.respondText("At most $MAX_PUSH_RECORDS records per push.", status = HttpStatusCode.PayloadTooLarge)
+            val records = raw.map { el ->
+                val o = el as? JsonObject ?: return@post call.respondText("Each record must be an object.", status = HttpStatusCode.BadRequest)
+                val entity = o.str("entity")?.takeIf { ENTITY_RE.matches(it) }
+                val uuid = o.str("uuid")?.takeIf { it.length in 1..300 && it.none(Char::isISOControl) }
+                val updatedAt = (o["updatedAt"] as? JsonPrimitive)?.longOrNull
+                if (entity == null || uuid == null || updatedAt == null) {
+                    return@post call.respondText("Each record needs entity, uuid and updatedAt.", status = HttpStatusCode.BadRequest)
+                }
+                IncomingRecord(
+                    entity, uuid, updatedAt,
+                    (o["deletedAt"] as? JsonPrimitive)?.longOrNull,
+                    (o["base"] as? JsonPrimitive)?.longOrNull ?: 0,
+                    o["fields"] as? JsonObject ?: JsonObject(emptyMap()),
+                )
+            }
+            val response = sync.push(device, batchId, records)
+            sync.touchDevice(device, body.str("deviceName"), call.request.header("X-Garage-App"), call.schemaHeader(), pushed = true)
+            if (records.isNotEmpty()) materializer.requestRebuild(app)
+            call.respondJson(response)
+        }
+
+        get("/changes") {
+            if (!call.syncAuthorized(auth, limiter)) return@get
+            val device = call.device(sync) ?: return@get
+            val since = call.request.queryParameters["since"]?.toLongOrNull() ?: 0
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 500).coerceIn(1, 1000)
+            val (rows, more) = sync.changes(since, limit)
+            sync.touchDevice(device, null, call.request.header("X-Garage-App"), call.schemaHeader(), pulled = true)
+            call.respondJson(
+                buildJsonObject {
+                    put("records", buildJsonArray { rows.forEach { add(it.toJson()) } })
+                    put("next", rows.lastOrNull()?.seq ?: since)
+                    put("more", more)
+                },
+            )
+        }
+
+        get("/conflicts") {
+            if (!call.syncAuthorized(auth, limiter)) return@get
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 100).coerceIn(1, 500)
+            val names = sync.devices().associate { it.id to it.name }
+            call.respondJson(
+                buildJsonObject {
+                    put("conflicts", buildJsonArray {
+                        for (c in sync.conflicts(limit)) add(buildJsonObject {
+                            put("id", c.id)
+                            put("at", c.atMs)
+                            put("entity", c.entity)
+                            put("uuid", c.uuid)
+                            put("title", recordTitle(c.entity, c.winnerFields))
+                            put("winnerDevice", deviceLabel(c.winnerDevice, names))
+                            put("loserDevice", deviceLabel(c.loserDevice, names))
+                            put("winnerUpdatedAt", c.winnerUpdatedAt)
+                            put("loserUpdatedAt", c.loserUpdatedAt)
+                            put("winnerDeleted", c.winnerDeleted)
+                            put("loserDeleted", c.loserDeleted)
+                            put("changes", buildJsonArray {
+                                for ((k, a, b) in fieldDiff(c.loserFields, c.winnerFields)) add(buildJsonObject {
+                                    put("field", k); put("overwritten", a); put("kept", b)
+                                })
+                            })
+                        })
+                    })
+                },
+            )
+        }
+
+        post("/files/missing") {
+            if (!call.syncAuthorized(auth, limiter)) return@post
+            val body = call.readJson() ?: return@post
+            val wanted = (body["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            val missing = wanted.mapNotNull { f ->
+                val name = f.str("name")?.takeIf { FILE_NAME_RE.matches(it) } ?: return@mapNotNull null
+                val sha = f.str("sha256")?.lowercase()?.takeIf { SHA_RE.matches(it) } ?: return@mapNotNull null
+                val known = sync.file(name)
+                name.takeIf { known == null || known.sha256 != sha || !config.blobFile(sha).isFile }
+            }
+            call.respondJson(buildJsonObject { put("missing", buildJsonArray { missing.forEach { add(JsonPrimitive(it)) } }) })
+        }
+
+        put("/files/{name}") {
+            if (!call.syncAuthorized(auth, limiter)) return@put
+            val name = call.parameters["name"].orEmpty()
+            val sha = call.request.header("X-Content-SHA256")?.lowercase()
+            if (!FILE_NAME_RE.matches(name) || sha == null || !SHA_RE.matches(sha)) {
+                return@put call.respondText("A valid file name and X-Content-SHA256 header are required.", status = HttpStatusCode.BadRequest)
+            }
+            config.tmpDir.mkdirs()
+            val tmp = File.createTempFile("blob-", ".part", config.tmpDir)
+            try {
+                val (size, actual) = copyHashing(call.receiveStream(), tmp, MAX_FILE_BYTES)
+                    ?: return@put call.respondText("Files are limited to ${MAX_FILE_BYTES / 1024 / 1024} MB.", status = HttpStatusCode.PayloadTooLarge)
+                if (actual != sha) return@put call.respondText("The file's SHA-256 doesn't match.", status = HttpStatusCode.UnprocessableEntity)
+                val blob = config.blobFile(sha)
+                if (!blob.isFile) {
+                    blob.parentFile.mkdirs()
+                    if (!tmp.renameTo(blob)) tmp.copyTo(blob, overwrite = true)
+                }
+                sync.putFile(SyncFile(name, sha, size))
+                materializer.requestRebuild(app)
+                call.respondText("", status = HttpStatusCode.Created)
+            } finally {
+                tmp.delete()
+            }
+        }
+
+        get("/files/{name}") {
+            if (!call.syncAuthorized(auth, limiter)) return@get
+            val f = sync.file(call.parameters["name"].orEmpty())
+            val blob = f?.let { config.blobFile(it.sha256) }
+            if (blob == null || !blob.isFile) return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            call.response.header("X-Content-SHA256", f.sha256)
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${f.name}\"")
+            call.respondFile(blob)
+        }
+    }
+}
+
+/** App-password check for the sync API, with a short cache so one sync doesn't run Argon2 ten times. */
+class SyncAuth(private val store: Store, private val ttlMs: Long = 120_000) {
+    private val cache = ConcurrentHashMap<String, Long>()
+
+    fun check(header: String?): Boolean {
+        if (header == null || !header.startsWith("Basic ", ignoreCase = true)) return false
+        val key = sha256Hex(header.toByteArray())
+        val now = System.currentTimeMillis()
+        cache[key]?.let { if (it > now) return true else cache.remove(key) }
+        val decoded = runCatching { String(Base64.getDecoder().decode(header.substring(6).trim()), Charsets.UTF_8) }.getOrNull() ?: return false
+        val user = decoded.substringBefore(':')
+        val pass = decoded.substringAfter(':', "")
+        val ok = user == store.adminUsername() && pass.isNotEmpty() && store.checkAppPassword(pass)
+        if (ok) {
+            if (cache.size > 1000) cache.clear()
+            cache[key] = now + ttlMs
+        }
+        return ok
+    }
+}
+
+private suspend fun ApplicationCall.syncAuthorized(auth: SyncAuth, limiter: RateLimiter): Boolean {
+    val ip = request.local.remoteAddress
+    val wait = limiter.blockedForSeconds("sync:$ip")
+    if (wait > 0) {
+        response.header(HttpHeaders.RetryAfter, wait.toString())
+        respondText("Too many failed attempts. Try again later.", status = HttpStatusCode.TooManyRequests)
+        return false
+    }
+    if (!auth.check(request.header(HttpHeaders.Authorization))) {
+        limiter.failure("sync:$ip")
+        response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Garage Server\", charset=\"UTF-8\"")
+        respondText("Sign in with your Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
+        return false
+    }
+    limiter.success("sync:$ip")
+    return true
+}
+
+private suspend fun ApplicationCall.device(sync: SyncStore): String? {
+    val id = request.header("X-Garage-Device")
+    if (id == null || !DEVICE_RE.matches(id)) {
+        respondText("X-Garage-Device is required.", status = HttpStatusCode.BadRequest)
+        return null
+    }
+    return id
+}
+
+private fun ApplicationCall.schemaHeader(): Int? = request.header("X-Garage-Schema")?.toIntOrNull()
+
+private suspend fun ApplicationCall.readJson(): JsonObject? {
+    val text = runCatching { readLimited(receiveStream(), MAX_JSON_BYTES) }.getOrNull()
+    if (text == null) {
+        respondText("The request is larger than ${MAX_JSON_BYTES / 1024 / 1024} MB.", status = HttpStatusCode.PayloadTooLarge)
+        return null
+    }
+    val o = runCatching { SyncStore.json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+    if (o == null) respondText("Expected a JSON object.", status = HttpStatusCode.BadRequest)
+    return o
+}
+
+private suspend fun ApplicationCall.respondJson(o: JsonObject) {
+    response.header(HttpHeaders.CacheControl, "no-store")
+    respondText(o.toString(), ContentType.Application.Json)
+}
+
+private fun readLimited(input: InputStream, max: Long): String? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > max) return null
+        out.write(buf, 0, n)
+    }
+    return out.toString(Charsets.UTF_8)
+}
+
+/** Copies [input] to [target] while hashing; null when it exceeds [max]. */
+private fun copyHashing(input: InputStream, target: File, max: Long): Pair<Long, String>? {
+    val md = MessageDigest.getInstance("SHA-256")
+    var total = 0L
+    target.outputStream().use { out ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) return null
+            md.update(buf, 0, n)
+            out.write(buf, 0, n)
+        }
+    }
+    return total to md.digest().joinToString("") { "%02x".format(it) }
+}
+
+internal fun sha256Hex(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+
+private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()
+
+internal fun deviceLabel(id: String, names: Map<String, String>): String = when (id) {
+    SyncStore.WEB_DEVICE -> "Web"
+    else -> names[id]?.takeIf { it.isNotBlank() } ?: "Device ${id.take(8)}"
+}
+
+/** Field-by-field differences between two versions (fields only in one side included). */
+internal fun fieldDiff(a: JsonObject, b: JsonObject): List<Triple<String, String, String>> =
+    (a.keys + b.keys).filter { it != "vehicleUuid" }.sorted().mapNotNull { k ->
+        val x = a[k]?.display().orEmpty()
+        val y = b[k]?.display().orEmpty()
+        if (x == y) null else Triple(k, x, y)
+    }
+
+/** A short human title for a synced record. */
+internal fun recordTitle(entity: String, f: JsonObject): String {
+    fun s(k: String) = (f[k] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() && it != "null" }
+    return when (entity) {
+        "vehicles" -> listOfNotNull(s("year"), s("make"), s("model"), s("trim")).joinToString(" ").ifBlank { "Vehicle" }
+        "maintenance_records" -> s("taskName") ?: s("description") ?: "Service record"
+        "fuel_records" -> "Fill-up" + (s("gallons")?.let { " · $it gal" } ?: "")
+        "charging_records" -> "Charging session"
+        "modification_records" -> s("title") ?: "Modification"
+        "supply_records" -> s("description") ?: "Supply"
+        "trip_records" -> "Trip"
+        "custom_documents" -> s("title") ?: "Document"
+        "vehicle_notes" -> s("title") ?: "Note"
+        "torque_specs" -> s("component") ?: "Torque spec"
+        else -> entity.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+}

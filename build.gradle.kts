@@ -25,6 +25,7 @@ dependencies {
     implementation("org.xerial:sqlite-jdbc:3.54.1.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("ch.qos.logback:logback-classic:1.6.8")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
 
     testImplementation(kotlin("test"))
     testImplementation("io.ktor:ktor-server-test-host-jvm:$ktor")
@@ -36,6 +37,11 @@ kotlin {
 
 application {
     mainClass.set("com.fearmikey.garageserver.MainKt")
+}
+
+// Room schema exports, read at runtime to build the dashboard database from the sync store.
+tasks.processResources {
+    from("schema") { into("schema") }
 }
 
 tasks.test {
