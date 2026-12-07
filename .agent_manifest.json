@@ -28,7 +28,7 @@
     ],
     "display": [
       "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
-      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
+      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages; internal page() shell with top bar + phone navbar Vehicles|Sync|Backups (Nav enum): setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
       "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
       "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
@@ -50,7 +50,7 @@
       "src/main/kotlin/com/fearmikey/garageserver/SyncStore.kt (sync.db: records as JSON by entity+uuid, change seq, LWW with clock clamp and absent-field merge, conflict log + restore, devices, push receipts, file index; webEdit for browser edits, cascades vehicle deletes)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncApi.kt (/api/sync/v1: info, push, changes, conflicts, files/missing, PUT/GET files by name + SHA-256; Basic auth = admin username + app password, cached 2 min; X-Garage-Device/Schema/App headers)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncMaterializer.kt (builds a normal garage.db snapshot from sync.db with the bundled schema/<v>.json, source 'Sync', sync_ids table; sets sync_live so backup ingests stop replacing the view)",
-      "src/main/kotlin/com/fearmikey/garageserver/SyncPages.kt (/sync status, devices, conflict log with restore; /sync/edit browser editing of vehicles, service and fuel records)"
+      "src/main/kotlin/com/fearmikey/garageserver/SyncPages.kt (/sync status, devices, conflict log with restore; /sync/edit browser editing of vehicles, service and fuel records; rendered in the shared Pages.page() shell with Nav.SYNC)"
     ]
   },
   "tests": {

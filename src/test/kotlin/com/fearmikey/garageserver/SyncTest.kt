@@ -236,6 +236,9 @@ class SyncTest {
         assertTrue("Honda Civic" in home, home)
         val syncPage = browser.get("/sync").bodyAsText()
         assertTrue("Pixel 9" in syncPage && "No conflicts" in syncPage, syncPage)
+        // The sync pages use the main shell: top links, phone navigation bar, Sync marked active.
+        assertTrue("class=\"navbar\"" in syncPage && "href=\"/sync\" class=\"navlink state active\"" in syncPage, syncPage)
+        assertTrue("href=\"/sync\" class=\"navlink state\"" in browser.get("/status").bodyAsText())
         val editPage = browser.get("/sync/edit/vehicles/v1").bodyAsText()
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(editPage)!!.groupValues[1]
         val saved = browser.submitForm("/sync/edit/vehicles/v1", parameters { append("csrf", csrf); append("make", "Honda"); append("model", "Civic"); append("trim", "Si"); append("year", "2019") })
