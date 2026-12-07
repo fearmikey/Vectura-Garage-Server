@@ -409,6 +409,9 @@ input[type=file] { min-height: 0; border: 0; padding: 0; }
 .btn.text { padding: 0 .9rem; }
 .btn.danger { color: var(--error); }
 .btn.danger.outlined { border-color: var(--outline-variant); }
+/* Older class names, kept so pages written against the previous theme still get the right role. */
+.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.ghost { border-color: var(--outline); color: var(--primary); }
 .btn.sm { min-height: 36px; padding: 0 1rem; font-size: .85rem; }
 .btn.block { width: 100%; }
 .btn .icon { width: 18px; height: 18px; }
@@ -527,8 +530,12 @@ body.auth { justify-content: center; background: var(--surface-container); }
 @media (max-width: 640px) {
   body:not(.auth) { padding-bottom: 80px; }
   .topbar-inner { min-height: 56px; padding: .35rem .5rem .35rem 1rem; }
-  .mainnav { display: none; }
-  form.signout-sm { display: inline-block; }
+  /* Pages with the bottom navigation bar drop the top links; any other page keeps them as icons. */
+  .mainnav .navlink span:not(.icon-wrap) { display: none; }
+  .mainnav .navlink { padding: 0 .6rem; }
+  body:has(> nav.navbar) .mainnav { display: none; }
+  body:has(> nav.navbar) form.signout-sm { display: inline-block; }
+  body:not(:has(> nav.navbar)) { padding-bottom: 0; }
   .navbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: 80px;
     background: var(--surface-container); justify-content: center; gap: .5rem; padding: 12px .5rem 16px;
