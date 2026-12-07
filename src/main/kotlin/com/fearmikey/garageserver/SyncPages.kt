@@ -10,6 +10,8 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.html.FlowContent
 import kotlinx.html.FormMethod
 import kotlinx.html.HTML
@@ -78,6 +80,26 @@ fun Route.syncPages(
         if (!call.checkCsrf(s, p["csrf"])) return@post
         call.parameters["id"]?.let(sync::forgetDevice)
         call.respondRedirect("/sync?msg=" + enc("Device removed from the list. Revoke its app password to block it."))
+    }
+
+    post("/sync/blocked/dismiss") {
+        val s = call.user() ?: return@post
+        val p = call.receiveParameters()
+        if (!call.checkCsrf(s, p["csrf"])) return@post
+        sync.dismissBlockedDelete()
+        call.respondRedirect("/sync")
+    }
+    post("/sync/duplicates/merge") {
+        val s = call.user() ?: return@post
+        val p = call.receiveParameters()
+        if (!call.checkCsrf(s, p["csrf"])) return@post
+        val entity = p["entity"].orEmpty()
+        val keep = p["keep"].orEmpty()
+        // Only a group the server itself sees as duplicates can be merged.
+        val group = Dedupe.groups(sync.allLive()).firstOrNull { it.entity == entity && it.keep.uuid == keep }
+        val n = group?.let { sync.mergeDuplicates(entity, keep, it.copies.map { c -> c.uuid }) } ?: 0
+        if (n > 0) withContext(Dispatchers.IO) { materializer.rebuildNow() }
+        call.respondRedirect("/sync?msg=" + enc(if (n > 0) "Removed $n duplicate${if (n == 1) "" else "s"}. Phones get it on their next sync." else "Those duplicates are already gone.") + "#duplicates")
     }
 
     get("/sync/edit") {
@@ -151,6 +173,21 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
         }
     }
     messageBanner(msg)
+    sync.blockedDelete()?.let { b ->
+        div("banner warn blocked") {
+            attributes["role"] = "alert"
+            icon("alert")
+            div {
+                strong { +"A sync was stopped to protect your data. " }
+                +("${deviceLabel(b.deviceId, devices.associate { it.id to it.name })} tried to delete ${b.deletes} of ${b.liveRecords} records ${ageWord(b.atMs)}. " +
+                    "Nothing was deleted. If that was intended (for example you cleared the phone on purpose), confirm it in Garage's sync settings.")
+            }
+            form(action = "/sync/blocked/dismiss", method = FormMethod.post, classes = "inline") {
+                hiddenInput(name = "csrf") { value = s.csrf }
+                button(classes = "btn text sm") { +"Dismiss" }
+            }
+        }
+    }
 
     section("card") {
         attributes["id"] = "sync-status"
@@ -243,6 +280,31 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                 }
             }
         }
+    }
+
+    val dupes = Dedupe.groups(sync.allLive())
+    if (dupes.isNotEmpty()) section("card") {
+        attributes["id"] = "duplicates"
+        div("card-head") { h2 { icon("grid"); +"Possible duplicates" } }
+        p("muted small") { +"These records look the same (same date, odometer and amount, or the same VIN). This happens when two phones with their own data were merged. Removing a duplicate vehicle moves its records to the one you keep." }
+        val vehicles = sync.live("vehicles").associateBy { it.uuid }
+        ul("rows") {
+            for (g in dupes.take(50)) li {
+                div("row-main") {
+                    strong { +"${entityLabel(g.entity)}: ${recordTitle(g.entity, g.keep.fields)}" }
+                    span("muted") {
+                        +(listOfNotNull(g.vehicleUuid?.let { vehicles[it] }?.let { recordTitle("vehicles", it.fields) }, "${g.records.size} copies").joinToString(" · "))
+                    }
+                }
+                form(action = "/sync/duplicates/merge", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    hiddenInput(name = "entity") { value = g.entity }
+                    hiddenInput(name = "keep") { value = g.keep.uuid }
+                    button(classes = "btn tonal sm") { +"Keep one, remove ${g.copies.size}" }
+                }
+            }
+        }
+        if (dupes.size > 50) p("muted small") { +"${dupes.size - 50} more groups after these." }
     }
 
     section("card") {

@@ -516,6 +516,9 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .exports .label { color: var(--on-surface-variant); font-size: .875rem; margin-right: .25rem; }
 
 /* ------------------------------------------------------------ sync and browser editing */
+.banner.blocked { align-items: flex-start; flex-wrap: wrap; font-weight: 400; }
+.banner.blocked > div { flex: 1; min-width: 220px; }
+.banner.blocked .btn { color: var(--on-warning-container); }
 .retention-note { display: flex; align-items: center; gap: .45rem; color: var(--on-surface-variant); font-size: .85rem; margin: .75rem 0 0; }
 .card-head + .muted.small + .retention-note { margin: 0 0 .75rem; }
 .count-facts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

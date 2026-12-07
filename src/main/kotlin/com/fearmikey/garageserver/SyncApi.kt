@@ -34,6 +34,7 @@ const val SYNC_MIN_API_VERSION = 1
 const val SERVER_VERSION = "0.2.0"
 
 private const val MAX_PUSH_RECORDS = 500
+private const val MAX_MATCH_RECORDS = 5000
 private const val MAX_JSON_BYTES = 5L * 1024 * 1024
 private const val MAX_FILE_BYTES = 50L * 1024 * 1024
 private val ENTITY_RE = Regex("[a-z_]{1,64}")
@@ -60,6 +61,9 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("empty", sync.isEmpty())
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
+                    // Optional capabilities added within v1; clients check before using them.
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention").forEach { add(JsonPrimitive(it)) } })
+                    put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
         }
@@ -87,7 +91,23 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     o["fields"] as? JsonObject ?: JsonObject(emptyMap()),
                 )
             }
-            val response = sync.push(device, batchId, records)
+            // Mass-delete guard: refused with 409 unless the user confirmed it in the app.
+            val confirm = (body["confirmDeletes"] as? JsonPrimitive)?.content == "true" || call.request.header("X-Garage-Confirm-Deletes") == "true"
+            val response = try {
+                sync.push(device, batchId, records, confirm)
+            } catch (e: MassDeleteBlocked) {
+                sync.touchDevice(device, body.str("deviceName"), call.request.header("X-Garage-App"), call.schemaHeader())
+                return@post call.respondJson(
+                    buildJsonObject {
+                        put("error", "mass_delete")
+                        put("message", "This sync would delete ${e.deletes} of ${e.liveRecords} records on the server. Confirm it in Garage's sync settings, or restore your data.")
+                        put("deletes", e.deletes)
+                        put("liveRecords", e.liveRecords)
+                        put("minDeletes", SyncStore.MASS_DELETE_MIN)
+                    },
+                    HttpStatusCode.Conflict,
+                )
+            }
             sync.touchDevice(device, body.str("deviceName"), call.request.header("X-Garage-App"), call.schemaHeader(), pushed = true)
             if (records.isNotEmpty()) materializer.requestRebuild(app)
             call.respondJson(response)
@@ -105,6 +125,31 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("records", buildJsonArray { rows.forEach { add(it.toJson()) } })
                     put("next", rows.lastOrNull()?.seq ?: since)
                     put("more", more)
+                },
+            )
+        }
+
+        // First-sync merge help: which of the device's own records already exist on the server
+        // under another uuid. The app reuses the server's uuid instead of pushing a duplicate.
+        post("/match") {
+            if (!call.syncAuthorized(auth, limiter)) return@post
+            call.device(sync) ?: return@post
+            val body = call.readJson() ?: return@post
+            val raw = (body["records"] as? JsonArray).orEmpty()
+            if (raw.size > MAX_MATCH_RECORDS) return@post call.respondText("At most $MAX_MATCH_RECORDS records per request.", status = HttpStatusCode.PayloadTooLarge)
+            val incoming = raw.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val entity = o.str("entity")?.takeIf { ENTITY_RE.matches(it) } ?: return@mapNotNull null
+                val uuid = o.str("uuid")?.takeIf { it.length in 1..300 } ?: return@mapNotNull null
+                SyncRecord(entity, uuid, 0, null, "", 0, o["fields"] as? JsonObject ?: JsonObject(emptyMap()))
+            }
+            val vehicleMap = (body["vehicleMap"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.let { k to it } }.toMap()
+            val matches = Dedupe.match(incoming, sync.allLive(), vehicleMap)
+            call.respondJson(
+                buildJsonObject {
+                    put("matches", buildJsonArray {
+                        for ((r, serverUuid) in matches) add(buildJsonObject { put("entity", r.entity); put("uuid", r.uuid); put("serverUuid", serverUuid) })
+                    })
                 },
             )
         }
@@ -251,9 +296,9 @@ private suspend fun ApplicationCall.readJson(): JsonObject? {
     return o
 }
 
-private suspend fun ApplicationCall.respondJson(o: JsonObject) {
+private suspend fun ApplicationCall.respondJson(o: JsonObject, status: HttpStatusCode = HttpStatusCode.OK) {
     response.header(HttpHeaders.CacheControl, "no-store")
-    respondText(o.toString(), ContentType.Application.Json)
+    respondText(o.toString(), ContentType.Application.Json, status)
 }
 
 private fun readLimited(input: InputStream, max: Long): String? {
@@ -293,6 +338,8 @@ internal fun sha256Hex(b: ByteArray): String = MessageDigest.getInstance("SHA-25
 private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()
+
+private fun JsonObject?.orEmpty(): Map<String, kotlinx.serialization.json.JsonElement> = this ?: emptyMap()
 
 internal fun deviceLabel(id: String, names: Map<String, String>): String = when (id) {
     SyncStore.WEB_DEVICE -> "Web"
