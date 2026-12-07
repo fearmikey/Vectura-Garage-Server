@@ -42,13 +42,7 @@ import kotlinx.html.section
 import kotlinx.html.select
 import kotlinx.html.span
 import kotlinx.html.strong
-import kotlinx.html.table
-import kotlinx.html.tbody
-import kotlinx.html.td
-import kotlinx.html.th
-import kotlinx.html.thead
 import kotlinx.html.title
-import kotlinx.html.tr
 import kotlinx.html.ul
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -204,8 +198,8 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
             section("card") {
                 div("card-head") { h2 { icon("grid"); +" Synced records" } }
                 val counts = sync.counts()
-                if (counts.isEmpty()) emptyLine("Nothing synced yet.") else ul("rows") {
-                    for ((entity, n) in counts) li { span { +entityLabel(entity) }; strong { +n.toString() } }
+                if (counts.isEmpty()) emptyLine("Nothing synced yet.") else div("chips") {
+                    for ((entity, n) in counts) span("chip") { +"${entityLabel(entity)} · $n" }
                 }
                 val built = store.currentSnapshot()?.takeIf { it.source == SyncMaterializer.SOURCE }?.let { " · dashboard built ${units.dateTime(it.receivedMs)}" }.orEmpty()
                 val line = "Change sequence ${sync.lastSeq()} · ${sync.files().size} files$built"
@@ -242,28 +236,33 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
         if (conflicts.isEmpty()) {
             emptyLine("No conflicts. When two devices edit the same record, the overwritten version shows up here.")
         } else {
-            for (c in conflicts) div("record") {
-                div("record-title") {
-                    strong { +"${entityLabel(c.entity)}: ${recordTitle(c.entity, if (c.winnerDeleted) c.loserFields else c.winnerFields)}" }
-                    span("muted small") { +" · ${units.dateTime(c.atMs)}" }
-                }
-                p("small") {
-                    +"Kept: ${deviceLabel(c.winnerDevice, names)} (${if (c.winnerDeleted) "deleted, " else ""}edited ${units.dateTime(c.winnerUpdatedAt)}). "
-                    +"Overwritten: ${deviceLabel(c.loserDevice, names)} (${if (c.loserDeleted) "deleted, " else ""}edited ${units.dateTime(c.loserUpdatedAt)})."
-                }
-                val diff = fieldDiff(c.loserFields, c.winnerFields)
-                if (diff.isNotEmpty() && !c.winnerDeleted && !c.loserDeleted) div("table-wrap") {
-                    table {
-                        thead { tr { th { +"Field" }; th { +"Overwritten" }; th { +"Kept" } } }
-                        tbody { for ((k, a, b) in diff) tr { td { +k }; td { +a }; td { +b } } }
-                    }
-                }
-                if (c.restoredMs != null) {
-                    p("muted small") { +"Restored ${units.dateTime(c.restoredMs)}." }
-                } else {
-                    form(action = "/sync/conflicts/${c.id}/restore", method = FormMethod.post, classes = "inline") {
-                        hiddenInput(name = "csrf") { value = s.csrf }
-                        button(classes = "btn sm") { +"Restore the overwritten version" }
+            ul("rows") {
+                for (c in conflicts) li {
+                    div {
+                        strong { +"${entityLabel(c.entity)}: ${recordTitle(c.entity, if (c.winnerDeleted) c.loserFields else c.winnerFields)}" }
+                        span("muted small") { +" · ${units.dateTime(c.atMs)}" }
+                        p("small") {
+                            +"Kept: ${deviceLabel(c.winnerDevice, names)} (${if (c.winnerDeleted) "deleted, " else ""}edited ${units.dateTime(c.winnerUpdatedAt)}). "
+                            +"Overwritten: ${deviceLabel(c.loserDevice, names)} (${if (c.loserDeleted) "deleted, " else ""}edited ${units.dateTime(c.loserUpdatedAt)})."
+                        }
+                        val diff = fieldDiff(c.loserFields, c.winnerFields)
+                        if (!c.winnerDeleted && !c.loserDeleted) {
+                            // "field: overwritten → kept" lines read well at any width.
+                            for ((k, a, b) in diff) p("small") {
+                                strong { +k }
+                                val change = ": ${a.ifBlank { "(empty)" }} → ${b.ifBlank { "(empty)" }}"
+                                +change
+                            }
+                        }
+                        if (c.restoredMs != null) {
+                            p("muted small") { +"Restored ${units.dateTime(c.restoredMs)}." }
+                        } else {
+                            // Inside the text column, so the diff table gets the full width on phones.
+                            form(action = "/sync/conflicts/${c.id}/restore", method = FormMethod.post, classes = "inline") {
+                                hiddenInput(name = "csrf") { value = s.csrf }
+                                button(classes = "btn sm") { +"Restore the overwritten version" }
+                            }
+                        }
                     }
                 }
             }
