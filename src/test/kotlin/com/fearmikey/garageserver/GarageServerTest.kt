@@ -107,6 +107,33 @@ class GarageServerTest {
     }
 
     @Test
+    fun chartHasWideAndNarrowDrawings() {
+        val pts = listOf(20.0, 21.0, 19.0, 55.0, 20.5).mapIndexed { i, v -> EconomyPoint(i * DAY * 10, v) }
+        val units = Units(metric = false, currency = "$")
+        val wide = EconomyChart.svg(pts, units, EconomyChart.WIDE)
+        val narrow = EconomyChart.svg(pts, units, EconomyChart.NARROW)
+        assertTrue("class=\"chart wide\"" in wide && "viewBox=\"0 0 880 " in wide, wide)
+        assertTrue("class=\"chart narrow\"" in narrow && "viewBox=\"0 0 380 " in narrow, narrow)
+        // The accessible name summarizes the data; the outlier stays out of the average.
+        assertTrue("5 fill-ups, average 20.1 mpg" in wide, wide)
+        assertEquals(3, Regex("class=\"xlab\"").findAll(narrow).count())
+    }
+
+    @Test
+    fun backupAgeInWords() {
+        val now = 1_000L * DAY
+        assertEquals("just now", ageWord(now - 20_000, now))
+        assertEquals("5 minutes ago", ageWord(now - 5 * 60_000, now))
+        assertEquals("3 hours ago", ageWord(now - 3 * 3_600_000, now))
+        assertEquals("yesterday", ageWord(now - 30 * 3_600_000, now))
+        assertEquals("12 days ago", ageWord(now - 12 * DAY, now))
+        assertEquals("ok", freshnessClass(now - DAY, now))
+        assertEquals("soon", freshnessClass(now - 4 * DAY, now))
+        assertEquals("bad", freshnessClass(now - 9 * DAY, now))
+        assertEquals("Sent by the Garage app (WebDAV)", sourceLabel("WebDAV"))
+    }
+
+    @Test
     fun passwordsHashAndVerify() {
         val h = Passwords.hash("correct horse battery")
         assertTrue(Passwords.verify("correct horse battery", h))

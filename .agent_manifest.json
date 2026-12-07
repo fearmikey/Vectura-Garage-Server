@@ -28,9 +28,9 @@
     ],
     "display": [
       "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
-      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/coming-up/vehicle cards, vehicle page with tabs overview|service|fuel|charging|dates via ?tab=, service search ?q= and category ?cat=, status page; SVG economy chart)",
+      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages: setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
-      "src/main/resources/static/app.css (theme variables, light/dark, responsive), static/logo.png and favicon.png (from the Garage app icon)",
+      "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
       "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
     ],
     "export": [
@@ -40,10 +40,10 @@
       "Main.kt /files/{name} (snapshot images/ only, name allowlist, sandbox CSP)"
     ],
     "vehicle_sections": [
-      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with SVG bars, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
+      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
     ],
     "chart": [
-      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (EconomyChart: nice-scale gridlines, date ticks, 3-fill rolling trend, tooltips, outliers via GarageData.isUnusual/typical)"
+      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (EconomyChart.svg(points, units, WIDE|NARROW): nice-scale gridlines, date ticks, 3-fill rolling trend, tooltips, outliers via GarageData.isUnusual/typical; both drawings are emitted and CSS picks one by card width)"
     ]
   },
   "tests": {

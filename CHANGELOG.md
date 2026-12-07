@@ -24,3 +24,22 @@ All notable changes to Garage Server are recorded here. The format follows
 - Readable fuel economy chart: gridlines and dates, trend line, hover details, unusual
   fill-ups marked and left out of best/average/worst.
 - Upload progress bar for manual backups (bytes sent, then "checking and importing"); the form still works without JavaScript.
+- Backup status card on Backups & settings (when the last backup arrived, how, database version,
+  size, backups kept) and a "Last backup 3 hours ago" chip on the dashboard; the card is the place
+  for sync details later.
+
+### Changed
+
+- UI restyled to match the app's Material You look: Material 3 color tokens from the app's
+  Garage Blue palette (light and dark), tonal surface containers, one primary accent, and a
+  filled / tonal / outlined / text button hierarchy with hover and focus state layers. The
+  gradients and multi-color tiles, tags and cost bars are gone; status colors (expired, due
+  soon, ok) remain.
+- Navigation: a bottom navigation bar with labels on phones, `aria-current` on the active page
+  and tab, vehicle tabs in one scrollable row with an underline indicator.
+- Vehicle page: dates that need attention appear under the vehicle name; the overview shows dates
+  before the fuel chart; empty tiles (such as fuel with no fill-ups) are left out.
+- Fuel economy chart: a narrow drawing is used in half-width cards and on phones (CSS container
+  query), so axis labels stay readable; its accessible name summarizes the data.
+- Empty states with an icon and a hint; visible keyboard focus rings and a skip link; phone tables
+  hide secondary columns explicitly instead of always hiding the second column.

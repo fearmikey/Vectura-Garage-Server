@@ -75,10 +75,10 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     val ignored = d.rows("ignored_maintenance_rules", v.id).mapNotNull { it.str("taskName") }
     val deferredRows = d.rows("maintenance_records", v.id).filter { (it.long("isDeferred") ?: 0) != 0L }
     section("card") {
-        div("card-head") { h2 { icon("calendar"); +" Custom intervals" } }
+        div("card-head") { h2 { icon("calendar"); +"Custom intervals" } }
         p("muted small") { +"The intervals you set in Garage. Garage's built-in schedule for this model is calculated in the app and isn't part of the backup." }
         if (rules.isEmpty()) {
-            emptyLine("No custom intervals.")
+            emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
         } else {
             div("table-wrap") {
                 table("data") {
@@ -98,7 +98,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                             tr {
                                 td {
                                     strong { +task }
-                                    r.str("category")?.let { span("tag ${categoryColor(it)}") { +categoryLabel(it) } }
+                                    r.str("category")?.let { span("tag") { +categoryLabel(it) } }
                                     r.str("notes")?.let { p("muted small") { +it } }
                                 }
                                 td { +every }
@@ -117,7 +117,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
         }
     }
     if (deferredRows.isNotEmpty() || ignored.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("clock"); +" Deferred and skipped" } }
+        div("card-head") { h2 { icon("clock"); +"Deferred and skipped" } }
         if (deferredRows.isNotEmpty()) ul("rows") {
             for (r in deferredRows) li {
                 div {
@@ -149,23 +149,23 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     }.filter { it.amount > 0 }
     val purchase = reg?.num("purchasePrice")?.takeIf { it > 0 }
     if (costs.isEmpty() && purchase == null) {
-        section("card") { emptyLine("No costs recorded yet.") }
+        section("card") { emptyState("dollar", "No costs recorded yet", "Service, fuel, mods and other costs from Garage add up here.") }
         return
     }
     val total = costs.sumOf { it.amount }
     div("tiles") {
-        tile("dollar", "Running costs", units.money(total), "violet")
-        purchase?.let { tile("car", "Purchase price", units.money(it), "blue") }
-        purchase?.let { tile("trend", "Cost of ownership", units.money(it + total), "teal") }
+        tile("dollar", "Running costs", units.money(total))
+        purchase?.let { tile("car", "Purchase price", units.money(it)) }
+        purchase?.let { tile("trend", "Cost of ownership", units.money(it + total)) }
     }
     val byGroup = costs.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amount } }.entries.sortedByDescending { it.value }
     section("card") {
-        div("card-head") { h2 { icon("dollar"); +" Where the money goes" } }
-        unsafe { raw(breakdownBars(byGroup.map { it.key to it.value }, units)) }
+        div("card-head") { h2 { icon("dollar"); +"Where the money goes" } }
+        breakdown(byGroup.map { it.key to it.value }, units)
     }
     val dated = costs.filter { it.dateMs != null }
     if (dated.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("calendar"); +" By year" } }
+        div("card-head") { h2 { icon("calendar"); +"By year" } }
         val groups = byGroup.map { it.key }.filter { g -> dated.any { it.group == g } }
         val years = dated.groupBy { Instant.ofEpochMilli(it.dateMs!!).atZone(units.zone).year }.toSortedMap(compareByDescending { it })
         div("table-wrap") {
@@ -184,28 +184,20 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     }
 }
 
-private val BAR_COLORS = listOf("#3d5afe", "#f5a524", "#14b8a6", "#8b5cf6", "#22a06b", "#ec4899", "#e5484d", "#22d3ee", "#64748b")
-
-/** Horizontal bars as SVG (presentation attributes, so no inline styles are needed). */
-private fun breakdownBars(items: List<Pair<String, Double>>, units: Units): String {
-    val max = items.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return ""
+/** Cost per group as a list: label, amount and share, plus a meter drawn as SVG (no inline styles). */
+private fun FlowContent.breakdown(items: List<Pair<String, Double>>, units: Units) {
+    val max = items.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return
     val total = items.sumOf { it.second }
-    val rowH = 34
-    val h = items.size * rowH + 4
-    val sb = StringBuilder("""<svg class="bars" viewBox="0 0 1000 $h" role="img" aria-label="Costs by category">""")
-    items.forEachIndexed { i, (label, value) ->
-        val y = i * rowH + 4
-        val w = (value / max * 600).coerceAtLeast(3.0)
-        val pct = value / total * 100
-        val color = BAR_COLORS[i % BAR_COLORS.size]
-        sb.append("""<text class="blab" x="0" y="${y + 18}">${esc(label)}</text>""")
-        sb.append("""<rect x="170" y="${y + 4}" width="${"%.1f".format(Locale.US, w)}" height="20" rx="6" fill="$color"/>""")
-        sb.append("""<text class="bval" x="${"%.1f".format(Locale.US, 180 + w)}" y="${y + 18}">${esc(units.money(value))} · ${"%.0f".format(Locale.US, pct)}%</text>""")
+    ul("meters") {
+        for ((label, value) in items) li("meter-row") {
+            val pct = value / total * 100
+            span("meter-label") { +label }
+            span("meter-value") { strong { +units.money(value) }; +" · ${"%.0f".format(Locale.US, pct)}%" }
+            val w = "%.1f".format(Locale.US, (value / max * 100).coerceAtLeast(0.8))
+            unsafe { raw("""<svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"/><rect class="fill" width="$w" height="8" rx="4"/></svg>""") }
+        }
     }
-    return sb.append("</svg>").toString()
 }
-
-private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 // ---------------------------------------------------------------- Specs
 
@@ -222,13 +214,13 @@ fun FlowContent.specsTab(d: GarageData, v: Vehicle) {
     val s = d.rows("vehicle_specs", v.id).firstOrNull()
     val custom = s?.str("customSpecs")?.let { parseLabelValues(it) }.orEmpty()
     section("card") {
-        div("card-head") { h2 { icon("gauge"); +" Specifications" } }
+        div("card-head") { h2 { icon("gauge"); +"Specifications" } }
         facts(listOf("VIN" to v.vin.ifBlank { null }, "Year" to v.year?.toString(), "Make" to v.make.ifBlank { null }, "Model" to v.model.ifBlank { null }, "Trim" to v.trim.ifBlank { null }) +
             SPEC_LABELS.map { (c, l) -> l to s?.str(c) })
-        if (s == null && v.vin.isBlank()) emptyLine("No specifications. Garage fills these in when you decode the VIN.")
+        if (s == null && v.vin.isBlank()) emptyState("gauge", "No specifications", "Garage fills these in when you decode the VIN.", compact = true)
     }
     if (custom.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("sliders"); +" Your specs" } }
+        div("card-head") { h2 { icon("sliders"); +"Your specs" } }
         facts(custom)
     }
 }
@@ -255,11 +247,11 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units) {
     val supplies = d.rows("supply_records", v.id, "ORDER BY date DESC")
     val torque = d.rows("torque_specs", v.id, "ORDER BY component")
     section("card") {
-        div("card-head") { h2 { icon("wrench"); +" Parts cheat sheet" } }
-        if (parts == null || PART_LABELS.all { parts.str(it.first) == null }) emptyLine("No part numbers saved.") else facts(PART_LABELS.map { (c, l) -> l to parts.str(c) })
+        div("card-head") { h2 { icon("wrench"); +"Parts cheat sheet" } }
+        if (parts == null || PART_LABELS.all { parts.str(it.first) == null }) emptyState("wrench", "No part numbers saved", compact = true) else facts(PART_LABELS.map { (c, l) -> l to parts.str(c) })
     }
     if (torque.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("sliders"); +" Torque specs" } }
+        div("card-head") { h2 { icon("sliders"); +"Torque specs" } }
         div("table-wrap") {
             table("data") {
                 thead { tr { th { +"Component" }; th(classes = "num") { +"N·m" }; th(classes = "num") { +"ft-lb" }; th { +"Notes" } } }
@@ -275,10 +267,10 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units) {
         }
     }
     if (supplies.isNotEmpty()) section("card") {
-        div("card-head") { h2 { icon("grid"); +" Supplies" } }
+        div("card-head") { h2 { icon("grid"); +"Supplies" } }
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Item" }; th { +"Part #" }; th { +"Supplier" }; th(classes = "num") { +"Qty" }; th(classes = "num") { +"Cost" }; th { +"Date" } } }
+                thead { tr { th { +"Item" }; th(classes = "hide-sm") { +"Part #" }; th(classes = "hide-sm") { +"Supplier" }; th(classes = "num") { +"Qty" }; th(classes = "num") { +"Cost" }; th { +"Date" } } }
                 tbody {
                     for (s in supplies) tr {
                         td {
@@ -286,8 +278,8 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units) {
                             if (url != null) a(url) { attributes["target"] = "_blank"; attributes["rel"] = "noopener noreferrer"; strong { +(s.str("description") ?: "Item") } } else strong { +(s.str("description") ?: "Item") }
                             s.str("notes")?.let { p("muted small") { +it } }
                         }
-                        td("mono") { +(s.str("partNumber") ?: "") }
-                        td { +(s.str("supplier") ?: "") }
+                        td("mono hide-sm") { +(s.str("partNumber") ?: "") }
+                        td("hide-sm") { +(s.str("supplier") ?: "") }
                         td("num") { +(s.num("quantity")?.let { if (it % 1.0 == 0.0) "%.0f".format(Locale.US, it) else "%.2f".format(Locale.US, it) } ?: "") }
                         td("num") { +(s.num("cost")?.takeIf { it > 0 }?.let(units::money) ?: "–") }
                         td { +(s.date("date")?.let(units::date) ?: "") }
@@ -309,12 +301,12 @@ private val MOD_CATEGORIES = mapOf(
 fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units) {
     val mods = d.rows("modification_records", v.id, "ORDER BY date DESC")
     if (mods.isEmpty()) {
-        section("card") { emptyLine("No mods yet.") }
+        section("card") { emptyState("wrench", "No mods yet") }
         return
     }
     div("tiles") {
-        tile("wrench", "Mods", mods.size.toString(), "violet")
-        tile("dollar", "Invested", units.money(mods.sumOf { it.num("cost") ?: 0.0 }), "blue")
+        tile("wrench", "Mods", mods.size.toString())
+        tile("dollar", "Invested", units.money(mods.sumOf { it.num("cost") ?: 0.0 }))
     }
     div("mod-grid") {
         for (m in mods) {
@@ -324,7 +316,7 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units) {
                 div("mod-body") {
                     h3 { +(m.str("title") ?: "Mod") }
                     div("record-meta") {
-                        m.str("category")?.let { span("tag ${categoryColor(it)}") { +(MOD_CATEGORIES[it] ?: categoryLabel(it)) } }
+                        m.str("category")?.let { span("tag") { +(MOD_CATEGORIES[it] ?: categoryLabel(it)) } }
                         m.date("date")?.let { span { icon("calendar", "icon sm"); +" ${units.date(it)}" } }
                         m.num("cost")?.takeIf { it > 0 }?.let { span { icon("dollar", "icon sm"); +" ${units.money(it)}" } }
                     }
@@ -390,7 +382,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units) {
             "Cost" to c.num("cost")?.takeIf { it > 0 }?.let(units::money), "Notes" to c.str("notes"),
         ), listOf(c.str("imageUri")))
     }
-    if (!any) section("card") { emptyLine("No documents saved for this vehicle.") }
+    if (!any) section("card") { emptyState("file", "No documents saved for this vehicle", "Registration, insurance and other documents from Garage show up here.") }
 }
 
 // ---------------------------------------------------------------- Recalls
@@ -400,7 +392,7 @@ private val RECALL_STATES = mapOf("OPEN" to ("Open" to "bad"), "SERVICED" to ("S
 fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
     val states = d.rows("recall_campaign_states", v.id, "ORDER BY campaignNumber")
     section("card") {
-        div("card-head") { h2 { icon("alert"); +" Recalls" } }
+        div("card-head") { h2 { icon("alert"); +"Recalls" } }
         p("muted small") {
             +"Garage looks recalls up from NHTSA in the app; the backup keeps only what you marked for each campaign. Garage Server doesn't contact NHTSA. "
             if (v.vin.isNotBlank()) {
@@ -410,7 +402,7 @@ fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
             }
         }
         if (states.isEmpty()) {
-            emptyLine("No recall campaigns marked in Garage.")
+            emptyState("check", "No recall campaigns marked in Garage", compact = true)
         } else {
             ul("rows") {
                 for (s in states) li {
@@ -428,14 +420,14 @@ fun FlowContent.recallsTab(d: GarageData, v: Vehicle) {
 fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units) {
     val notes = d.rows("vehicle_notes", v.id, "ORDER BY lastUpdated DESC")
     if (notes.isEmpty()) {
-        section("card") { emptyLine("No notes for this vehicle.") }
+        section("card") { emptyState("file", "No notes for this vehicle") }
         return
     }
     div("mod-grid") {
         for (n in notes) section("card note") {
             div("card-head") {
-                h2 { icon("file"); +" ${n.str("title") ?: "Note"}" }
-                n.str("category")?.let { span("tag ${categoryColor(it)}") { +categoryLabel(it) } }
+                h2 { icon("file"); +"${n.str("title") ?: "Note"}" }
+                n.str("category")?.let { span("tag") { +categoryLabel(it) } }
             }
             p("pre") { +(n.str("content") ?: "") }
             n.date("lastUpdated")?.let { p("muted small") { +"Updated ${units.date(it)}" } }
@@ -448,30 +440,30 @@ fun FlowContent.notesTab(d: GarageData, v: Vehicle, units: Units) {
 fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units) {
     val trips = d.rows("trip_records", v.id, "ORDER BY startDate DESC")
     if (trips.isEmpty()) {
-        section("card") { emptyLine("No trips logged.") }
+        section("card") { emptyState("car", "No trips logged") }
         return
     }
     fun dist(t: Map<String, Any?>): Double = t.num("calculatedDistance")?.takeIf { it > 0 } ?: ((t.num("endOdometer") ?: 0.0) - (t.num("startOdometer") ?: 0.0)).coerceAtLeast(0.0)
     fun reimb(t: Map<String, Any?>): Double = dist(t) * (t.num("reimbursementRate") ?: 0.0) + (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0)
     val owed = trips.filter { (it.long("isReimbursed") ?: 0) == 0L }.sumOf(::reimb)
     div("tiles") {
-        tile("car", "Trips", trips.size.toString(), "blue")
-        tile("gauge", "Distance", units.distance(trips.sumOf(::dist)), "teal")
-        tile("dollar", "Not yet reimbursed", units.money(owed), if (owed > 0) "amber" else "green")
+        tile("car", "Trips", trips.size.toString())
+        tile("gauge", "Distance", units.distance(trips.sumOf(::dist)))
+        tile("dollar", "Not yet reimbursed", units.money(owed), if (owed > 0) "soon" else "")
     }
     section("card") {
         div("table-wrap") {
             table("data") {
-                thead { tr { th { +"Date" }; th { +"Category" }; th(classes = "num") { +"Distance" }; th(classes = "num") { +"Tolls + parking" }; th(classes = "num") { +"Amount" }; th { +"Status" } } }
+                thead { tr { th { +"Date" }; th { +"Category" }; th(classes = "num") { +"Distance" }; th(classes = "num hide-sm") { +"Tolls + parking" }; th(classes = "num") { +"Amount" }; th { +"Status" } } }
                 tbody {
                     for (t in trips) tr {
                         td {
                             +(t.date("startDate")?.let(units::date) ?: "–")
                             t.str("notes")?.let { p("muted small") { +it } }
                         }
-                        td { t.str("category")?.let { span("tag ${categoryColor(it)}") { +categoryLabel(it) } } }
+                        td { t.str("category")?.let { span("tag") { +categoryLabel(it) } } }
                         td("num") { +units.distance(dist(t)) }
-                        td("num") { val e = (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0); +(if (e > 0) units.money(e) else "–") }
+                        td("num hide-sm") { val e = (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0); +(if (e > 0) units.money(e) else "–") }
                         td("num") { val a = reimb(t); +(if (a > 0) units.money(a) else "–") }
                         td { if ((t.long("isReimbursed") ?: 0) != 0L) span("pill ok") { +"Reimbursed" } else span("pill soon") { +"Open" } }
                     }
