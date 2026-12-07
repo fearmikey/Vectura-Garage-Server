@@ -525,7 +525,7 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .rows.conflicts .row-main { gap: .3rem; flex: 1; }
 .rows.conflicts .row-main > .muted { font-size: .85rem; }
 .diff { list-style: none; margin: .1rem 0 .35rem; padding: 0; display: grid; gap: .2rem; font-size: .85rem; }
-.diff li { display: flex; flex-wrap: wrap; gap: .1rem .45rem; padding: .35rem .6rem !important; background: var(--surface-container) !important; border-radius: var(--shape-sm); }
+.diff li { display: flex; flex-wrap: wrap; justify-content: flex-start !important; gap: .1rem .45rem; padding: .35rem .6rem !important; background: var(--surface-container) !important; border-radius: var(--shape-sm); }
 .diff .old { color: var(--on-surface-variant); text-decoration: line-through; word-break: break-word; }
 .diff .arrow { color: var(--on-surface-variant); }
 .diff .new { word-break: break-word; }
