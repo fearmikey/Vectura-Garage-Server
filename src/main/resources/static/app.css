@@ -548,7 +548,7 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .row-edit { display: inline-flex; gap: .1rem; align-items: center; }
 .row-edit .icon-btn, .row-actions .icon-btn { width: 36px; height: 36px; }
 .row-edit .icon-btn .icon, .row-actions .icon-btn .icon { width: 18px; height: 18px; }
-.icon-btn.danger { color: var(--error); }
+.icon-btn.danger:hover, .icon-btn.danger:focus-visible { color: var(--error); }
 table.data th.actions, table.data td.actions { width: 1%; white-space: nowrap; text-align: right; padding-top: .2rem; padding-bottom: .2rem; }
 .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
 .card-head .row-edit, .card-head .row-actions { margin-left: auto; }
@@ -558,7 +558,8 @@ table.data th.actions, table.data td.actions { width: 1%; white-space: nowrap; t
 .add-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
 .form-group { border: 0; margin: 0; padding: 0; min-width: 0; }
 .form-group + .form-group { border-top: 1px solid var(--outline-variant); padding-top: 1rem; }
-.form-group legend { font-size: 1rem; font-weight: 500; color: var(--on-surface); padding: 0; margin-bottom: .75rem; }
+.form-group legend { float: left; width: 100%; font-size: 1rem; font-weight: 500; color: var(--on-surface); padding: 0; margin-bottom: .75rem; }
+.form-group legend + * { clear: both; }
 .field-label { color: var(--on-surface-variant); }
 .file-field input[type=file] { font-size: .9rem; color: var(--on-surface-variant); max-width: 100%; }
 .file-field input[type=file]::file-selector-button { font: inherit; font-weight: 500; border: 0; border-radius: var(--shape-full); padding: .5rem 1rem; margin-right: .75rem; background: var(--secondary-container); color: var(--on-secondary-container); cursor: pointer; }
@@ -574,7 +575,7 @@ table.data th.actions, table.data td.actions { width: 1%; white-space: nowrap; t
 .confirm h2 .icon { color: var(--error); }
 .confirm .form-actions { margin-top: 1rem; }
 textarea {
-  font: inherit; font-size: 1rem; min-height: 120px; padding: .7rem .9rem; border: 1px solid var(--outline); border-radius: var(--shape-md);
+  font: inherit; font-size: 1rem; min-height: 88px; padding: .7rem .9rem; border: 1px solid var(--outline); border-radius: var(--shape-md);
   background: transparent; color: var(--on-surface); resize: vertical;
 }
 textarea:hover { border-color: var(--on-surface); }

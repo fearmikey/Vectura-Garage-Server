@@ -378,7 +378,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
                     if (shown.isNotEmpty() && opts.none { it.first == shown }) opts += shown to shown
                     for ((v, l) in opts) option { value = v; selected = v == shown; +l }
                 }
-                FieldKind.LONGTEXT, FieldKind.LABEL_VALUES -> textArea(rows = if (f.kind == FieldKind.LABEL_VALUES) "6" else "4") {
+                FieldKind.LONGTEXT, FieldKind.LABEL_VALUES -> textArea(rows = if (f.kind == FieldKind.LABEL_VALUES) "6" else if (form.key == KeyKind.VEHICLE) "2" else "4") {
                     name = f.column
                     if (f.required) required = true
                     attributes["maxlength"] = "20000"
