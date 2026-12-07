@@ -3,6 +3,8 @@
  * "Garage Blue" palette (app/src/main/java/com/fearmikey/garage/ui/theme/AppThemePalette.kt,
  * seed #3D5AFE). One primary accent, tonal surface containers, semantic status colors
  * (overdue / upcoming / ok) taken from the app's Color.kt. Light and dark follow the system.
+ * /theme.css (generated, linked after this file) overrides the accent roles with the colors the
+ * Garage app sent (its palette or wallpaper colors) and sets each vehicle's own color (--v*).
  */
 
 :root {
@@ -10,8 +12,14 @@
   --on-primary: #ffffff;
   --primary-container: #dde1ff;
   --on-primary-container: #00105c;
+  --secondary: #5c5f72;
+  --on-secondary: #ffffff;
   --secondary-container: #e1e1f9;
   --on-secondary-container: #191c2b;
+  --tertiary: #78536a;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #ffd7ee;
+  --on-tertiary-container: #2e1226;
 
   --surface: #fbf8ff;
   --surface-dim: #dbd9e0;
@@ -59,8 +67,14 @@
     --on-primary: #001e8c;
     --primary-container: #1f3bbf;
     --on-primary-container: #dde1ff;
+    --secondary: #c5c6de;
+    --on-secondary: #2e3042;
     --secondary-container: #44475a;
     --on-secondary-container: #e1e1f9;
+    --tertiary: #e7b9d5;
+    --on-tertiary: #46263b;
+    --tertiary-container: #5e3c52;
+    --on-tertiary-container: #ffd7ee;
 
     --surface: #121318;
     --surface-dim: #121318;
@@ -140,14 +154,15 @@ code { font-family: var(--mono); font-size: .88em; background: var(--surface-con
 /* ------------------------------------------------------------ top app bar + navigation */
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  background: var(--surface-container);
+  /* A light wash of the accent (8%, ThemeCss.BAR_TINT for the browser toolbar color). */
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface-container));
   color: var(--on-surface);
 }
 .topbar-inner { max-width: 1180px; margin: 0 auto; padding: .5rem 1.25rem; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .brand { display: flex; align-items: center; gap: .7rem; color: var(--on-surface); font-size: 1.25rem; font-weight: 400; border-radius: var(--shape-full); padding: .2rem .6rem .2rem .2rem; margin-left: -.2rem; }
 .brand:hover { text-decoration: none; }
 .brand-logo { width: 36px; height: 36px; border-radius: var(--shape-md); }
-.brand-accent { color: var(--on-surface-variant); }
+.brand-accent { color: var(--primary); }
 .mainnav { display: flex; align-items: center; gap: .25rem; }
 .navlink {
   display: inline-flex; align-items: center; gap: .5rem; min-height: 40px;
@@ -269,7 +284,7 @@ a.tile:hover { text-decoration: none; }
 .records { display: flex; flex-direction: column; gap: .5rem; }
 .record { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: .9rem; align-items: start; padding: .8rem; border-radius: var(--shape-md); background: var(--surface-container-lowest); }
 @media (prefers-color-scheme: dark) { .record { background: var(--surface-container-high); } }
-.record-date { display: flex; flex-direction: column; align-items: center; padding: .35rem 0; border-radius: var(--shape-sm); background: var(--secondary-container); color: var(--on-secondary-container); line-height: 1.15; }
+.record-date { display: flex; flex-direction: column; align-items: center; padding: .35rem 0; border-radius: var(--shape-sm); background: var(--primary-container); color: var(--on-primary-container); line-height: 1.15; }
 .record-date .m { font-size: .7rem; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
 .record-date .d { font-size: 1.2rem; font-weight: 500; }
 .record-date .y { font-size: .7rem; opacity: .8; }
@@ -334,15 +349,15 @@ svg.chart .tick { stroke: var(--outline); }
 svg.chart .ylab, svg.chart .xlab { fill: var(--on-surface-variant); font-size: 12px; font-family: var(--font); font-variant-numeric: tabular-nums; }
 svg.chart .unit { fill: var(--on-surface-variant); font-size: 12px; font-weight: 500; font-family: var(--font); }
 svg.chart .trend { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-svg.chart .pt { fill: var(--surface-container-low); stroke: var(--primary); stroke-width: 2; cursor: help; opacity: .75; }
-svg.chart .pt:hover { fill: var(--primary); opacity: 1; }
+svg.chart .pt { fill: var(--surface-container-low); stroke: var(--tertiary); stroke-width: 2; cursor: help; opacity: .85; }
+svg.chart .pt:hover { fill: var(--tertiary); opacity: 1; }
 svg.chart .pt.out { stroke: var(--warning); stroke-dasharray: 2 2; opacity: 1; }
-svg.chart .avg { stroke: var(--on-surface-variant); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .7; }
+svg.chart .avg { stroke: var(--secondary); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .7; }
 .chart-legend { display: flex; gap: .4rem 1.1rem; flex-wrap: wrap; color: var(--on-surface-variant); font-size: .82rem; margin-top: .6rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: .45rem; }
 .lg-line { width: 18px; height: 3px; border-radius: 2px; background: var(--primary); display: inline-block; }
-.lg-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--primary); display: inline-block; }
-.lg-avg { width: 18px; border-top: 2px dashed var(--on-surface-variant); display: inline-block; }
+.lg-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--tertiary); display: inline-block; }
+.lg-avg { width: 18px; border-top: 2px dashed var(--secondary); display: inline-block; }
 .lg-out { width: 10px; height: 10px; border-radius: 50%; border: 2px dashed var(--warning); display: inline-block; }
 
 /* Cost breakdown: label, value and a primary meter per row (SVG width, no inline styles). */
@@ -582,7 +597,11 @@ textarea:hover { border-color: var(--on-surface); }
 textarea:focus { outline: none; border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
 
 /* ------------------------------------------------------------ sign-in and setup */
-body.auth { justify-content: center; background: var(--surface-container); }
+body.auth {
+  justify-content: center; background: var(--surface-container);
+  background: radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--primary-container) 70%, transparent), transparent 55%),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--tertiary-container) 60%, transparent), transparent 50%), var(--surface-container);
+}
 .auth-card { width: calc(100% - 2rem); max-width: 420px; margin: 3rem auto 0; padding: 2rem 1.75rem; background: var(--surface); border-radius: var(--shape-xl); text-align: center; }
 .auth-card form { text-align: left; margin-top: 1.5rem; }
 .auth-logo { width: 72px; height: 72px; border-radius: 20px; margin-bottom: .75rem; }
@@ -604,7 +623,7 @@ body.auth { justify-content: center; background: var(--surface-container); }
   body:not(:has(> nav.navbar)) { padding-bottom: 0; }
   .navbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: 80px;
-    background: var(--surface-container); justify-content: center; gap: .5rem; padding: 12px .5rem 16px;
+    background: color-mix(in srgb, var(--primary) 8%, var(--surface-container)); justify-content: center; gap: .5rem; padding: 12px .5rem 16px;
   }
   .navbar a {
     flex: 1; max-width: 168px; display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -653,3 +672,49 @@ body.auth { justify-content: center; background: var(--surface-container); }
   .btn { border-color: ButtonText; }
 }
 .sync-status.none .status-icon { background: var(--surface-container-highest); color: var(--on-surface-variant); }
+
+/* ------------------------------------------------------------ accent colors ("a bit of color")
+ * Tonal containers of the app's primary/secondary/tertiary roles on tiles, section icons, the
+ * dashboard header and charts. Buttons keep their calm filled > tonal > outlined hierarchy. */
+.card-head h2 .icon-wrap {
+  width: 32px; height: 32px; border-radius: 10px; display: inline-grid; place-items: center; flex: none;
+  background: var(--primary-container); color: var(--on-primary-container);
+}
+.card-head h2 .icon-wrap .icon { width: 18px; height: 18px; color: inherit; }
+
+/* Stat tiles: primary, tertiary, secondary in turn; status tiles keep their status color. */
+.tiles > .tile:not(.bad):not(.soon):not(.ok) .tile-icon { background: var(--primary-container); color: var(--on-primary-container); }
+.tiles > .tile:nth-child(3n+2):not(.bad):not(.soon):not(.ok) .tile-icon { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.tiles > .tile:nth-child(3n):not(.bad):not(.soon):not(.ok) .tile-icon { background: var(--secondary-container); color: var(--on-secondary-container); }
+
+/* Dashboard header: a soft primary-to-tertiary wash. */
+.hero.tinted {
+  padding: 1.25rem 1.5rem; border-radius: var(--shape-xl); align-items: center;
+  background: linear-gradient(115deg,
+    color-mix(in srgb, var(--primary-container) 65%, var(--surface)) 0%,
+    color-mix(in srgb, var(--primary-container) 30%, var(--surface)) 55%,
+    color-mix(in srgb, var(--tertiary-container) 50%, var(--surface)) 100%);
+  color: var(--on-primary-container);
+}
+.hero.tinted .status-line { background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--on-surface); }
+
+/* Cost meters: primary, tertiary, secondary in turn. */
+.meters .meter-row:nth-child(3n+2) svg.meter .fill { fill: var(--tertiary); }
+.meters .meter-row:nth-child(3n) svg.meter .fill { fill: var(--secondary); }
+
+/* Vehicle colors: --v* come from each vehicle's color in the app (theme.css), else the accent. */
+[data-v] { --v: var(--primary); --v-container: var(--primary-container); --on-v-container: var(--on-primary-container); }
+.vcard { background: color-mix(in srgb, var(--v-container) 22%, var(--surface-container-low)); }
+.vcard-img.placeholder { background: var(--v-container); color: var(--on-v-container); }
+.vcard-title { display: flex; align-items: center; gap: .55rem; }
+.vcard-title::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--v); }
+.vhero { background: linear-gradient(115deg, color-mix(in srgb, var(--v-container) 75%, var(--surface-container-low)) 0%, var(--surface-container-low) 70%); }
+.vhero .chip { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.vhero .chip .icon { color: var(--v); }
+.vhero-photo.placeholder { background: var(--v-container); color: var(--on-v-container); }
+
+/* Settings: accent swatches next to the explanation. */
+.accent-now { display: flex; align-items: center; gap: .6rem; margin-top: -.4rem; }
+.accent-now .swatches svg { display: block; }
+.accent-now circle { stroke: var(--outline-variant); stroke-width: 1; }
+@media (forced-colors: active) { .vcard-title::before { background: CanvasText; } }

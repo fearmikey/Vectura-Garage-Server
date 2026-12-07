@@ -46,7 +46,7 @@ private val SHA_RE = Regex("[0-9a-f]{64}")
  * `/api/sync/v1`: the Garage app's two-way sync. HTTP Basic with the server username and an app
  * password (as `/dav/`); every call names its device in `X-Garage-Device`.
  */
-fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer: SyncMaterializer, config: Config, limiter: RateLimiter) {
+fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer: SyncMaterializer, config: Config, limiter: RateLimiter, theme: ThemeService? = null) {
     val auth = SyncAuth(store)
     route("/api/sync/v1") {
         get("/info") {
@@ -62,10 +62,22 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention").forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance").forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
+        }
+
+        // The app's colors (appearance.json, docs/SYNC-DESIGN.md "Appearance"): the web pages follow them.
+        put("/appearance") {
+            if (!call.syncAuthorized(auth, limiter)) return@put
+            call.device(sync) ?: return@put
+            val text = readLimited(call.receiveStream(), AppAppearance.MAX_BYTES.toLong())
+                ?: return@put call.respondText("appearance.json is larger than ${AppAppearance.MAX_BYTES / 1024} KB.", status = HttpStatusCode.PayloadTooLarge)
+            val a = AppAppearance.parse(text, System.currentTimeMillis(), "Sync")
+                ?: return@put call.respondText("Not a valid appearance.json (both schemes need every accent role as #RRGGBB).", status = HttpStatusCode.BadRequest)
+            val stored = theme?.offer(a) ?: false
+            call.respondJson(buildJsonObject { put("stored", stored) })
         }
 
         post("/push") {

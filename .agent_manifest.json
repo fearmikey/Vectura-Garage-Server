@@ -30,7 +30,8 @@
       "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
       "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages; internal page() shell with top bar + phone navbar Vehicles|Sync|Backups (Nav enum): setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
-      "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
+      "src/main/kotlin/com/fearmikey/garageserver/Theme.kt (accent colors: AppAppearance parses appearance.json from the app (backup ZIP root via Ingestor onAppearance, or PUT /api/sync/v1/appearance); AccentPreset = the app's 6 palettes; EffectiveAccent.resolve(setting 'accent' = app|preset id, app appearance) -> roles; ThemeCss builds /theme.css (CSS custom properties for light + dark, [data-v=id] vehicle accents from vehicles.themeColor made AA-readable by VehicleAccent/ColorMath); ThemeService caches it by (setting, stored appearance, current snapshot) and gives content-hash versions for the page shell link; settings keys app_appearance, accent)",
+      "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, overridden by the generated /theme.css; accent touches: tonal tile/section icons, tinted top bar and .hero.tinted, tertiary chart dots, [data-v] vehicle accents, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
       "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
     ],
     "export": [
@@ -63,7 +64,8 @@
     "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
     "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",
-    "sync": "src/test/kotlin/com/fearmikey/garageserver/SyncTest.kt"
+    "sync": "src/test/kotlin/com/fearmikey/garageserver/SyncTest.kt",
+    "theme": "src/test/kotlin/com/fearmikey/garageserver/ThemeTest.kt (appearance.json parsing, accent setting, /theme.css, vehicle color contrast; /opt/data/tools/garage-demo/add_appearance.py adds a demo appearance.json + vehicle colors to a demo backup)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38, 39)",
   "packaging": {
