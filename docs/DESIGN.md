@@ -162,6 +162,7 @@ garage-server/
   record (today records only carry LubeLogger ids and hashes), a versioned sync API that keeps
   working across a few app and server versions in both directions, conflict rules, and app-side
   UI. Rough size: 3 to 6 weeks plus ongoing upkeep. Only worth it if phase 1 gets real use.
+  Detailed design: [SYNC-DESIGN.md](SYNC-DESIGN.md).
 - **Phase 3: editing in the browser**, building on phase 2.
 - **Multiple users/households** on one server.
 

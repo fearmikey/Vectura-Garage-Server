@@ -1,0 +1,348 @@
+# Garage ⇄ Garage Server: two-way sync (phase 2 design)
+
+Status: **owner approved building it (Dec 7, 2026)**. Implementation lands as stacked PRs (see
+section 15). This document is the reference for both repos.
+
+Owner decisions this design follows:
+
+1. **Last edit wins** by timestamp; the overwritten version is **logged** in a conflict/history log
+   you can read on the server and in the app.
+2. Phase 3 (**editing in the browser**) must fall out of this design, not need a second one.
+3. Garage stays **fully offline-first** and usable with no server; sync is **opt-in**.
+4. **Self-hosted** by users; never hosted by the Garage author.
+
+## 1. Summary
+
+- Every synced Garage row gets a stable **`uuid`** and an **`updatedAt`** (ms). Deletes are
+  recorded as **tombstones** in a side table. All of it is filled in by **SQLite triggers**
+  created in the Room migration 39 → 40, so none of the 16 DAOs or their ~40 write call sites
+  change, and the app works exactly as before when sync is off.
+- Changes are queued in a trigger-fed **outbox** (`sync_outbox`). A WorkManager job pushes the
+  outbox, then pulls everything newer than its **server cursor** (a server-assigned sequence
+  number, so device clocks never decide *what* you get, only *who wins*).
+- Conflicts are resolved **per record, last writer wins** on `updatedAt` (made monotonic per
+  record and clamped by the server against fast clocks). The losing version goes to the
+  server's **conflict log**, viewable on the web and in the app.
+- The server keeps a **writable sync store** (`/data/sync.db`, JSON rows keyed by entity +
+  uuid) separate from the read-only backup snapshots. After each change it **materializes** a
+  normal `garage.db` snapshot from the store, so every existing page keeps working unchanged.
+- Browser edits are just another device (`web`) writing into the same store with the same LWW
+  rules: phase 3 needs forms, not protocol changes.
+- Auth uses the server's existing **app passwords** (HTTP Basic, same as `/dav/`).
+  Photos/attachments move separately, **content-addressed by SHA-256**.
+
+## 2. What exists today
+
+| Piece | Where | Relevance |
+|---|---|---|
+| Room DB, `GARAGE_DATABASE_VERSION = 39`, auto-migrations 1–38, manual `MIGRATION_38_39` | `app/…/data/local/GarageDatabase.kt`, `Migrations.kt`, `app/schemas/…/39.json` | Sync adds manual `MIGRATION_39_40` |
+| 17 tables, all `INTEGER PRIMARY KEY AUTOINCREMENT` or `vehicleId` PKs, `ON DELETE CASCADE` to `vehicles` | `data/local/entity/*.kt` | Integer ids differ per device: need UUIDs |
+| Backup ZIP: `garage.db` (`VACUUM INTO`) + `images/` | `BackupRepository.writeBackupZip()` | Server's current input; still supported |
+| WebDAV upload of `garage-backup.zip`, daily WorkManager job | `WebDavBackupRepository`, `CloudBackupScheduler`, `CloudBackupWorker` | Model for the sync worker/settings |
+| LubeLogger two-way sync: id + fingerprint hash per row, pending-delete table, "Garage wins" on both-changed, 50% mass-delete guard | `data/remote/lubelogger/LubeLoggerRecordSync.kt`, `LubeLoggerSyncWorker`, `LubeLoggerPendingDelete` | Precedent for tombstones, the delete guard and status UI (`LubeLoggerSyncStatus`) |
+| Server: read-only snapshots, `server.db` (users, app passwords, snapshot index), `/dav/` | `Store.kt`, `Ingest.kt`, `WebDav.kt`, `GarageData.kt` | Sync store is added beside it |
+
+Note: `entity/` has 20 files, but only **17 are Room tables**. `MaintenanceAttachment` is JSON
+inside `maintenance_records.attachments`, `MaintenanceCategory`/`ModificationCategory` are
+enums, and `CustomSpec` (in `VehicleSpecs.kt`) is JSON inside `vehicle_specs.customSpecs`.
+
+## 3. Entity inventory
+
+Wire name = table name. "Key" is the sync key stored in the new `uuid` column.
+
+| Table (entity class) | Syncs | Local PK | Foreign keys → wire | Sync key (`uuid`) | Files referenced |
+|---|---|---|---|---|---|
+| `vehicles` (`Vehicle`) | yes | `id` autoinc | none | random UUIDv4 | `imageUri`, `imageUri2`, `imageUri3` |
+| `maintenance_records` (`MaintenanceRecord`) | yes | `id` | `vehicleId` → `vehicleUuid` | random | `attachments[].filename` (JSON) |
+| `fuel_records` (`FuelRecord`) | yes | `id` | `vehicleId` | random | – |
+| `charging_records` (`ChargingRecord`) | yes | `id` | `vehicleId` | random | – |
+| `modification_records` (`ModificationRecord`) | yes | `id` | `vehicleId` | random | `imageUri`, `imageUri2..6` |
+| `supply_records` (`SupplyRecord`) | yes | `id` | `vehicleId` | random | – |
+| `trip_records` (`TripRecord`) | yes | `id` | `vehicleId` | random | – |
+| `custom_documents` (`CustomDocument`) | yes | `id` | `vehicleId` | random | `imageUri` |
+| `custom_maintenance_rules` (`CustomMaintenanceRule`) | yes | `id` | `vehicleId` | random | – |
+| `torque_specs` (`TorqueSpec`) | yes | `id` | `vehicleId` | random | – |
+| `vehicle_notes` (`VehicleNote`) | yes | `id` | `vehicleId` | random | – |
+| `ignored_maintenance_rules` (`IgnoredMaintenanceRule`) | yes | `id`, unique (`vehicleId`,`taskName`) | `vehicleId` | **derived**: `<vehicleUuid>/<taskName>` | – |
+| `vehicle_specs` (`VehicleSpecs`) | yes | `vehicleId` (1:1) | `vehicleId` | **derived**: `<vehicleUuid>` | – |
+| `vehicle_parts_info` (`VehiclePartsInfo`) | yes | `vehicleId` (1:1) | `vehicleId` | **derived**: `<vehicleUuid>` | – |
+| `vehicle_registration_insurance` (`VehicleRegistrationInsurance`) | yes | `vehicleId` (1:1) | `vehicleId` | **derived**: `<vehicleUuid>` | `registrationImageUri`, `registrationImageUri2`, `insuranceImageUri`, `purchaseImageUri` |
+| `recall_campaign_states` (`RecallCampaignState`) | yes | (`vehicleId`,`campaignNumber`) | `vehicleId` | **derived**: `<vehicleUuid>/<campaignNumber>` | – |
+| `lubelogger_pending_deletes` (`LubeLoggerPendingDelete`) | **no** | `id` | `lubeLoggerVehicleId` | – | – (device-local LubeLogger queue) |
+
+Rules:
+
+- **Integer ids never leave the device.** On the wire every row is
+  `{entity, uuid, updatedAt, deletedAt, fields}` where `fields` holds every column except
+  `id`, `uuid`, `updatedAt` and `vehicleId`; `vehicleId` is replaced by `vehicleUuid`. On apply,
+  the client maps `vehicleUuid` back to its local `vehicles.id` (and allocates a new local `id`
+  for new rows).
+- **Derived keys** for 1:1 and natural-key tables make two devices that independently create
+  "the specs of vehicle X" converge on one record instead of fighting over a unique index.
+- **LubeLogger columns** (`lubeLoggerId`, `lubeLoggerSyncHash`, `lubeLoggerRecordType`,
+  `lubeLoggerFileLocations`) sync as ordinary fields so a second phone connected to the same
+  LubeLogger doesn't re-upload records as duplicates. (Open question 3.)
+- **Enums** travel by name (as Room stores them); JSON columns (`attachments`, `customSpecs`,
+  `lubeLoggerFileLocations`) travel as their stored JSON string, unchanged.
+
+## 4. Room migration 39 → 40 (app)
+
+Manual `MIGRATION_39_40` (Room auto-migrations can't create triggers or backfill):
+
+1. For each of the 16 synced tables:
+   `ALTER TABLE t ADD COLUMN uuid TEXT NOT NULL DEFAULT ''` and
+   `ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0`; the entity classes get
+   `@ColumnInfo(defaultValue = "") val uuid: String = ""` and
+   `@ColumnInfo(defaultValue = "0") val updatedAt: Long = 0` (Room validates the schema).
+2. **Backfill**: random UUIDv4 in SQL (`randomblob`) for `vehicles` first, then children;
+   derived keys for the four derived tables; `updatedAt` = migration time. Then
+   `CREATE INDEX index_<t>_uuid ON t(uuid)`.
+3. New tables, not Room entities (so DAOs and the exported schema JSON stay focused):
+   - `sync_outbox(tbl, uuid, base, PRIMARY KEY(tbl, uuid))`: rows changed since the last push;
+     `base` = the `updatedAt` the device had before its first unpushed edit (for conflict detection).
+   - `sync_tombstones(tbl, uuid, deletedAt, PRIMARY KEY(tbl, uuid))`.
+   - `sync_state(k PRIMARY KEY, v)`: `cursor` (server seq), `applying` flag.
+   - `sync_stash(tbl, rid, uuid, updatedAt)`: scratch for `INSERT OR REPLACE` (below).
+4. **Triggers per table** (generated from one Kotlin list of tables, also run from a
+   `RoomDatabase.Callback.onCreate` for fresh installs):
+   - `BEFORE INSERT` → stash the existing row's `uuid`/`updatedAt` when the insert is a REPLACE
+     (Room `@Insert(REPLACE)` deletes and re-inserts; `KnowledgeDao`, `TripDao`,
+     `RecallCampaignStateDao`, `VehicleRegistrationDao`, `IgnoredMaintenanceRuleDao` use it).
+   - `AFTER INSERT` → set `uuid` (keep given/stashed, else new UUID or derived key),
+     `updatedAt = max(now, previous + 1)`, add to outbox.
+   - `AFTER UPDATE` (only when `NEW.updatedAt <= OLD.updatedAt`, i.e. a normal app write, not the
+     trigger's own stamp) → keep `OLD.uuid` if the app wrote `''`, stamp `updatedAt`, outbox.
+   - `AFTER DELETE` → tombstone + outbox. SQLite runs delete triggers for **FK cascades** too,
+     so deleting a vehicle tombstones all its records; REPLACE's internal delete does **not**
+     fire them (recursive triggers are off), which is what we want.
+   - All triggers are skipped while `sync_state.applying = 1`, which the sync engine sets inside
+     its transaction when it writes server data.
+
+**Triggers vs DAO-level stamping.** Triggers win here: 16 DAOs and many ViewModels build entity
+objects in different ways (fresh constructors with an existing `id`, `copy()`, REPLACE inserts);
+stamping in Kotlin would mean touching every write path and keeping it right forever, and a
+missed path silently stops syncing. Triggers also cover `MIGRATION`s, the LubeLogger worker and
+raw `@Query` deletes. Cost: SQL that's harder to read, and a test suite that exercises every
+table's triggers (section 13). Room's `clearAllTables()` (Settings › Delete all data) fires the
+delete triggers, so it is guarded like a mass delete (section 9).
+
+Why tombstones in a side table instead of a `deletedAt` column: a column would force every
+read query in every DAO to add `WHERE deletedAt IS NULL`; a missed one shows deleted data. Rows
+stay hard-deleted locally exactly as today. On the wire and on the server, a tombstone is just a
+record with `deletedAt` set.
+
+**Device id**: random UUID in app preferences (not in the DB, so restoring a backup on a new
+phone doesn't impersonate the old one). The cursor lives in `sync_state` *inside* the DB, so a
+restored backup rewinds the cursor together with the data and re-pulls what it lacks.
+
+## 5. Clocks and last-writer-wins
+
+- `updatedAt` = device wall clock in ms, but **monotonic per record**:
+  `max(now, previous updatedAt + 1)`. An edit made after seeing a version always beats that
+  version, even on a phone whose clock is behind (the useful part of a hybrid logical clock,
+  without a per-device counter).
+- The server **clamps** future timestamps: `updatedAt > serverNow + 5 min` is stored as
+  `serverNow` (logged). A phone with a clock set to 2030 can't win every conflict forever.
+- `GET /api/sync/v1/info` returns `serverTime`; the app shows a warning when its clock is off
+  by more than 2 minutes.
+- **What to fetch** is never decided by clocks: the server assigns a strictly increasing
+  `seq` to every accepted change and clients pull `seq > cursor`.
+- **Tie-break**: equal `updatedAt` → higher `deviceId` string wins (deterministic everywhere).
+
+**Record-level vs field-level LWW.** Recommended: **record-level**.
+
+| | Record-level (recommended) | Field-level |
+|---|---|---|
+| Matches owner rule "last edit wins, log the loser" | exactly | partly (records merge; "loser" is per field) |
+| Storage | one `updatedAt` per row | a timestamp per column (~400 columns) or a change log |
+| Conflict log | one readable "before/after" per record | many field entries |
+| Risk | concurrent edits of *different* fields of the same record lose one side (logged, restorable) | merged records can be inconsistent (e.g. `gallons` from one edit, `totalCost` from another, `pricePerGallon` derived from neither) |
+
+Real concurrent edits of the same record are rare in a single-user/household logbook; the log
+makes the rare loss recoverable. One mitigation is built in: **absent fields are kept** — the
+server merges an incoming row over the stored one, so an older app that doesn't know a newer
+column can't wipe it.
+
+**Conflict detection**: a push carries `base` (the version the device last saw). If the stored
+row's `updatedAt != base` and it was written by another device, the edit was concurrent → LWW
+decides and the **losing** version is logged. Non-concurrent updates are not logged.
+
+## 6. Sync protocol (REST, versioned)
+
+Base path `/api/sync/v1`. JSON, UTF-8, gzip allowed. Auth: HTTP Basic with the server username
+and an **app password** (same check as `/dav/`, rate-limited per IP). Every request sends
+`X-Garage-Device: <deviceId>`, `X-Garage-Schema: <room version>`, `X-Garage-App: <versionName>`.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /info` | `{apiVersion, minApiVersion, serverVersion, knownSchema, serverTime, empty}` |
+| `POST /push` | `{batchId, records:[{entity, uuid, updatedAt, deletedAt?, base, fields}]}` (≤ 500) → `{results:[{entity, uuid, status: "accepted" \| "stale", record}], seq}` |
+| `GET /changes?since=<seq>&limit=500` | `{records:[… + seq, deviceId], next, more}` ordered by `seq` |
+| `POST /files/missing` | `{files:[{name, sha256, size}]}` → names the server lacks |
+| `PUT /files/<name>` | upload bytes; header `X-Content-SHA256`; verified before it's stored |
+| `GET /files/<name>` | download (only names referenced by a live record) |
+| `GET /conflicts?limit=` | conflict log for the app's viewer |
+
+- **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
+  answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).
+- **Pagination**: pull loops while `more`; push sends batches of 500 in outbox order, vehicles
+  first so parents exist before children.
+- **Client cycle**: `info` → upload missing files referenced by outbox rows → push (apply any
+  `stale` results: the server's newer version) → pull pages and apply → download missing
+  files → save cursor. Applying skips rows still in the outbox (edited locally during the
+  cycle; the next push resolves them).
+- Order of apply on the device: vehicles before children; a child whose vehicle doesn't exist
+  (deleted locally) is skipped and logged.
+- **Attachments**: Garage file names are already random (`ImageStorageManager`), so files are
+  addressed by name and verified by SHA-256; blobs are stored once under
+  `/data/blobs/<sha[0..2]>/<sha>`. Files are never deleted by sync in v1 (open question 5).
+
+## 7. Server storage
+
+New `/data/sync.db` (SQLite, WAL), separate from `server.db` and the snapshots:
+
+```sql
+records(entity TEXT, uuid TEXT, updated_at INTEGER, deleted_at INTEGER, device_id TEXT,
+        seq INTEGER UNIQUE, fields TEXT /* JSON */, PRIMARY KEY(entity, uuid))
+conflicts(id INTEGER PK, at INTEGER, entity, uuid, winner_device, loser_device,
+          winner_updated_at, loser_updated_at, loser_fields TEXT, winner_fields TEXT, restored_at)
+devices(id TEXT PK, name, app_version, schema_version, first_seen, last_seen, last_push, last_pull)
+push_receipts(batch_id TEXT PK, device_id, at, response TEXT)
+files(name TEXT PK, sha256, size, created)
+meta(k PK, v)   -- seq counter, schema version of the newest client
+```
+
+- Rows are **schema-agnostic JSON**: the server stores any entity/field, so a newer app syncs
+  through an older server without loss (it just can't render the new fields).
+- **Materialized view**: after accepted changes (debounced ~2 s) the server builds a normal
+  `garage.db` from the store with the bundled Room schema (`schema/<v>.json` `createSql`),
+  allocating integer ids and mapping `vehicleUuid` back to `vehicleId`, hard-linking blobs
+  into `images/`, plus a `sync_ids(entity, id, uuid)` table for the edit pages. It is
+  registered as a snapshot with source **"Sync"** and made current, so `GarageData` and every
+  page work unchanged. Old "Sync" snapshots are pruned at once.
+- **Coexistence with backups**: WebDAV/folder/upload ingest keeps working. Once sync is live
+  (`sync_live` setting), an ingested backup is kept as history but **doesn't replace** the
+  current view. The backup path stays the right choice for people who don't want sync.
+
+## 8. Initial sync and bootstrapping
+
+| Situation | What happens |
+|---|---|
+| Empty server, phone with data | Phone pushes everything (all rows + tombstones, not just the outbox). |
+| Server has data, fresh phone | Phone pulls everything. |
+| Server has data, phone has *different* data (never synced) | App asks: **"Replace this phone's data with the server's"** (default; a local backup ZIP is written first) or **"Merge"** (keeps both; may duplicate). |
+| Second phone restored from a v40 backup of the first | UUIDs match; pull is mostly no-ops. |
+| Seed server from an existing backup ZIP | Server action "Use this backup as the sync data" for **schema ≥ 40** snapshots (they carry UUIDs, so the phone's first sync matches). For < 40 the action is hidden: update the app, back up again. |
+
+## 9. Multi-device, deletes and safety
+
+- Any number of devices; each is a row in `devices` (named in the app settings, default the
+  phone model). The web editor is device `web`.
+- Deleting a vehicle tombstones its children on the originating device (cascade triggers).
+  The web editor cascades tombstones on the server for the same result.
+- An edit and a delete race by the same LWW rule; a deleted record that "wins" over an edit is
+  logged and can be restored from the log.
+- **Mass-delete guard** (as in `LubeLoggerRecordSync`): if a push would delete more than half
+  of the server's rows (and at least 20), the app stops and asks for confirmation in sync
+  settings. Covers "Delete all data" and a broken restore.
+
+## 10. Schema and version drift
+
+- Wire format = table + column names, so ordinary additive Room migrations need **no protocol
+  change**. Renames/type changes need a server mapping (like `GarageData`'s tolerant reads).
+- `apiVersion`/`minApiVersion` in `/info`: the app refuses to sync with an incompatible server
+  and says which side to update. v1 is additive-only; a breaking change means `/api/sync/v2`
+  served alongside v1 for at least two releases.
+- Unknown entities/fields are stored by the server and ignored by apps that don't know them;
+  absent fields are preserved on merge (section 5).
+- CI (both repos): Garage's newest `app/schemas/*.json` must be vendored in `schema/` before a
+  server release; the existing release rule (schema bump ⇒ server release) still applies.
+
+## 11. Security
+
+- App passwords only (revocable per device, never the admin password); Argon2id hashes as
+  today, with a short in-memory cache of successful checks so a sync doesn't hash 10 times.
+- Same rate limiter as login and `/dav/`; 401 makes the worker stop retrying (like
+  `CloudBackupWorker`).
+- TLS through the user's reverse proxy or Tailscale; the app warns before sending credentials
+  over plain HTTP to a non-private address.
+- Input limits: 500 records and 5 MB JSON per push, 50 MB per file, file names
+  `[A-Za-z0-9._-]{1,200}`, SHA-256 verified; entity names `[a-z_]{1,64}`.
+- Browser edits use the session + CSRF form protection that already exists.
+- No outbound connections, no telemetry; the app keeps its no-tracking stance (only the
+  user-configured URL is contacted).
+
+## 12. UX
+
+**App** — Settings › Data, Backup & Sync › **Garage Server sync** (new screen beside WebDAV):
+server URL, username, app password (stored like the WebDAV password in `SecurePreferences`),
+device name, **Test connection**, **Enable sync**, **Sync now**, status line in the style of
+`LubeLoggerSyncStatus` (never synced / syncing / last success / failed with reason, clock-skew
+warning), counts (pending changes, last pulled), and **Conflict log** (list from `/conflicts`:
+record, which device won, when, the overwritten values). Scheduling: `GarageSyncWorker`
+(Hilt, `CoroutineWorker`) as unique periodic work every 15 min with a network constraint, plus a
+one-time run on **Sync now** and after app start. Failures that won't fix themselves (401,
+incompatible server) stop retrying, as `CloudBackupWorker` does.
+
+**Server** — a **Sync** page: on/off state, last change, record counts per entity, devices
+(name, app/schema version, last push/pull, revoke = revoke its app password), the conflict log
+with "restore this version" (writes the loser back as a new edit), and the "use this backup as
+sync data" action. Phase 3: edit/add/delete forms for vehicles, service and fuel records first.
+
+## 13. Testing
+
+- **App JVM tests**: wire mapping (row ↔ JSON, `vehicleId` ↔ `vehicleUuid`, derived keys),
+  the LWW/apply rules, file-reference extraction.
+- **App instrumented tests** (emulator): `MIGRATION_39_40` with `MigrationTestHelper` (backfill,
+  unique UUIDs, derived keys), and trigger behavior per table: insert / update / REPLACE /
+  cascade delete / `applying` suppression.
+- **Server tests** (Ktor test host): push/pull/cursor paging, idempotent replay, stale push,
+  conflict logged, clock clamp, absent-field merge, file upload with bad hash rejected, auth,
+  materialized snapshot renders the dashboard.
+- **End to end**: throwaway server container on another port + debug APK on the R340 emulator:
+  edit on phone → visible on web; edit on web → visible on phone; conflicting edits → LWW and a
+  conflict-log entry; delete vehicle → children gone on both sides.
+
+## 14. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Trigger bugs silently stop syncing a table | Per-table trigger tests; generated from one table list |
+| Mass deletion propagates ("Delete all data", bad restore) | 50% guard + confirmation; server keeps backup snapshots for rollback |
+| Concurrent edits to different fields of one record lose one side | Logged with full loser record; one-click restore |
+| Duplicates when merging two never-synced datasets | Default to "replace phone with server" and write a local backup first |
+| Schema drift between app and server releases | Schema-agnostic store, absent-field merge, CI check, release rule |
+| Large photo libraries on first sync | Content hashes, resumable per file, Wi-Fi-only option |
+| Maintenance cost doubles (two sync engines: LubeLogger + Garage Server) | Shared patterns; both are opt-in; document that using both at once is supported but not recommended |
+
+## 15. Milestones (small PRs)
+
+| # | Repo | PR | Effort |
+|---|---|---|---|
+| 1 | Garage-Server | This design doc | done |
+| 2 | Garage | `hermes/sync-foundation`: migration 39→40, entity columns, triggers, outbox/tombstones, migration + trigger tests | 1 day |
+| 3 | Garage-Server | `hermes/sync-api`: `sync.db`, `/api/sync/v1`, LWW + conflict log, files, materialized snapshot, Sync page (status, devices, conflicts) | 1–2 days |
+| 4 | Garage | `hermes/sync-client`: API client, engine, `GarageSyncWorker`, settings screen + conflict log | 1–2 days |
+| 5 | Garage-Server | Browser editing for vehicles, service, fuel (phase 3 start) | 1 day |
+| 6 | both | Initial-sync choice UI, mass-delete confirmation, "restore loser", seed from v40 backup, file GC | 1–2 days |
+| 7 | both | Hardening from real use; release notes; SETUP.md section | ongoing |
+
+Honest total: about 1–2 weeks of agent work plus owner testing on a real phone, then ongoing
+upkeep with each schema change.
+
+## 16. Open questions for the owner
+
+1. **Initial merge default**: when a phone with its own data meets a non-empty server, is
+   "replace phone data with server data (after a local backup)" the right default?
+2. **Sync interval**: 15 minutes plus "Sync now" and app start, or also immediately after each
+   edit (more battery/network, feels more live)?
+3. **LubeLogger fields**: sync them between devices (proposed, avoids duplicate uploads) or keep
+   them per device?
+4. **WebDAV backup to the same server** once sync is on: keep it (history/rollback, proposed) or
+   turn it off automatically?
+5. **Deleted photos**: keep blobs forever (v1), or garbage-collect files no record references
+   after N days?
+6. **Conflict log retention**: forever, or N days / N entries?
+7. **Wi-Fi-only** option for photo upload/download: wanted?
+8. **Multiple households** on one server stays out of scope for now (one account = one
+   dataset)?
