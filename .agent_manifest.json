@@ -48,6 +48,7 @@
     "two_way_sync": [
       "docs/SYNC-DESIGN.md (design, owner-approved Dec 7, 2026)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncStore.kt (sync.db: records as JSON by entity+uuid, change seq, LWW with clock clamp and absent-field merge, conflict log + restore, devices, push receipts, file index; webEdit for browser edits, cascades vehicle deletes)",
+      "src/main/kotlin/com/fearmikey/garageserver/SyncRetention.kt (7-day retention: SyncStore.pruneConflicts + sweepFiles (files.unreferenced_since) + blob delete; startup + every 6 h from Main.kt)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncApi.kt (/api/sync/v1: info, push, changes, conflicts, files/missing, PUT/GET files by name + SHA-256; Basic auth = admin username + app password, cached 2 min; X-Garage-Device/Schema/App headers)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncMaterializer.kt (builds a normal garage.db snapshot from sync.db with the bundled schema/<v>.json, source 'Sync', sync_ids table; sets sync_live so backup ingests stop replacing the view)",
       "src/main/kotlin/com/fearmikey/garageserver/SyncPages.kt (/sync status, devices, conflict log with restore; /sync/edit browser editing of vehicles, service and fuel records; rendered in the shared Pages.page() shell with Nav.SYNC)"

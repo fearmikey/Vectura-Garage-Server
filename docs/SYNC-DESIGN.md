@@ -195,7 +195,8 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
   (deleted locally) is skipped and logged.
 - **Attachments**: Garage file names are already random (`ImageStorageManager`), so files are
   addressed by name and verified by SHA-256; blobs are stored once under
-  `/data/blobs/<sha[0..2]>/<sha>`. Files are never deleted by sync in v1 (open question 5).
+  `/data/blobs/<sha[0..2]>/<sha>`. Files no live record references are deleted after 7 days
+  (section 7.1).
 
 ## 7. Server storage
 
@@ -223,6 +224,19 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 - **Coexistence with backups**: WebDAV/folder/upload ingest keeps working. Once sync is live
   (`sync_live` setting), an ingested backup is kept as history but **doesn't replace** the
   current view. The backup path stays the right choice for people who don't want sync.
+
+### 7.1 Retention (owner decision, Dec 7, 2026)
+
+- **Conflict log**: entries older than **7 days** are deleted.
+- **Files**: a file no live record references (photo/scan columns `imageUri*`, `*ImageUri*`, the
+  pre-v39 `receiptUri`, and `attachments[].filename`) is marked `files.unreferenced_since`; the
+  mark is cleared when a record uses it again. After **7 days** unused, its index row is deleted,
+  then its blob once no other file name shares the same SHA-256. The next sync snapshot no
+  longer contains it.
+- Runs at server start and every 6 hours (`SyncRetention`). Push receipts were already kept 7 days.
+- The Sync page says "kept for 7 days" and lists how many unused files are waiting.
+- `GET /info` reports `retentionDays: 7` (additive field). A phone that still has a deleted file
+  uploads it again on its next sync if a record references it (`/files/missing` lists it).
 
 ## 8. Initial sync and bootstrapping
 
@@ -340,9 +354,9 @@ upkeep with each schema change.
    them per device?
 4. **WebDAV backup to the same server** once sync is on: keep it (history/rollback, proposed) or
    turn it off automatically?
-5. **Deleted photos**: keep blobs forever (v1), or garbage-collect files no record references
-   after N days?
-6. **Conflict log retention**: forever, or N days / N entries?
+5. **Deleted photos**: decided Dec 7, 2026: files no record references are deleted after 7 days
+   (section 7.1).
+6. **Conflict log retention**: decided Dec 7, 2026: 7 days (section 7.1).
 7. **Wi-Fi-only** option for photo upload/download: wanted?
 8. **Multiple households** on one server stays out of scope for now (one account = one
    dataset)?

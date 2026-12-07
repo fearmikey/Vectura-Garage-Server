@@ -118,7 +118,9 @@ fun Application.garageServer(config: Config) {
     }
 
     val watcher = watchImportFolder(config, ingestor)
-    monitor.subscribe(ApplicationStopping) { watcher?.cancel() }
+    // Conflict log entries and unused files older than 7 days: at startup, then every 6 hours.
+    val retention = SyncRetention(config, sync) { materializer.requestRebuild(this) }.start(this)
+    monitor.subscribe(ApplicationStopping) { watcher?.cancel(); retention.cancel() }
 
     fun units(): Units = Units(
         metric = store.setting("units") == "metric",
