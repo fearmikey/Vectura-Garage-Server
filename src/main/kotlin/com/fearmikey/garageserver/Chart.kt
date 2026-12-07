@@ -16,15 +16,23 @@ import java.util.Locale
  * - Every dot has a hover tooltip with the date and value; the average is a labeled line.
  */
 object EconomyChart {
-    private const val W = 720.0
-    private const val H = 260.0
-    private const val LEFT = 46.0
+    /** Drawing widths: WIDE for full-width cards, NARROW for half-width cards and phones. */
+    const val WIDE = 880
+    const val NARROW = 380
+    private const val LEFT = 40.0
     private const val RIGHT = 14.0
-    private const val TOP = 30.0
+    private const val TOP = 28.0
     private const val BOTTOM = 34.0
 
-    fun svg(points: List<EconomyPoint>, units: Units): String {
+    /**
+     * The chart drawn [width] units wide. Text is 12 units tall, so it reads at about 12 px
+     * when the SVG is shown near its own width (CSS picks the drawing that fits the card).
+     */
+    fun svg(points: List<EconomyPoint>, units: Units, width: Int = WIDE): String {
         if (points.size < 2) return ""
+        val narrow = width < 600
+        val W = width.toDouble()
+        val H = if (narrow) 240.0 else 280.0
         val values = points.map { units.economyValue(it.mpg) }
         val isOutlier = GarageData.isUnusual(points)
         val inliers = values.filterIndexed { i, _ -> !isOutlier[i] }.ifEmpty { values }
@@ -39,7 +47,9 @@ object EconomyChart {
         fun v1(d: Double) = "%.1f".format(Locale.US, d)
 
         val sb = StringBuilder()
-        sb.append("""<svg class="chart" viewBox="0 0 ${W.toInt()} ${H.toInt()}" role="img" aria-label="Fuel economy over time">""")
+        val avgLabel = units.economy(points.filterIndexed { i, _ -> !isOutlier[i] }.ifEmpty { points }.map { it.mpg }.average())
+        val cls = if (narrow) "chart narrow" else "chart wide"
+        sb.append("""<svg class="$cls" viewBox="0 0 ${W.toInt()} ${H.toInt()}" role="img" aria-label="Fuel economy over time: ${points.size} fill-ups, average ${esc(avgLabel)}">""")
 
         // Horizontal gridlines with labels.
         var g = lo
@@ -53,7 +63,7 @@ object EconomyChart {
 
         // X ticks: about 5 dates, spread evenly over the time range.
         val fmt = if (t1 - t0 > 300L * DAY) DateTimeFormatter.ofPattern("MMM yyyy", Locale.US) else DateTimeFormatter.ofPattern("MMM d", Locale.US)
-        val ticks = 4
+        val ticks = if (narrow) 2 else 4
         for (i in 0..ticks) {
             val ms = t0 + ((t1 - t0) * i / ticks)
             val xx = f(x(ms))
