@@ -102,21 +102,27 @@ class GarageServerTest {
         val pts = listOf(20.0, 21.0, 19.0, 55.0, 20.5).mapIndexed { i, v -> EconomyPoint(i.toLong(), v) }
         assertEquals(listOf(false, false, false, true, false), GarageData.isUnusual(pts))
         assertEquals(20.125, GarageData.typical(pts).map { it.mpg }.average(), 1e-9)
-        val (lo, hi, step) = EconomyChart.niceScale(17.1, 22.0)
-        assertTrue(lo <= 17.1 && hi >= 22.0 && step in setOf(1.0, 2.0, 2.5, 5.0))
     }
 
     @Test
     fun chartHasWideAndNarrowDrawings() {
-        val pts = listOf(20.0, 21.0, 19.0, 55.0, 20.5).mapIndexed { i, v -> EconomyPoint(i * DAY * 10, v) }
-        val units = Units(metric = false, currency = "$")
-        val wide = EconomyChart.svg(pts, units, EconomyChart.WIDE)
-        val narrow = EconomyChart.svg(pts, units, EconomyChart.NARROW)
-        assertTrue("class=\"chart wide\"" in wide && "viewBox=\"0 0 880 " in wide, wide)
-        assertTrue("class=\"chart narrow\"" in narrow && "viewBox=\"0 0 380 " in narrow, narrow)
+        val pts = listOf(20.0, 21.0, 19.0, 55.0, 20.5).mapIndexed { i, v -> EconomyPoint(i * DAY * 10, v, 300.0, 300.0 / v, 45.0) }
+        val units = Units(metric = false, currency = "$", zone = java.time.ZoneOffset.UTC)
+        val series = Trend.fuel(TrendMetric.ECONOMY, TrendRange.ALL, emptyList(), pts, units, now = 100 * DAY)
+        val wide = TrendChart.svg(series, units, TrendChart.WIDE)
+        val narrow = TrendChart.svg(series, units, TrendChart.NARROW)
+        assertTrue("class=\"chart trend wide\"" in wide && "viewBox=\"0 0 880 " in wide, wide)
+        assertTrue("class=\"chart trend narrow\"" in narrow && "viewBox=\"0 0 380 " in narrow, narrow)
         // The accessible name summarizes the data; the outlier stays out of the average.
-        assertTrue("5 fill-ups, average 20.1 mpg" in wide, wide)
-        assertEquals(3, Regex("class=\"xlab\"").findAll(narrow).count())
+        assertTrue("5 fill-ups, latest 20.5 mpg, average 20.1 mpg" in wide, wide)
+        // One circle per fill-up with tooltip data; the outlier is hollow and flagged.
+        assertEquals(5, Regex("<circle class=\"pt").findAll(wide).count())
+        assertEquals(1, Regex("class=\"pt out\"[^>]*data-out=\"1\"").findAll(wide).count())
+        assertTrue("data-date=\"Jan " in wide && "data-value=\"20.5 mpg\"" in wide && "data-detail=\"300 mi · $45.00\"" in wide, wide)
+        // No inline styles (strict CSP) and no help cursor.
+        assertTrue("style=" !in wide && "cursor" !in wide)
+        // Narrow drawing leaves the dates to the footer.
+        assertEquals(0, Regex("class=\"xlab\"").findAll(narrow).count())
     }
 
     @Test

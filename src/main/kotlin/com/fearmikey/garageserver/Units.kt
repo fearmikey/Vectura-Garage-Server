@@ -22,9 +22,15 @@ data class Units(val metric: Boolean, val currency: String, val zone: ZoneId = Z
     fun economy(mpg: Double): String =
         if (metric) "%.1f L/100 km".format(Locale.US, 100.0 / (mpg * KM_PER_MILE / L_PER_GAL)) else "%.1f mpg".format(Locale.US, mpg)
 
-    /** Economy as a number for charts (higher is better in both systems: mpg or km/L). */
-    fun economyValue(mpg: Double): Double = if (metric) mpg * KM_PER_MILE / L_PER_GAL else mpg
-    val economyAxis: String get() = if (metric) "km/L" else "mpg"
+    /** Economy as the number people read in this system (mpg, or L/100 km where lower is better). */
+    fun economyReading(mpg: Double): Double = if (metric) 100.0 / (mpg * KM_PER_MILE / L_PER_GAL) else mpg
+    val economyUnit: String get() = if (metric) "L/100 km" else "mpg"
+    val distanceUnit: String get() = if (metric) "km" else "mi"
+    val volumeUnit: String get() = if (metric) "L" else "gal"
+    fun distanceValue(miles: Double): Double = if (metric) miles * KM_PER_MILE else miles
+    fun volumeValue(gallons: Double): Double = if (metric) gallons * L_PER_GAL else gallons
+    /** Unit prices (per mile, per gallon) with 3 decimals, like the Garage app's trend card. */
+    fun money3(v: Double): String = currency + "%,.3f".format(Locale.US, v)
 
     fun money(v: Double): String = currency + "%,.2f".format(Locale.US, v)
 

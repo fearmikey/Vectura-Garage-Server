@@ -8,6 +8,13 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- Fuel trend chart redesigned after the Garage app's: points evenly spaced by fill-up instead of
+  by date (months of fill-ups no longer bunch up), a smooth accent line with a soft gradient, the
+  3-fill average in tertiary, a dashed average, hollow error-colored unusual readings, a headline
+  with the latest value and its change, Economy / Cost per distance / Price per volume, and range
+  chips Last 10 / 6 mo / 1 yr / All (`?metric=` and `?range=` links, so they work without
+  JavaScript). Hovering, tapping or dragging over the chart, or the arrow keys, show a tooltip card
+  with the date, value, distance and cost and a crosshair.
 - The web pages follow the Garage app's accent color: its palette, or the phone's wallpaper
   colors (Material You). Newer apps send their colors through sync (`PUT /api/sync/v1/appearance`,
   feature `appearance`) and as `appearance.json` in backups; `/theme.css` (generated, cached by
@@ -76,3 +83,10 @@ All notable changes to Garage Server are recorded here. The format follows
   query), so axis labels stay readable; its accessible name summarizes the data.
 - Empty states with an icon and a hint; visible keyboard focus rings and a skip link; phone tables
   hide secondary columns explicitly instead of always hiding the second column.
+
+### Fixed
+
+- Fuel chart dots showed a question-mark cursor and only a late native tooltip (or none); the
+  chart now shows its own tooltip card right away.
+- On phones, the hidden "Actions" heading of the edit buttons in the fuel and charging tables
+  widened the whole page past the screen; the table now scrolls on its own.
