@@ -12,6 +12,12 @@ All notable changes to Garage Server are recorded here. The format follows
   (`/data/sync.db`) beside the read-only backups, last-edit-wins per record with a conflict log
   you can restore from, photos and attachments by SHA-256, and a **Sync** page with devices and
   conflicts. The dashboard is built from the synced data once a phone syncs.
+- Server-side mass-delete guard: a push that would delete at least 20 records and more than half
+  of them (added up per device over 15 minutes) is refused with 409 unless the app sends
+  `confirmDeletes`; the Sync page shows the refused attempt.
+- Merge help for a phone's first sync: `POST /api/sync/v1/match` tells the app which of its
+  records already exist on the server, and the Sync page lists possible duplicates with
+  "Keep one, remove N" (duplicate vehicles hand their records to the one kept).
 - Sync retention: conflict log entries older than 7 days, and synced photos/documents that no
   record has used for 7 days, are deleted at startup and every 6 hours; the Sync page says so and
   shows how many unused files are waiting. `GET /api/sync/v1/info` reports `retentionDays`.

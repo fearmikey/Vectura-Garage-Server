@@ -182,6 +182,14 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 | `PUT /files/<name>` | upload bytes; header `X-Content-SHA256`; verified before it's stored |
 | `GET /files/<name>` | download (only names referenced by a live record) |
 | `GET /conflicts?limit=` | conflict log for the app's viewer |
+| `POST /match` *(added Dec 2026, feature `match`)* | `{records:[{entity, uuid, fields}], vehicleMap?}` (≤ 5000) → `{matches:[{entity, uuid, serverUuid}]}`: which of the device's own rows already exist on the server under another uuid (section 8.1) |
+
+**Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
+`/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`) and
+`massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
+(or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
+`{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
+Clients check `features` before relying on any of them. Nothing was removed or changed in meaning.
 
 - **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
   answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).
@@ -246,7 +254,29 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 | Server has data, fresh phone | Phone pulls everything. |
 | Server has data, phone has *different* data (never synced) | App asks: **"Replace this phone's data with the server's"** (default; a local backup ZIP is written first) or **"Merge"** (keeps both; may duplicate). |
 | Second phone restored from a v40 backup of the first | UUIDs match; pull is mostly no-ops. |
+| Phone with data meets a non-empty server, user picks **Merge** | App calls `POST /match` with its rows before the first push and reuses the server's uuid for each match (section 8.1); remaining duplicates can be removed on the server's Sync page. |
 | Seed server from an existing backup ZIP | Server action "Use this backup as the sync data" for **schema ≥ 40** snapshots (they carry UUIDs, so the phone's first sync matches). For < 40 the action is hidden: update the app, back up again. |
+
+### 8.1 Merge help: `/match` and the duplicate list
+
+"Merge" keeps both datasets, so the same vehicle or fill-up can end up twice under two uuids.
+The server owns one set of matching rules (`Dedupe.kt`) and offers them two ways:
+
+- **Before pushing** (app): `POST /api/sync/v1/match` with the device's rows (`fields` as on the
+  wire, children with `vehicleUuid`). Vehicles match by VIN (11+ characters, case-insensitive),
+  else year + make + model + trim; records match only within the matched vehicle, by date (UTC
+  day), odometer and amount (service: + category and task; fuel: gallons and cost; charging:
+  kWh and cost; trips: start date and odometers; mods: title, date, cost; supplies: description,
+  part number, date, cost; documents: title + reference; schedule rules: task; torque specs:
+  component; notes: title + content). Each server record matches once. For batches, pass the
+  vehicle matches from earlier calls as `vehicleMap {localUuid: serverUuid}`. The app then
+  rewrites its local uuids to the server's (and the derived keys that depend on the vehicle uuid)
+  and pushes only real differences. Tables keyed by vehicle or vehicle + name converge by
+  themselves once the vehicle uuid matches.
+- **After the fact** (server): the Sync page lists **possible duplicates** among live records with
+  the same rules and offers "Keep one, remove N". For vehicles, the copies' records move to the
+  kept vehicle first (vehicle-keyed records only when the kept vehicle has none), then the copy
+  is deleted; all of it as `web` edits, so phones follow on their next sync.
 
 ## 9. Multi-device, deletes and safety
 
@@ -259,6 +289,14 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 - **Mass-delete guard** (as in `LubeLoggerRecordSync`): if a push would delete more than half
   of the server's rows (and at least 20), the app stops and asks for confirmation in sync
   settings. Covers "Delete all data" and a broken restore.
+- **Server-side guard** (Dec 2026): the server applies the same rule, so an app without the
+  check (or a broken one) can't wipe the store. Deletes of live records are added up per device
+  over 15 minutes (a wipe split into 500-record batches counts as one) and compared with the live
+  record count at the start of that window. When the total is ≥ 20 and more than half, the push
+  is refused with **409** `{error: "mass_delete", deletes, liveRecords, minDeletes}` and nothing in
+  that batch is applied. The app shows its confirmation; once the user confirms, it pushes again
+  with `confirmDeletes: true`. The Sync page shows the refused attempt until a confirmed push or
+  "Dismiss". Browser deletes (one record, or one vehicle with its records) are not guarded.
 
 ## 10. Schema and version drift
 

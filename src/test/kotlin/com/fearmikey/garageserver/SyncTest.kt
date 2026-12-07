@@ -155,6 +155,72 @@ class SyncTest {
     }
 
     @Test
+    fun massDeleteIsRefusedUnlessConfirmed() {
+        sync.push("phone-aaaa", "batch-0001", (1..60).map { rec("v$it", 900) })
+        val wipe = (1..40).map { rec("v$it", 950, base = 900, deletedAt = 950) }
+        // Split into batches like the app does; the window adds them up.
+        sync.push("phone-bbbb", "batch-0002", wipe.take(15))
+        val blocked = runCatching { sync.push("phone-bbbb", "batch-0003", wipe.drop(15)) }.exceptionOrNull()
+        assertTrue(blocked is MassDeleteBlocked, blocked.toString())
+        assertEquals(40, blocked.deletes)
+        assertEquals(60, blocked.liveRecords)
+        assertEquals(45, sync.liveCount()) // only the first batch went through
+        assertEquals("phone-bbbb", sync.blockedDelete()!!.deviceId)
+        // Confirmed in the app: accepted, and the warning goes away.
+        sync.push("phone-bbbb", "batch-0004", wipe.drop(15), confirmDeletes = true)
+        assertEquals(20, sync.liveCount())
+        assertNull(sync.blockedDelete())
+        // Small deletes never trip it.
+        sync.push("phone-cccc", "batch-0005", listOf(rec("v50", 990, base = 900, deletedAt = 990)))
+        assertEquals(19, sync.liveCount())
+    }
+
+    @Test
+    fun matchFindsTheServersCopiesOfAPhonesRecords() {
+        val day = 1_700_000_000_000L
+        sync.push(
+            "phone-aaaa", "batch-0001",
+            listOf(
+                rec("sv1", 900, f = arrayOf("vin" to "1FTFW1E50MFA00001", "make" to "Ford", "model" to "F-150")),
+                rec("sm1", 900, entity = "maintenance_records", f = arrayOf("vehicleUuid" to "sv1", "date" to day, "mileage" to 5000.0, "cost" to 49.5, "category" to "FLUIDS", "description" to "Oil change")),
+                rec("sf1", 900, entity = "fuel_records", f = arrayOf("vehicleUuid" to "sv1", "date" to day, "mileage" to 5100.0, "gallons" to 20.0, "totalCost" to 70.0)),
+            ),
+        )
+        fun mine(uuid: String, entity: String, vararg f: Pair<String, Any?>) = SyncRecord(entity, uuid, 0, null, "", 0, fields(*f))
+        val phone = listOf(
+            mine("pv1", "vehicles", "vin" to "1ftfw1e50mfa00001", "make" to "Ford", "model" to "F150"),
+            // Same service, a few hours later on the same day: matches.
+            mine("pm1", "maintenance_records", "vehicleUuid" to "pv1", "date" to day + 3_600_000, "mileage" to 5000.0, "cost" to 49.5, "category" to "FLUIDS", "description" to "Oil change"),
+            // A different fill-up: no match.
+            mine("pf9", "fuel_records", "vehicleUuid" to "pv1", "date" to day, "mileage" to 5300.0, "gallons" to 18.0, "totalCost" to 60.0),
+        )
+        val m = Dedupe.match(phone, sync.allLive()).associate { it.first.uuid to it.second }
+        assertEquals(mapOf("pv1" to "sv1", "pm1" to "sm1"), m)
+    }
+
+    @Test
+    fun mergingDuplicateVehiclesMovesTheirRecords() {
+        sync.push(
+            "phone-aaaa", "batch-0001",
+            listOf(
+                rec("v1", 900, f = arrayOf("vin" to "1FTFW1E50MFA00001")),
+                rec("v2", 950, f = arrayOf("vin" to "1FTFW1E50MFA00001")),
+                rec("f2", 950, entity = "fuel_records", f = arrayOf("vehicleUuid" to "v2", "date" to 5L, "mileage" to 10.0, "gallons" to 1.0, "totalCost" to 3.0)),
+                rec("v2", 950, entity = "vehicle_specs", f = arrayOf("vehicleUuid" to "v2", "engineHp" to "400")),
+            ),
+        )
+        val g = Dedupe.groups(sync.allLive()).single()
+        assertEquals("v1", g.keep.uuid)
+        assertEquals(1, sync.mergeDuplicates("vehicles", "v1", g.copies.map { it.uuid }))
+        assertTrue(sync.get("vehicles", "v2")!!.deleted)
+        assertEquals("v1", sync.get("fuel_records", "f2")!!.vehicleUuid)
+        assertEquals(false, sync.get("fuel_records", "f2")!!.deleted)
+        assertEquals("400", sync.get("vehicle_specs", "v1")!!.fields["engineHp"]!!.jsonPrimitive.content)
+        assertTrue(sync.get("vehicle_specs", "v2")!!.deleted)
+        assertTrue(Dedupe.groups(sync.allLive()).isEmpty())
+    }
+
+    @Test
     fun conflictLogEntriesAreDeletedAfterSevenDays() {
         sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("model" to "Civic"))))
         sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 980, f = arrayOf("model" to "Accord"))))
@@ -258,6 +324,13 @@ class SyncTest {
         }
         assertEquals(HttpStatusCode.OK, push.status)
         assertEquals("accepted", status(SyncStore.parseObject(push.bodyAsText())))
+
+        assertTrue("massDeleteGuard" in client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText())
+        val match = client.post("/api/sync/v1/match") {
+            basicAuth("mike", appPw); header("X-Garage-Device", "phone-bbbb-2222")
+            setBody("""{"records":[{"entity":"vehicles","uuid":"other","fields":{"make":"Honda","model":"Civic","trim":"","vin":""}}]}""")
+        }
+        assertTrue("\"serverUuid\":\"v1\"" in match.bodyAsText(), match.bodyAsText())
 
         val changes = SyncStore.parseObject(client.get("/api/sync/v1/changes?since=0") { basicAuth("mike", appPw); header("X-Garage-Device", "phone-bbbb-2222") }.bodyAsText())
         val records = changes["records"]!!.jsonArray

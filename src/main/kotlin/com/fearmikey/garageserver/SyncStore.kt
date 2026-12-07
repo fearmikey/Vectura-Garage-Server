@@ -40,6 +40,12 @@ data class IncomingRecord(
 
 data class PushOutcome(val record: SyncRecord, val accepted: Boolean)
 
+/** A push that would delete too much at once (see [SyncStore.push]); nothing was applied. */
+class MassDeleteBlocked(val deletes: Int, val liveRecords: Int) : Exception("mass delete blocked: $deletes of $liveRecords")
+
+/** The last push the mass-delete guard refused, for the Sync page. */
+data class BlockedDelete(val deviceId: String, val atMs: Long, val deletes: Int, val liveRecords: Int)
+
 data class SyncConflict(
     val id: Long,
     val atMs: Long,
@@ -174,8 +180,9 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
      * Returns the response JSON (also what `/push` sends).
      */
     @Synchronized
-    fun push(deviceId: String, batchId: String, records: List<IncomingRecord>): JsonObject {
+    fun push(deviceId: String, batchId: String, records: List<IncomingRecord>, confirmDeletes: Boolean = false): JsonObject {
         receipt(batchId)?.let { return it }
+        guardMassDelete(deviceId, records, confirmDeletes)
         val outcomes = transaction { records.map { apply(deviceId, it) } }
         val response = buildJsonObject {
             put("results", buildJsonArray {
@@ -195,6 +202,42 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         return response
     }
 
+    // Mass-delete guard (docs/SYNC-DESIGN.md section 9): the app asks before pushing “delete
+    // everything”; the server refuses it too, in case an app version without the check (or a
+    // broken restore) pushes it anyway. Deletes are counted per device over a short window, so a
+    // wipe split into 500-record batches is caught as a whole.
+
+    private class DeleteWindow(val startMs: Long, val liveAtStart: Int, var deletes: Int)
+
+    private val deleteWindows = HashMap<String, DeleteWindow>()
+
+    private fun guardMassDelete(deviceId: String, records: List<IncomingRecord>, confirmed: Boolean) {
+        val t = now()
+        val deletes = records.count { r -> r.deletedAt != null && get(r.entity, r.uuid)?.deleted == false }
+        if (confirmed) {
+            deleteWindows.remove(deviceId)
+            if (deletes > 0) setMeta("blocked_delete", "")
+            return
+        }
+        if (deletes == 0) return
+        val w = deleteWindows[deviceId]?.takeIf { t - it.startMs < DELETE_WINDOW_MS } ?: DeleteWindow(t, liveCount(), 0).also { deleteWindows[deviceId] = it }
+        val total = w.deletes + deletes
+        if (total >= MASS_DELETE_MIN && total * 2 > w.liveAtStart) {
+            setMeta("blocked_delete", "$deviceId|$t|$total|${w.liveAtStart}")
+            throw MassDeleteBlocked(total, w.liveAtStart)
+        }
+        w.deletes = total
+    }
+
+    /** The last refused mass delete, until a confirmed push or the user dismisses it. */
+    @Synchronized
+    fun blockedDelete(): BlockedDelete? = meta("blocked_delete")?.split('|')?.takeIf { it.size == 4 }?.let {
+        BlockedDelete(it[0], it[1].toLong(), it[2].toInt(), it[3].toInt())
+    }
+
+    @Synchronized
+    fun dismissBlockedDelete() = setMeta("blocked_delete", "")
+
     /** An edit made in the browser: always based on the current version, so it never conflicts. */
     @Synchronized
     fun webEdit(entity: String, uuid: String, fields: JsonObject, delete: Boolean = false): SyncRecord = transaction {
@@ -209,6 +252,32 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
             }
         }
         out
+    }
+
+    /**
+     * Keeps [keepUuid] and deletes the duplicate [copies] as browser edits. For vehicles, the
+     * copies' records move to the kept vehicle first (records keyed by the vehicle move only when
+     * the kept vehicle has none of its own), so nothing but the duplicate itself is lost.
+     */
+    @Synchronized
+    fun mergeDuplicates(entity: String, keepUuid: String, copies: List<String>): Int = transaction {
+        var n = 0
+        for (copy in copies.filter { it != keepUuid }) {
+            if (get(entity, copy)?.deleted != false) continue
+            if (entity == "vehicles") {
+                for (child in allLive().filter { it.vehicleUuid == copy }) {
+                    val moved = JsonObject(child.fields + ("vehicleUuid" to JsonPrimitive(keepUuid)))
+                    val derived = Dedupe.derivedUuid(child.entity, keepUuid, child.fields)
+                    when {
+                        child.entity !in Dedupe.DERIVED_KEYS -> webEdit(child.entity, child.uuid, JsonObject(mapOf("vehicleUuid" to JsonPrimitive(keepUuid))))
+                        derived != null && get(child.entity, derived)?.deleted != false -> webEdit(child.entity, derived, moved)
+                    }
+                }
+            }
+            webEdit(entity, copy, JsonObject(emptyMap()), delete = true)
+            n++
+        }
+        n
     }
 
     private fun apply(deviceId: String, inc: IncomingRecord): PushOutcome {
@@ -464,6 +533,9 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         const val WEB_DEVICE = "web"
         const val MAX_FUTURE_MS = 5 * 60_000L
         const val RECEIPT_DAYS = 7L
+        /** Mass-delete guard, same numbers as the app: at least 20 deletes and more than half the records. */
+        const val MASS_DELETE_MIN = 20
+        const val DELETE_WINDOW_MS = 15 * 60_000L
         /** Conflict log entries and unused files are kept this long (owner decision, Dec 7, 2026). */
         const val RETENTION_DAYS = 7L
         private const val DAY = 86_400_000L
