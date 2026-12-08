@@ -8,6 +8,10 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
+  `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
+  delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are
+  bundled (`SchemaSupport.MAX_KNOWN` = 42).
 - Fuel trend chart redesigned after the Garage app's: points evenly spaced by fill-up instead of
   by date (months of fill-ups no longer bunch up), a smooth accent line with a soft gradient, the
   3-fill average in tertiary, a dashed average, hollow error-colored unusual readings, a headline

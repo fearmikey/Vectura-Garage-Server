@@ -150,7 +150,7 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
     companion object {
         const val SOURCE = "Sync"
         const val LIVE_SETTING = "sync_live"
-        val BUNDLED_SCHEMAS = listOf(38, 39, 40)
+        val BUNDLED_SCHEMAS = listOf(38, 39, 40, 41, 42)
 
         /** Reads a Room schema export bundled from `schema/<v>.json`; vehicles come first. */
         fun loadSchema(version: Int): Schema? {

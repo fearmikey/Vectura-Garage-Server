@@ -840,3 +840,8 @@ body.auth {
 .spark { width: 100%; max-width: 160px; height: 32px; }
 .spark-line { stroke: var(--v, var(--tertiary)); }
 .spark-dot { fill: var(--v, var(--tertiary)); }
+
+/* Settings › Custom tasks */
+.task-group { font-size: .95rem; margin: 1rem 0 .25rem; }
+.task-rows li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.task-rows .task-rename { flex: 1; margin-top: 0; }
