@@ -17,6 +17,8 @@ data class Vehicle(
     val type: String?,
     /** The vehicle's own color from the app (ARGB), or null. */
     val themeColor: Int? = null,
+    /** The sync uuid (database version 40+), or null in older backups. */
+    val uuid: String? = null,
 ) {
     val name: String get() = listOfNotNull(year?.toString(), make, model, trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { vin.ifBlank { "Unnamed vehicle" } }
 }
@@ -125,6 +127,7 @@ class GarageData(private val dir: File) : AutoCloseable {
             initialMiles = r.dbl("initialMileage") ?: 0.0,
             type = r.str("vehicleType"),
             themeColor = r.long("themeColor")?.toInt(),
+            uuid = r.str("uuid")?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -181,8 +184,14 @@ class GarageData(private val dir: File) : AutoCloseable {
                 r.long("emissionsExpiration")?.let { Expiration("Emissions", it) },
                 r.long("inspectionStickerExpiration")?.let { Expiration("Inspection sticker", it) },
                 r.long("tollPassParkingExpiration")?.let { Expiration("Toll pass / parking", it) },
+                r.long("driversLicenseExpiration")?.let { Expiration("Driver's license", it) },
             )
-        }.flatten().filter { it.dateMs > 0 }.sortedBy { it.dateMs }
+        }.flatten().plus(
+            // Like the app's DocumentExpirationEngine.checkAll: user-named documents expire too.
+            query("custom_documents", "WHERE vehicleId=?", listOf(vehicleId), "") { r ->
+                r.long("expiration")?.let { Expiration(r.str("title")?.trim()?.ifBlank { null } ?: "Document", it) }
+            }.filterNotNull(),
+        ).filter { it.dateMs > 0 }.sortedBy { it.dateMs }
 
     /**
      * Every row of [table] for [vehicleId] as column -> value (String, Long or Double), for the
@@ -223,7 +232,7 @@ class GarageData(private val dir: File) : AutoCloseable {
     companion object {
         private val attachmentFile = Regex("\"filename\"\\s*:\\s*\"([^\"]+)\"")
         private val attachmentObject = Regex("\\{[^{}]*\\}")
-        private val attachmentName = Regex("\"name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+        private val attachmentName = Regex("\"name\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"")
 
         /** Parses the `attachments` JSON column (v39+) or the old single `receiptUri` (v38 and older). */
         fun parseAttachments(json: String?, legacyReceipt: String?): List<Attachment> {

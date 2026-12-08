@@ -36,8 +36,12 @@ everything in the browser too.
   vehicle tabs. The most recent edit wins; overwritten versions stay in a conflict log for 7 days.
 - **Your app's colors**: the pages follow the accent color you picked in Garage, including your
   phone's wallpaper colors (Material You), and each vehicle's own color. Or pick one of the app's
-  palettes under Backups & settings › Display.
-- Miles/gallons or kilometers/liters, any currency symbol, light and dark mode, works on phones.
+  palettes under Settings › Appearance.
+- **Settings like the app's**: units, currency (the app's list), theme (system/light/dark), dashboard
+  cards and default vehicle, tabs hidden by default, reminder windows (what counts as due soon or
+  expiring soon), cost options and mileage rate. They sync with the app when it uses Garage Server
+  sync. Server-only: accent override, time zone, date format and your sign-in password.
+- Works on phones; light and dark mode follow the system unless you pick one.
 
 ## How data gets in
 
@@ -86,7 +90,7 @@ docker build -t garage-server .
 | `GARAGE_IMPORT_DIR` | `/import` | Watched folder (only used if it exists). |
 | `GARAGE_IMPORT_FILE` | `garage-backup.zip` | File name to watch for. |
 | `GARAGE_PORT` | `8080` | Port inside the container. |
-| `TZ` | system | Time zone for dates. |
+| `TZ` | system | Default time zone for dates (Settings › Server & account can override it). |
 
 ## Security
 

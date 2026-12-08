@@ -5,10 +5,21 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Display formatting. Garage stores miles and US gallons; [metric] converts for display. */
-data class Units(val metric: Boolean, val currency: String, val zone: ZoneId = ZoneId.systemDefault()) {
-    private val dateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
-    private val dateTimeFmt = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.US)
+/**
+ * Display formatting. Garage stores miles and US gallons; [metric] converts for display.
+ * [currency] is the symbol of [currencyCode] (the app's AppCurrency list), written before the
+ * amount like the app does. [prefs] carries the other display settings pages need.
+ */
+data class Units(
+    val metric: Boolean,
+    val currency: String,
+    val zone: ZoneId = ZoneId.systemDefault(),
+    val currencyCode: String = AppCurrency.fromLegacySymbol(currency).code,
+    val datePattern: String = DATE_FORMATS.first().first,
+    val prefs: DisplayPrefs = DisplayPrefs(),
+) {
+    private val dateFmt = DateTimeFormatter.ofPattern(datePattern, Locale.US)
+    private val dateTimeFmt = DateTimeFormatter.ofPattern("$datePattern h:mm a", Locale.US)
 
     fun date(ms: Long): String = dateFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
     fun dateTime(ms: Long): String = dateTimeFmt.format(Instant.ofEpochMilli(ms).atZone(zone))

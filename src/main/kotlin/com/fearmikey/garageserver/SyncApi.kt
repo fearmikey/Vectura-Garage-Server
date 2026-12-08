@@ -34,6 +34,7 @@ const val SYNC_MIN_API_VERSION = 1
 const val SERVER_VERSION = "0.2.0"
 
 private const val MAX_PUSH_RECORDS = 500
+private const val MAX_SETTINGS = 200
 private const val MAX_MATCH_RECORDS = 5000
 private const val MAX_JSON_BYTES = 5L * 1024 * 1024
 internal const val MAX_FILE_BYTES = 50L * 1024 * 1024
@@ -62,7 +63,7 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance").forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings").forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
@@ -78,6 +79,26 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                 ?: return@put call.respondText("Not a valid appearance.json (both schemes need every accent role as #RRGGBB).", status = HttpStatusCode.BadRequest)
             val stored = theme?.offer(a) ?: false
             call.respondJson(buildJsonObject { put("stored", stored) })
+        }
+
+        // Settings shared with the app, per key last writer wins (docs/SYNC-DESIGN.md "Settings").
+        get("/settings") {
+            if (!call.syncAuthorized(auth, limiter)) return@get
+            call.respondJson(SettingsSync.response(store.sharedSettings()))
+        }
+        put("/settings") {
+            if (!call.syncAuthorized(auth, limiter)) return@put
+            val body = call.readJson() ?: return@put
+            val incoming = body["settings"] as? JsonObject
+                ?: return@put call.respondText("Expected {\"settings\": {...}}.", status = HttpStatusCode.BadRequest)
+            if (incoming.size > MAX_SETTINGS) return@put call.respondText("At most $MAX_SETTINGS settings per request.", status = HttpStatusCode.PayloadTooLarge)
+            val merged = synchronized(store) {
+                val m = SettingsSync.merge(store.sharedSettings(), incoming, System.currentTimeMillis())
+                store.putSharedSettings(m.changes)
+                m
+            }
+            call.request.header("X-Garage-Device")?.takeIf { DEVICE_RE.matches(it) }?.let { sync.touchDevice(it, null, call.request.header("X-Garage-App"), call.schemaHeader()) }
+            call.respondJson(SettingsSync.response(store.sharedSettings(), merged))
         }
 
         post("/push") {

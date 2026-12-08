@@ -30,6 +30,8 @@ class Store(file: File) {
         conn.createStatement().use { st ->
             st.executeUpdate("PRAGMA journal_mode=WAL")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            // Settings shared with the Garage app, each with the time it was last changed (sync: last writer wins).
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS shared_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, pw_hash TEXT NOT NULL)")
             st.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS app_passwords(id INTEGER PRIMARY KEY, label TEXT NOT NULL, " +
@@ -64,6 +66,43 @@ class Store(file: File) {
         setting(key) ?: create().also { setSetting(key, it) }
     }
 
+    // Settings shared with the Garage app (docs/SYNC-DESIGN.md "Settings")
+
+    @Synchronized
+    fun sharedSetting(key: String): Stamped? = conn.prepareStatement("SELECT value,updated_at FROM shared_settings WHERE key=?").use { ps ->
+        ps.setString(1, key)
+        ps.executeQuery().use { if (it.next()) Stamped(it.getString(1), it.getLong(2)) else null }
+    }
+
+    @Synchronized
+    fun sharedSettings(): Map<String, Stamped> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT key,value,updated_at FROM shared_settings ORDER BY key").use { rs ->
+            buildMap { while (rs.next()) put(rs.getString(1), Stamped(rs.getString(2), rs.getLong(3))) }
+        }
+    }
+
+    @Synchronized
+    fun putSharedSetting(key: String, value: String, updatedAt: Long) {
+        conn.prepareStatement(
+            "INSERT INTO shared_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        ).use { it.setString(1, key); it.setString(2, value); it.setLong(3, updatedAt); it.executeUpdate() }
+    }
+
+    /** Applies several shared settings in one transaction (a sync PUT). */
+    @Synchronized
+    fun putSharedSettings(values: Map<String, Stamped>) {
+        if (values.isEmpty()) return
+        conn.autoCommit = false
+        try {
+            values.forEach { (k, v) -> putSharedSetting(k, v.value, v.updatedAt) }
+            conn.commit()
+        } catch (e: Exception) {
+            conn.rollback(); throw e
+        } finally {
+            conn.autoCommit = true
+        }
+    }
+
     // Users (phase 1: exactly one admin)
 
     @Synchronized
@@ -85,6 +124,13 @@ class Store(file: File) {
     @Synchronized
     fun adminUsername(): String? = conn.createStatement().use { st ->
         st.executeQuery("SELECT username FROM users ORDER BY id LIMIT 1").use { if (it.next()) it.getString(1) else null }
+    }
+
+    @Synchronized
+    fun setUserPassword(username: String, password: String) {
+        conn.prepareStatement("UPDATE users SET pw_hash=? WHERE username=?").use {
+            it.setString(1, Passwords.hash(password)); it.setString(2, username); it.executeUpdate()
+        }
     }
 
     fun checkUser(username: String, password: String): Boolean = userHash(username)?.let { Passwords.verify(password, it) } == true

@@ -114,7 +114,7 @@ fun Route.syncEditPages(
             return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p) }
         }
         var fields = parsed.fields
-        if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + fields)
+        if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
         if (form.entity != "vehicles") fields = JsonObject(fields + ("vehicleUuid" to JsonPrimitive(target.vehicleUuid)))
         sync.webEdit(form.entity, target.uuid, fields)
         rebuild()
@@ -367,7 +367,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
         }
         else -> label(if (f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.LABEL_VALUES) "field wide" else "field") {
             span("field-label") { +(f.label + unitSuffix(f, units)); if (f.required) span("req") { attributes["aria-hidden"] = "true"; +" *" } }
-            val shown = posted?.get(f.column) ?: displayValue(f, stored, units)
+            val shown = posted?.get(f.column) ?: (if (existing == null || existing.deleted) newRecordWebDefaults(form.entity, units)[f.column] else null) ?: displayValue(f, stored, units)
             val locked = form.keyColumn == f.column && existing != null
             when (f.kind) {
                 FieldKind.SELECT -> select {
@@ -493,4 +493,18 @@ internal fun FlowContent.addBar(ed: EditCtx?) {
             }
         }
     }
+}
+
+/** Form values a new record starts with from Settings (shown in the form; the user can change them). */
+internal fun newRecordWebDefaults(entity: String, units: Units): Map<String, String> = when (entity) {
+    // Settings › Costs › Mileage reimbursement rate: the rate new trips start with, as in the app.
+    "trip_records" -> mapOf("reimbursementRate" to trimNum(units.prefs.mileageRate, 3))
+    else -> emptyMap()
+}
+
+/** Stored values a new record gets from Settings without a form field. */
+internal fun newRecordSettingDefaults(entity: String, units: Units): Map<String, JsonPrimitive> = when (entity) {
+    // Settings › Vehicles › Tabs hidden by default: copied to a new vehicle, like the app does.
+    "vehicles" -> mapOf("hiddenTabs" to JsonPrimitive(VehicleTabs.serializeHidden(units.prefs.defaultHiddenTabs)))
+    else -> emptyMap()
 }

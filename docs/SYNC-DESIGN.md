@@ -184,9 +184,12 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 | `GET /conflicts?limit=` | conflict log for the app's viewer |
 | `POST /match` *(added Dec 2026, feature `match`)* | `{records:[{entity, uuid, fields}], vehicleMap?}` (≤ 5000) → `{matches:[{entity, uuid, serverUuid}]}`: which of the device's own rows already exist on the server under another uuid (section 8.1) |
 | `PUT /appearance` *(added Dec 2026, feature `appearance`)* | the app's `appearance.json` (≤ 64 KB, below) → `{stored}`; 400 when a scheme lacks an accent role |
+| `GET /settings` *(added Dec 2026, feature `settings`)* | `{settings: {<key>: {value, updatedAt}}}`: the shared settings the server has a value for (below) |
+| `PUT /settings` *(added Dec 2026, feature `settings`)* | same shape in → merged map out, plus `ignored` (unknown keys) and `rejected` (invalid values) |
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
-`/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`) and
+`/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
+`appearance` and `settings`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -218,6 +221,39 @@ surfaces only for wallpaper colors (the app's palettes keep the web's neutral su
 setting "Accent color": follow the app (default) or one of the app's six palettes. Garage Blue is
 the fallback until the app sends anything. Each vehicle's `themeColor` becomes its accent on the
 vehicle cards and header (contrast-adjusted server-side), unless `vehicleTheming` is false.
+
+**Settings (additive, Dec 2026, feature `settings`).** Settings that mean the same thing in the app
+and on the server sync per key. Key names are the app's DataStore keys; every value is a string
+(booleans `"true"`/`"false"`, numbers in plain decimal):
+
+| key | values (app default) | server use |
+|---|---|---|
+| `units_type` | `imperial` / `metric` (`imperial`) | all distance, volume and economy display |
+| `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount |
+| `theme_type` | `system` / `light` / `dark` (`system`) | `<html data-theme>`; app.css and `/theme.css` switch on it |
+| `include_mods_in_cost` | bool (`false`) | mods in spending, expenses breakdown and cost per distance |
+| `include_purchase_in_cost` | bool (`false`) | purchase price in the cost of ownership and dashboard totals |
+| `mileage_reimbursement_rate` | decimal ≥ 0 (`0.725`) | rate a new trip starts with (each trip keeps its own, as in the app) |
+| `maintenance_mileage_window` | int ≥ 0, miles (`500`) | schedule: "due soon" within this distance |
+| `maintenance_days_window` | int ≥ 0 (`10`) | schedule: "due soon" within this many days |
+| `document_expiration_days_window` | int ≥ 0 (`30`) | registration/insurance/document "expiring soon" (at least 1 day, like the app) |
+| `default_hidden_tabs` | comma-separated `VehicleTab` names (`""`) | tabs a vehicle added in the browser starts with hidden (like the app's new vehicles) |
+| `show_fuel_trend_graph` | bool (`true`) | fuel economy line on dashboard vehicle cards |
+| `show_fleet_overview` | bool (`false`) | dashboard totals row |
+| `default_vehicle` | vehicle sync uuid or `""` (`""`) | listed first on the dashboard |
+
+Per key, last writer wins: an incoming value replaces the server's when its `updatedAt` is newer, or
+when the server has no value for that key; ties keep the server's. `updatedAt` is server time (the
+app corrects with its tracked clock skew); a value never changed on the phone goes up with
+`updatedAt = 0`, so the server's value wins if it has one and is adopted otherwise. The server clamps
+an `updatedAt` later than its clock to now, so a wrong phone clock can't pin a value forever. Unknown
+keys are listed in `ignored`, invalid values in `rejected`; the rest still applies. Unknown tab names
+in `default_hidden_tabs` are kept so a newer app's value round-trips. The server stores them in
+`server.db` (`shared_settings(key, value, updated_at)`); edits on the Settings page are stamped with
+the server's time, and only when the value really changes (saving a page doesn't override the
+phone). Not synced: device or platform settings (palette, dynamic color and AMOLED go one way through
+`/appearance`; notifications, OBD, active trip, WebDAV/LubeLogger/sync connection, driver's license).
+Server-only: accent override, time zone, date format, sign-in password, app passwords, backups.
 
 - **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
   answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).
