@@ -49,19 +49,28 @@ import java.util.Locale
 
 internal const val DAY = 86_400_000L
 
-enum class Nav { VEHICLES, SYNC, BACKUPS, NONE }
+enum class Nav { VEHICLES, SYNC, BACKUPS, SETTINGS, NONE }
 
 internal fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
 /** The page shell every signed-in page uses: top app bar, phone navigation bar, footer. */
 internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bodyClass: String = "", content: FlowContent.() -> Unit) {
+    val theme = runCatching { ThemeService.active?.current() }.getOrNull()
+    // Settings › Appearance › Theme: app.css and /theme.css switch on this attribute (no inline styles).
+    val mode = theme?.mode ?: "system"
+    attributes["data-theme"] = mode
     head {
         meta(charset = "utf-8")
         meta(name = "viewport", content = "width=device-width, initial-scale=1")
-        meta(name = "color-scheme", content = "light dark")
-        val theme = runCatching { ThemeService.active?.current() }.getOrNull()
-        meta(name = "theme-color", content = theme?.barLight ?: "#efedf4") { attributes["media"] = "(prefers-color-scheme: light)" }
-        meta(name = "theme-color", content = theme?.barDark ?: "#1f1f25") { attributes["media"] = "(prefers-color-scheme: dark)" }
+        meta(name = "color-scheme", content = if (mode == "system") "light dark" else mode)
+        when (mode) {
+            "light" -> meta(name = "theme-color", content = theme?.barLight ?: "#efedf4")
+            "dark" -> meta(name = "theme-color", content = theme?.barDark ?: "#1f1f25")
+            else -> {
+                meta(name = "theme-color", content = theme?.barLight ?: "#efedf4") { attributes["media"] = "(prefers-color-scheme: light)" }
+                meta(name = "theme-color", content = theme?.barDark ?: "#1f1f25") { attributes["media"] = "(prefers-color-scheme: dark)" }
+            }
+        }
         title("$titleText · Garage Server")
         link(rel = "icon", href = "/static/favicon.png", type = "image/png")
         link(rel = "stylesheet", href = "/static/app.css")
@@ -84,7 +93,8 @@ internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bo
                         attributes["aria-label"] = "Main"
                         a("/", classes = if (active == Nav.VEHICLES) "navlink state active" else "navlink state") { navAttrs(this, Nav.VEHICLES); icon("car"); span { +"Vehicles" } }
                         a("/sync", classes = if (active == Nav.SYNC) "navlink state active" else "navlink state") { navAttrs(this, Nav.SYNC); icon("sync"); span { +"Sync" } }
-                        a("/status", classes = if (active == Nav.BACKUPS) "navlink state active" else "navlink state") { navAttrs(this, Nav.BACKUPS); icon("history"); span { +"Backups & settings" } }
+                        a("/status", classes = if (active == Nav.BACKUPS) "navlink state active" else "navlink state") { navAttrs(this, Nav.BACKUPS); icon("history"); span { +"Backups" } }
+                        a("/settings", classes = if (active == Nav.SETTINGS) "navlink state active" else "navlink state") { navAttrs(this, Nav.SETTINGS); icon("sliders"); span { +"Settings" } }
                         form(action = "/logout", method = FormMethod.post, classes = "inline") {
                             button(classes = "navlink state") { icon("logout"); span { +"Sign out" } }
                         }
@@ -100,6 +110,7 @@ internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bo
                 a("/", classes = if (active == Nav.VEHICLES) "active" else null) { navAttrs(this, Nav.VEHICLES); span("ind") { icon("car") }; span { +"Vehicles" } }
                 a("/sync", classes = if (active == Nav.SYNC) "active" else null) { navAttrs(this, Nav.SYNC); span("ind") { icon("sync") }; span { +"Sync" } }
                 a("/status", classes = if (active == Nav.BACKUPS) "active" else null) { navAttrs(this, Nav.BACKUPS); span("ind") { icon("history") }; span { +"Backups" } }
+                a("/settings", classes = if (active == Nav.SETTINGS) "active" else null) { navAttrs(this, Nav.SETTINGS); span("ind") { icon("sliders") }; span { +"Settings" } }
             }
         }
         main("container") { attributes["id"] = "main"; content() }
@@ -224,14 +235,14 @@ internal fun FlowContent.emptyState(iconName: String, title: String, hint: Strin
         }
     }
 
-/** Status of a date: expired, due within 30 days, or later. */
-internal fun dateClass(ms: Long): String {
-    val now = System.currentTimeMillis()
-    return when {
-        ms < now -> "bad"
-        ms < now + 30 * DAY -> "soon"
-        else -> "ok"
-    }
+/**
+ * Status of a date like the app's DocumentExpirationEngine: expired, expiring within
+ * [windowDays] (Settings › Reminders, at least 1), or later.
+ */
+internal fun dateClass(ms: Long, windowDays: Int = 30, now: Long = System.currentTimeMillis()): String = when {
+    ms <= now -> "bad"
+    ms <= now + windowDays.coerceAtLeast(1) * DAY -> "soon"
+    else -> "ok"
 }
 
 internal fun dateWord(ms: Long): String {
@@ -249,7 +260,7 @@ internal fun dateWord(ms: Long): String {
 // ---------------------------------------------------------------- auth pages
 
 /** A password input with an eye button that shows the typed text while toggled (needs app.js). */
-private fun FlowContent.passwordInput(name: String, autocomplete: String, minLength: Int? = null, autofocus: Boolean = false) {
+internal fun FlowContent.passwordInput(name: String, autocomplete: String, minLength: Int? = null, autofocus: Boolean = false) {
     val id = "pw-$name"
     div("pw-wrap") {
         input(InputType.password, name = name) {
@@ -311,7 +322,7 @@ fun HTML.loginPage(error: String?) = page("Sign in", null, Nav.NONE, "auth") {
 
 // ---------------------------------------------------------------- dashboard
 
-private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?)
+private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: List<EconomyPoint> = emptyList())
 
 fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
@@ -330,7 +341,11 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + d.charging(v.id).sumOf { it.totalCost }, econ, d.expirations(v.id), service.maxByOrNull { it.dateMs })
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList())
+    }.let { list ->
+        // Settings › Dashboard › Default vehicle: listed first.
+        val default = units.prefs.defaultVehicle
+        if (default.isEmpty()) list else list.sortedByDescending { it.vehicle.uuid == default }
     }
     section("hero tinted") {
         div("hero-text") {
@@ -342,14 +357,17 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         }
     }
     val now = System.currentTimeMillis()
+    val docDays = units.prefs.documentDays
+    val horizon = maxOf(60, docDays)
     val upcoming = summaries.flatMap { sm -> sm.dates.map { sm.vehicle to it } }
-        .filter { it.second.dateMs < now + 60 * DAY }
+        .filter { it.second.dateMs < now + horizon * DAY }
         .sortedBy { it.second.dateMs }
-    val expired = upcoming.count { it.second.dateMs < now }
-    div("tiles") {
+    val expired = upcoming.count { it.second.dateMs <= now }
+    // Settings › Dashboard › Fleet overview (off by default, like the app).
+    if (units.prefs.showFleetOverview) div("tiles") {
         tile("car", "Vehicles", summaries.size.toString())
         tile("dollar", "Total spent", units.money(summaries.sumOf { it.spent }))
-        tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Expired dates" else "Due in 60 days", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
+        tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Expired dates" else "Due in $horizon days", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
         summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs)) }
     }
 
@@ -361,7 +379,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     div("vgrid") {
         for (sm in summaries) {
             val v = sm.vehicle
-            val worst = sm.dates.minByOrNull { it.dateMs }?.let { dateClass(it.dateMs) }
+            val worst = sm.dates.minByOrNull { it.dateMs }?.let { dateClass(it.dateMs, docDays) }
             a("/vehicles/${v.id}", classes = "vcard state") {
                 attributes["data-v"] = v.id.toString()
                 div("vcard-media") {
@@ -375,6 +393,8 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
                         sm.economy?.let { span { icon("fuel", "icon sm"); span("sr-only") { +"Average economy: " }; +units.economy(it) } }
                         span { icon("dollar", "icon sm"); span("sr-only") { +"Spent: " }; +units.money(sm.spent) }
                     }
+                    // Settings › Dashboard › Fuel trend graph, like the app's vehicle cards.
+                    Sparkline.svg(sm.trend)?.let { svg -> div("vcard-spark") { attributes["aria-hidden"] = "true"; unsafe { raw(svg) } } }
                 }
             }
         }
@@ -383,10 +403,10 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     h2("section-title") { +"Coming up" }
     section("card") {
         if (upcoming.isEmpty()) {
-            emptyState("calendar", "Nothing due in the next 60 days", "Registration, insurance and document dates from Garage show up here.", compact = true)
+            emptyState("calendar", "Nothing due in the next $horizon days", "Registration, insurance and document dates from Garage show up here.", compact = true)
         } else {
             ul("datelist") {
-                for ((v, e) in upcoming) li(dateClass(e.dateMs)) {
+                for ((v, e) in upcoming) li(dateClass(e.dateMs, docDays)) {
                     span("dot-status") {}
                     a("/vehicles/${v.id}?tab=documents", classes = "what") { strong { +e.label }; span("muted") { +v.name } }
                     span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
@@ -416,18 +436,18 @@ private fun FlowContent.onboardingSteps() {
         ol("steps") {
             li {
                 strong { +"Create an app password" }
-                p { +"On "; a("/status#app-passwords") { +"Backups & settings" }; +", create one for your phone. It's separate from your sign-in password and can be revoked." }
+                p { +"On "; a("/status#app-passwords") { +"Backups" }; +", create one for your phone. It's separate from your sign-in password and can be revoked." }
             }
             li {
                 strong { +"Enter it in Garage" }
-                p { +"In the app: Settings › Data, Backup & Sync › WebDAV Cloud Sync. Use the server URL and username shown on Backups & settings." }
+                p { +"In the app: Settings › Data, Backup & Sync › WebDAV Cloud Sync. Use the server URL and username shown on Backups." }
             }
             li {
                 strong { +"Sync" }
                 p { +"Tap “Sync WebDAV now”. Garage then sends a backup on its normal schedule, and this page updates by itself." }
             }
         }
-        p("muted small") { +"Prefer not to use WebDAV? Upload a backup ZIP on Backups & settings, or let the server watch a folder." }
+        p("muted small") { +"Prefer not to use WebDAV? Upload a backup ZIP on Backups, or let the server watch a folder." }
     }
 }
 
@@ -470,10 +490,10 @@ fun HTML.vehiclePage(
                 if (v.vin.isNotBlank()) span("chip mono") { +"VIN ${v.vin}" }
             }
             // What needs attention, right under the name: expired dates and dates due within 30 days.
-            val attention = dates.filter { dateClass(it.dateMs) != "ok" }.sortedBy { it.dateMs }
+            val attention = dates.filter { dateClass(it.dateMs, units.prefs.documentDays) != "ok" }.sortedBy { it.dateMs }
             if (attention.isNotEmpty()) div("chips attention") {
                 for (e in attention) {
-                    val cls = dateClass(e.dateMs)
+                    val cls = dateClass(e.dateMs, units.prefs.documentDays)
                     a("/vehicles/${v.id}?tab=documents", classes = "pill state $cls") {
                         icon(if (cls == "bad") "alert" else "clock", "icon sm")
                         +"${e.label} ${dateWord(e.dateMs)}"
@@ -532,7 +552,8 @@ fun HTML.vehiclePage(
         "notes" -> notesTab(d, v, units, ed)
         "trips" -> tripsTab(d, v, units, ed)
         else -> {
-            val spent = service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + charging.sumOf { it.totalCost }
+            // Settings › Costs: mods count when "Include mods" is on (the purchase price isn't a running cost).
+            val spent = Costs.spent(d, v, units.prefs.copy(includePurchase = false), service, fuel, charging)
             val driven = odometer - v.initialMiles
             div("tiles") {
                 tile("wrench", "Service", units.money(service.sumOf { it.cost }))
@@ -801,7 +822,7 @@ private fun FlowContent.trendChart(series: TrendSeries, units: Units, metric: Tr
 }
 
 internal fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("datelist") {
-    for (e in dates) li(dateClass(e.dateMs)) {
+    for (e in dates) li(dateClass(e.dateMs, units.prefs.documentDays)) {
         span("dot-status") {}
         span("what") { strong { +e.label } }
         span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
@@ -830,8 +851,8 @@ fun HTML.statusPage(
     message: String?,
     isError: Boolean = false,
     theme: ThemeService.Theme? = null,
-) = page("Backups & settings", s, Nav.BACKUPS) {
-    section("hero compact") { div("hero-text") { h1 { +"Backups & settings" } } }
+) = page("Backups", s, Nav.BACKUPS) {
+    section("hero compact") { div("hero-text") { h1 { +"Backups" } } }
     message?.let { if (isError) div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } else div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
 
     val current = store.currentSnapshotId()
@@ -937,28 +958,16 @@ fun HTML.statusPage(
             }
 
             section("card") {
-                div("card-head") { h2 { icon("sliders"); +"Display" } }
-                form(action = "/settings", method = FormMethod.post, classes = "stack") {
-                    hiddenInput(name = "csrf") { value = s.csrf }
-                    label("field") {
-                        span { +"Units" }
-                        select {
-                            name = "units"
-                            option { value = "imperial"; selected = !units.metric; +"Miles and US gallons" }
-                            option { value = "metric"; selected = units.metric; +"Kilometers and liters" }
-                        }
-                    }
-                    label("field") { span { +"Currency symbol" }; input(InputType.text, name = "currency") { value = units.currency; attributes["maxlength"] = "4" } }
-                    if (theme != null) accentField(theme)
-                    div { button(classes = "btn tonal") { +"Save" } }
-                }
+                div("card-head") { h2 { icon("sliders"); +"Units, currency and colors" } }
+                p("muted small") { +"Display options are on the Settings page now, with everything else the Garage app lets you set." }
+                a("/settings", classes = "btn tonal") { icon("sliders", "icon sm"); +"Open Settings" }
             }
         }
     }
 }
 
 /** "Accent color": follow the Garage app (default) or one of its six palettes, with what the app last sent. */
-private fun FlowContent.accentField(theme: ThemeService.Theme) {
+internal fun FlowContent.accentField(theme: ThemeService.Theme) {
     label("field") {
         span { +"Accent color" }
         select {

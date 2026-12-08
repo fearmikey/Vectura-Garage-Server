@@ -27,8 +27,8 @@
       "src/main/kotlin/com/fearmikey/garageserver/GarageData.kt (read-only snapshot access, column-tolerant across schema 30+, attachments JSON or legacy receiptUri, economy calc)"
     ],
     "display": [
-      "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money, dates)",
-      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages; internal page() shell with top bar + phone navbar Vehicles|Sync|Backups (Nav enum): setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
+      "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money as currency symbol + amount, dates in the chosen format and zone, prefs = DisplayPrefs from settings)",
+      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages; internal page() shell with top bar + phone navbar Vehicles|Sync|Backups|Settings (Nav enum): setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page (Backups) with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
       "src/main/kotlin/com/fearmikey/garageserver/Theme.kt (accent colors: AppAppearance parses appearance.json from the app (backup ZIP root via Ingestor onAppearance, or PUT /api/sync/v1/appearance); AccentPreset = the app's 6 palettes; EffectiveAccent.resolve(setting 'accent' = app|preset id, app appearance) -> roles; ThemeCss builds /theme.css (CSS custom properties for light + dark, [data-v=id] vehicle accents from vehicles.themeColor made AA-readable by VehicleAccent/ColorMath); ThemeService caches it by (setting, stored appearance, current snapshot) and gives content-hash versions for the page shell link; settings keys app_appearance, accent)",
       "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, overridden by the generated /theme.css; accent touches: tonal tile/section icons, tinted top bar and .hero.tinted, trend chart (primary line, tertiary rolling average, inverse-surface tooltip card), [data-v] vehicle accents, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
@@ -61,6 +61,15 @@
       "src/main/kotlin/com/fearmikey/garageserver/SyncEdit.kt (/sync/edit routes: form pages, multipart uploads -> blobs + web-<uuid>.<ext>, delete confirmation, safe back links; EditCtx + rowEditButtons/addButton/oneButton/addBar used by Pages.vehiclePage and Sections tabs)",
       "SyncStore.localIds/idMap (stable dashboard ids, table local_ids) used by SyncMaterializer and EditCtx",
       "src/main/kotlin/com/fearmikey/garageserver/SyncPages.kt (/sync status, devices, conflict log with restore; /sync/edit browser editing of vehicles, service and fuel records; rendered in the shared Pages.page() shell with Nav.SYNC)"
+    ],
+    "settings": [
+      "src/main/kotlin/com/fearmikey/garageserver/Settings.kt (SharedSetting = keys shared with the Garage app (app DataStore names + app defaults + per-key normalize/validation); SettingsSync.merge = per-key LWW for PUT /api/sync/v1/settings (newer wins, tie keeps server, missing on server adopts even updatedAt 0, future updatedAt clamped to now, ignored/rejected); AppCurrency = the app's currency list; VehicleTabs = the app's VehicleTab names; AppSettings = typed getters with app defaults, setFromWeb (stamps now, skips unchanged), server-only time_zone/date_format, units() builder, migrateLegacy (old units/currency settings); DisplayPrefs carried in Units.prefs)",
+      "src/main/kotlin/com/fearmikey/garageserver/SettingsPage.kt (/settings page: cards Units & currency, Appearance, Dashboard, Vehicles, Reminders, Costs, Server & account, Sign-in password; POST /settings per section (CSRF), POST /settings/password (current-password check, rate limited); 'Synced with the Garage app' chips)",
+      "Store.kt shared_settings(key, value, updated_at) table: sharedSetting/sharedSettings/putSharedSetting(s); setUserPassword",
+      "SyncApi.kt GET/PUT /api/sync/v1/settings, /info feature 'settings'",
+      "Costs.kt (Costs.spent with include mods/purchase; Sparkline for the dashboard fuel trend line)",
+      "Sections.kt maintenanceStatus (due-soon windows), DateFact (document window); Pages.kt dateClass(ms, windowDays); SyncEdit.kt newRecordWebDefaults/newRecordSettingDefaults (trip rate, vehicle hiddenTabs)",
+      "Theme mode: Pages.page sets <html data-theme=system|light|dark> from theme_type; app.css and ThemeCss use :root:not([data-theme=light]) inside prefers-color-scheme plus :root[data-theme=dark] blocks"
     ]
   },
   "tests": {
@@ -69,7 +78,8 @@
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",
     "sync": "src/test/kotlin/com/fearmikey/garageserver/SyncTest.kt",
     "trend": "src/test/kotlin/com/fearmikey/garageserver/TrendTest.kt (index spacing, smooth path, padded range/grid, range filter, rolling average, series per metric; DEMO_FILLUPS=64 make_demo_backup.py gives a year of irregular fill-ups)",
-    "theme": "src/test/kotlin/com/fearmikey/garageserver/ThemeTest.kt (appearance.json parsing, accent setting, /theme.css, vehicle color contrast; /opt/data/tools/garage-demo/add_appearance.py adds a demo appearance.json + vehicle colors to a demo backup)"
+    "theme": "src/test/kotlin/com/fearmikey/garageserver/ThemeTest.kt (appearance.json parsing, accent setting, /theme.css, vehicle color contrast; /opt/data/tools/garage-demo/add_appearance.py adds a demo appearance.json + vehicle colors to a demo backup)",
+    "settings": "src/test/kotlin/com/fearmikey/garageserver/SettingsTest.kt (merge rules, normalization, defaults, migration, formatting, due-soon windows, /api/sync/v1/settings auth + merge, settings page render/save/CSRF, password change, dashboard toggles, new-record defaults)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38, 39)",
   "packaging": {
@@ -81,6 +91,7 @@
     "README.md",
     "docs/DESIGN.md",
     "CHANGELOG.md",
-    "AGENTS.md"
+    "AGENTS.md",
+    "docs/SYNC-DESIGN.md (section 6 'Settings': shared keys and merge rules)"
   ]
 }

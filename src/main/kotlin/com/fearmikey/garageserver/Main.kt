@@ -45,7 +45,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.io.File
-import java.time.ZoneId
 import java.util.HexFormat
 
 data class UserSession(val user: String, val csrf: String, val issuedMs: Long)
@@ -73,6 +72,7 @@ fun Application.garageServer(config: Config) {
     // Native libraries (sqlite-jdbc, jansi) unpack here: the root filesystem and /tmp may be read-only or noexec.
     config.tmpDir.mkdirs()
     val store = Store(config.serverDb)
+    val settings = AppSettings(store).also { it.migrateLegacy() }
     fun data(): GarageData? = store.currentSnapshot()?.let { s ->
         File(config.snapshotsDir, s.dir).takeIf { File(it, Ingestor.DB_NAME).isFile }?.let { GarageData(it) }
     }
@@ -128,11 +128,8 @@ fun Application.garageServer(config: Config) {
     val retention = SyncRetention(config, sync) { materializer.requestRebuild(this) }.start(this)
     monitor.subscribe(ApplicationStopping) { watcher?.cancel(); retention.cancel() }
 
-    fun units(): Units = Units(
-        metric = store.setting("units") == "metric",
-        currency = store.setting("currency") ?: "$",
-        zone = runCatching { ZoneId.of(System.getenv("TZ") ?: "") }.getOrDefault(ZoneId.systemDefault()),
-    )
+    // Units, currency, date format and the other display settings (Settings page; partly synced with the app).
+    fun units(): Units = settings.units()
 
     /** The signed-in user, or null after redirecting to login/setup. */
     suspend fun ApplicationCall.user(): UserSession? {
@@ -176,6 +173,7 @@ fun Application.garageServer(config: Config) {
         syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
         syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
+        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) })
 
         get("/setup") {
             if (store.hasUser()) return@get call.respondRedirect("/login")
@@ -318,16 +316,6 @@ fun Application.garageServer(config: Config) {
             if (!call.checkCsrf(s, p["csrf"])) return@post
             call.parameters["id"]?.toLongOrNull()?.let(store::revokeAppPassword)
             call.respondRedirect("/status#app-passwords")
-        }
-
-        post("/settings") {
-            val s = call.user() ?: return@post
-            val p = call.receiveParameters()
-            if (!call.checkCsrf(s, p["csrf"])) return@post
-            store.setSetting("units", if (p["units"] == "metric") "metric" else "imperial")
-            store.setSetting("currency", p["currency"].orEmpty().trim().take(4).ifBlank { "$" })
-            p["accent"]?.let { theme.setAccent(it) }
-            call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode("Settings saved.", "UTF-8"))
         }
 
         get("/export/{kind}.csv") {

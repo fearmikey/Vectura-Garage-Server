@@ -34,19 +34,23 @@ private fun Map<String, Any?>.num(c: String): Double? = (this[c] as? Number)?.to
 private fun Map<String, Any?>.long(c: String): Long? = (this[c] as? Number)?.toLong()
 private fun Map<String, Any?>.date(c: String): Long? = long(c)?.takeIf { it > 0 }
 
-/** A label/value grid that skips empty values; nothing is rendered when all are empty. */
-private fun FlowContent.facts(items: List<Pair<String, String?>>) {
-    val shown = items.filter { !it.second.isNullOrBlank() }
+/** A date shown in a facts grid, with its status (expired / expiring soon / ok). */
+private data class DateFact(val text: String, val status: String) {
+    override fun toString() = text
+}
+
+/** A label/value grid that skips empty values; nothing is rendered when all are empty. Values are text or a [DateFact]. */
+private fun FlowContent.facts(items: List<Pair<String, Any?>>) {
+    val shown = items.filter { !it.second?.toString().isNullOrBlank() }
     if (shown.isEmpty()) return
     div("facts") {
         for ((k, v) in shown) {
-            val soonDays = Regex("\\(in (\\d+) days\\)").find(v!!)?.groupValues?.get(1)?.toIntOrNull()
-            val cls = when {
-                "(expired" in v -> "fact bad"
-                "(due today)" in v || "(due tomorrow)" in v || (soonDays != null && soonDays <= 30) -> "fact soon"
+            val cls = when ((v as? DateFact)?.status) {
+                "bad" -> "fact bad"
+                "soon" -> "fact soon"
                 else -> "fact"
             }
-            div(cls) { span("fact-k") { +k }; span("fact-v") { +v } }
+            div(cls) { span("fact-k") { +k }; span("fact-v") { +v.toString() } }
         }
     }
 }
@@ -65,8 +69,9 @@ private fun FlowContent.imageStrip(files: List<String?>) {
     }
 }
 
-private fun FlowContent.dateFact(label: String, ms: Long?, units: Units): Pair<String, String?> =
-    label to ms?.let { "${units.date(it)} (${dateWord(it)})" }
+/** An expiration date, flagged with the document window from Settings › Reminders. */
+private fun dateFact(label: String, ms: Long?, units: Units): Pair<String, Any?> =
+    label to ms?.let { DateFact("${units.date(it)} (${dateWord(it)})", dateClass(it, units.prefs.documentDays)) }
 
 // ---------------------------------------------------------------- Schedule
 
@@ -77,6 +82,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     val deferredRows = d.rows("maintenance_records", v.id).filter { (it.long("isDeferred") ?: 0) != 0L }
     section("card") {
         div("card-head") { h2 { icon("calendar"); +"Custom intervals" }; addButton(ed, "custom_maintenance_rules") }
+        p("muted small") { +"Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("; a("/settings#reminders") { +"Settings › Reminders" }; +")." }
         p("muted small") { +"The intervals you set in Garage. Garage's built-in schedule for this model is calculated in the app and isn't part of the backup." }
         if (rules.isEmpty()) {
             emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
@@ -95,7 +101,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                             val nextDate = if (last != null && months != null) {
                                 Instant.ofEpochMilli(last.dateMs).atZone(units.zone).plusMonths(months).toInstant().toEpochMilli()
                             } else null
-                            val overdue = (nextMiles != null && odometer >= nextMiles) || (nextDate != null && nextDate < System.currentTimeMillis())
+                            val status = maintenanceStatus(nextMiles, nextDate, odometer, units.prefs)
                             tr {
                                 td {
                                     strong { +task }
@@ -108,7 +114,10 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                                     val parts = listOfNotNull(nextMiles?.let { units.distance(it) }, nextDate?.let { units.date(it) })
                                     if (last == null) span("muted") { +"Do it once to start" }
                                     else if (parts.isEmpty()) +"–"
-                                    else { val text = (if (overdue) "Overdue · " else "") + parts.joinToString(" or "); span(if (overdue) "pill bad" else "pill ok") { +text } }
+                                    else {
+                                        val text = when (status) { "bad" -> "Overdue · "; "soon" -> "Due soon · "; else -> "" } + parts.joinToString(" or ")
+                                        span("pill $status") { +text }
+                                    }
                                 }
                                 if (ed != null) td("actions") { rowEditButtons(ed, "custom_maintenance_rules", r.long("id"), task) }
                             }
@@ -145,6 +154,17 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     }
 }
 
+/**
+ * Status of a service interval like the app's MaintenanceScheduleEngine: overdue once the
+ * odometer or the date reaches it, due soon within the mileage or days window
+ * (Settings › Reminders; the mileage window is in miles like Garage stores it), else ok.
+ */
+internal fun maintenanceStatus(nextMiles: Double?, nextDate: Long?, odometer: Double, prefs: DisplayPrefs, now: Long = System.currentTimeMillis()): String = when {
+    (nextMiles != null && odometer >= nextMiles) || (nextDate != null && now >= nextDate) -> "bad"
+    (nextMiles != null && nextMiles - odometer <= prefs.maintenanceMiles) || (nextDate != null && nextDate - now <= prefs.maintenanceDays * DAY) -> "soon"
+    else -> "ok"
+}
+
 // ---------------------------------------------------------------- Expenses
 
 fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, fuel: List<FuelRecord>, charging: List<ChargingRecord>, units: Units) {
@@ -154,7 +174,8 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
         service.forEach { add(Cost(it.dateMs, "Service", it.cost)) }
         fuel.forEach { add(Cost(it.dateMs, "Fuel", it.totalCost)) }
         charging.forEach { add(Cost(it.dateMs, "Charging", it.totalCost)) }
-        d.rows("modification_records", v.id).forEach { add(Cost(it.date("date"), "Mods", it.num("cost") ?: 0.0)) }
+        // Settings › Costs › Include mods (off by default, like the app).
+        if (units.prefs.includeMods) d.rows("modification_records", v.id).forEach { add(Cost(it.date("date"), "Mods", it.num("cost") ?: 0.0)) }
         d.rows("supply_records", v.id).forEach { add(Cost(it.date("date"), "Supplies", it.num("cost") ?: 0.0)) }
         d.rows("custom_documents", v.id).forEach { add(Cost(null, "Documents", it.num("cost") ?: 0.0)) }
         d.rows("trip_records", v.id).forEach { add(Cost(it.date("startDate"), "Tolls & parking", (it.num("tollExpense") ?: 0.0) + (it.num("parkingExpense") ?: 0.0))) }
@@ -167,12 +188,25 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
         return
     }
     val total = costs.sumOf { it.amount }
+    // Settings › Costs › Include purchase price: counted in the total and the breakdown.
+    val countPurchase = purchase != null && units.prefs.includePurchase
     div("tiles") {
         tile("dollar", "Running costs", units.money(total))
         purchase?.let { tile("car", "Purchase price", units.money(it)) }
-        purchase?.let { tile("trend", "Cost of ownership", units.money(it + total)) }
+        if (countPurchase) tile("trend", "Cost of ownership", units.money(purchase!! + total))
     }
-    val byGroup = costs.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amount } }.entries.sortedByDescending { it.value }
+    val mods = if (units.prefs.includeMods) 0.0 else d.rows("modification_records", v.id).sumOf { it.num("cost") ?: 0.0 }
+    if ((purchase != null && !countPurchase) || mods > 0) p("muted small") {
+        +listOfNotNull(
+            if (purchase != null && !countPurchase) "the purchase price" else null,
+            if (mods > 0) "mods (${units.money(mods)})" else null,
+        ).joinToString(" and ").replaceFirstChar { it.uppercase() }
+        +" aren't counted in the totals. Change it in "
+        a("/settings#costs") { +"Settings › Costs" }
+        +"."
+    }
+    val byGroup = (costs.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amount } } + (if (countPurchase) mapOf("Purchase" to purchase!!) else emptyMap()))
+        .entries.sortedByDescending { it.value }
     section("card") {
         div("card-head") { h2 { icon("dollar"); +"Where the money goes" } }
         breakdown(byGroup.map { it.key to it.value }, units)
@@ -241,8 +275,8 @@ fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
 
 private fun parseLabelValues(json: String): List<Pair<String, String?>> =
     Regex("\\{[^{}]*\\}").findAll(json).mapNotNull { m ->
-        val label = Regex("\"label\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(m.value)?.groupValues?.get(1) ?: return@mapNotNull null
-        val value = Regex("\"value\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(m.value)?.groupValues?.get(1)
+        val label = Regex("\"label\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"").find(m.value)?.groupValues?.get(1) ?: return@mapNotNull null
+        val value = Regex("\"value\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"").find(m.value)?.groupValues?.get(1)
         label.replace("\\\"", "\"") to value?.replace("\\\"", "\"")
     }.filter { it.first.isNotBlank() }.toList()
 
@@ -357,8 +391,8 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
     val custom = d.rows("custom_documents", v.id, "ORDER BY title")
     var any = false
     if (ed != null) div("tab-actions") { oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents") }
-    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, String?>>, images: List<String?> = emptyList(), editId: Long? = null) {
-        if (editId == null && items.all { it.second.isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
+    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null) {
+        if (editId == null && items.all { it.second?.toString().isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
         any = true
         section("card doc") {
             div("card-head") { h2 { icon(iconName); +" $title" }; if (editId != null) rowEditButtons(ed, "custom_documents", editId, title) }
@@ -482,6 +516,11 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
         tile("car", "Trips", trips.size.toString())
         tile("gauge", "Distance", units.distance(trips.sumOf(::dist)))
         tile("dollar", "Not yet reimbursed", units.money(owed), if (owed > 0) "soon" else "")
+    }
+    p("muted small") {
+        +"Each trip keeps the rate it was logged with. New trips start at ${units.money(units.prefs.mileageRate)} per ${if (units.metric) "km" else "mile"} ("
+        a("/settings#costs") { +"Settings › Costs" }
+        +")."
     }
     section("card") {
         div("table-wrap") {

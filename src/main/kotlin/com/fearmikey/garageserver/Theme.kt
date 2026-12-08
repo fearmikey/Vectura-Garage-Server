@@ -242,18 +242,25 @@ internal object VehicleAccent {
 internal object ThemeCss {
     fun build(accent: EffectiveAccent, vehicles: List<Pair<Long, Int>> = emptyList()): String = buildString {
         appendLine("/* Garage Server accent: ${accent.label.filter { it.isLetterOrDigit() || it == ' ' }} (generated) */")
+        // Dark follows the system unless Settings › Appearance picked a mode (<html data-theme>).
         block(":root", accent.light)
         appendLine("@media (prefers-color-scheme: dark) {")
-        block(":root", accent.dark, "  ")
+        block(AUTO_DARK, accent.dark, "  ")
         appendLine("}")
+        block(FORCED_DARK, accent.dark)
         if (!accent.vehicleTheming || vehicles.isEmpty()) return@buildString
         val light = vehicles.map { (id, c) -> id to VehicleAccent.light(c) }
         val dark = vehicles.map { (id, c) -> id to VehicleAccent.dark(c) }
-        light.forEach { (id, t) -> vehicleBlock(id, t, "") }
+        light.forEach { (id, t) -> vehicleBlock("", id, t, "") }
         appendLine("@media (prefers-color-scheme: dark) {")
-        dark.forEach { (id, t) -> vehicleBlock(id, t, "  ") }
+        dark.forEach { (id, t) -> vehicleBlock("$AUTO_DARK ", id, t, "  ") }
         appendLine("}")
+        dark.forEach { (id, t) -> vehicleBlock("$FORCED_DARK ", id, t, "") }
     }
+
+    /** Dark roles apply in system mode on a dark system, and always in dark mode (keep in sync with app.css). */
+    const val AUTO_DARK = ":root:not([data-theme=\"light\"])"
+    const val FORCED_DARK = ":root[data-theme=\"dark\"]"
 
     private fun StringBuilder.block(selector: String, roles: Map<String, String>, indent: String = "") {
         appendLine("$indent$selector {")
@@ -261,8 +268,8 @@ internal object ThemeCss {
         appendLine("$indent}")
     }
 
-    private fun StringBuilder.vehicleBlock(id: Long, t: VehicleAccent.Tones, indent: String) {
-        appendLine("$indent[data-v=\"$id\"] { --v: ${t.accent}; --v-container: ${t.container}; --on-v-container: ${t.onContainer}; }")
+    private fun StringBuilder.vehicleBlock(scope: String, id: Long, t: VehicleAccent.Tones, indent: String) {
+        appendLine("$indent$scope[data-v=\"$id\"] { --v: ${t.accent}; --v-container: ${t.container}; --on-v-container: ${t.onContainer}; }")
     }
 
     /** The phone browser's toolbar color (meta theme-color): the top bar's tinted surface. */
@@ -291,6 +298,8 @@ class ThemeService(private val store: Store, private val vehicles: () -> List<Pa
         val baseVersion: String,
         val barLight: String,
         val barDark: String,
+        /** Settings › Appearance › Theme: "system", "light" or "dark" (shared with the Garage app). */
+        val mode: String = "system",
     )
 
     @Volatile private var cached: Pair<String, Theme>? = null
@@ -299,16 +308,19 @@ class ThemeService(private val store: Store, private val vehicles: () -> List<Pa
 
     fun setting(): String = store.setting(ACCENT_SETTING)?.takeIf { it == EffectiveAccent.FOLLOW_APP || AccentPreset.byId(it) != null } ?: EffectiveAccent.FOLLOW_APP
 
+    fun themeMode(): String = store.sharedSetting(SharedSetting.THEME.key)?.value?.let(SharedSetting.THEME::normalize) ?: SharedSetting.THEME.default
+
     fun current(): Theme {
         val raw = store.setting(APPEARANCE_SETTING)
-        val key = "${setting()}|${raw?.hashCode()}|${store.currentSnapshotId()}"
+        val mode = themeMode()
+        val key = "${setting()}|${raw?.hashCode()}|${store.currentSnapshotId()}|$mode"
         cached?.let { (k, t) -> if (k == key) return t }
         val app = raw?.let { AppAppearance.parse(it, 0, "") }
         val accent = EffectiveAccent.resolve(setting(), app)
         val colors = runCatching { vehicles() }.getOrDefault(emptyList()).mapNotNull { (id, c) -> c?.let { id to it } }
         val base = ThemeCss.build(accent)
         val full = ThemeCss.build(accent, colors)
-        val t = Theme(accent, app, setting(), full, base, hash(full), hash(base), ThemeCss.barColor(accent, false), ThemeCss.barColor(accent, true))
+        val t = Theme(accent, app, setting(), full, base, hash(full), hash(base), ThemeCss.barColor(accent, false), ThemeCss.barColor(accent, true), mode)
         cached = key to t
         return t
     }

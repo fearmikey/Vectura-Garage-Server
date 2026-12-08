@@ -91,6 +91,9 @@ class ThemeTest {
         assertTrue("--on-tertiary-container: #001f23;" in css, css)
         assertTrue("--surface-container: #eceee5;" in css, css)
         assertTrue("@media (prefers-color-scheme: dark)" in css)
+        // Settings › Appearance › Theme forces a mode through <html data-theme>.
+        assertTrue(":root:not([data-theme=\"light\"]) {" in css && ":root[data-theme=\"dark\"] {" in css, css)
+        assertTrue(":root[data-theme=\"dark\"] [data-v=\"3\"]" in css, css)
         assertTrue("--primary: #88d98d;" in css)
         assertTrue("[data-v=\"3\"] { --v: #" in css, css)
         assertFalse("bogus" in css)
@@ -179,12 +182,12 @@ class ThemeTest {
         // Settings: choose a preset, then follow the app again.
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val status = browser.get("/status").bodyAsText()
+        val status = browser.get("/settings").bodyAsText()
         assertTrue("Follow the Garage app" in status && "wallpaper colors" in status, status)
         val csrf = Regex("""name="csrf" value="([^"]+)"""").find(status)!!.groupValues[1]
-        browser.submitForm("/settings", parameters { append("csrf", csrf); append("units", "imperial"); append("currency", "$"); append("accent", "racing_red") })
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "appearance"); append("theme_type", "system"); append("accent", "racing_red") })
         assertTrue("--primary: #b71c1c;" in browser.get("/theme.css").bodyAsText())
-        browser.submitForm("/settings", parameters { append("csrf", csrf); append("units", "imperial"); append("currency", "$"); append("accent", "app") })
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "appearance"); append("theme_type", "system"); append("accent", "app") })
         assertTrue("--primary: #1b6c2f;" in browser.get("/theme.css").bodyAsText())
     }
 

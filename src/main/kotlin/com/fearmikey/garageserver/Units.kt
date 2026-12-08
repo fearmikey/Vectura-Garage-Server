@@ -5,10 +5,23 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Display formatting. Garage stores miles and US gallons; [metric] converts for display. */
-data class Units(val metric: Boolean, val currency: String, val zone: ZoneId = ZoneId.systemDefault()) {
-    private val dateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
-    private val dateTimeFmt = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.US)
+/**
+ * Display formatting. Garage stores miles and US gallons; [metric] shows km and liters, and
+ * [ukMixed] (the app's "UK mixed" units) shows miles, liters and UK (imperial-gallon) mpg.
+ * [currency] is the symbol of [currencyCode] (the app's AppCurrency list), written before the
+ * amount like the app does. [prefs] carries the other display settings pages need.
+ */
+data class Units(
+    val metric: Boolean,
+    val currency: String,
+    val zone: ZoneId = ZoneId.systemDefault(),
+    val currencyCode: String = AppCurrency.fromLegacySymbol(currency).code,
+    val datePattern: String = DATE_FORMATS.first().first,
+    val prefs: DisplayPrefs = DisplayPrefs(),
+    val ukMixed: Boolean = false,
+) {
+    private val dateFmt = DateTimeFormatter.ofPattern(datePattern, Locale.US)
+    private val dateTimeFmt = DateTimeFormatter.ofPattern("$datePattern h:mm a", Locale.US)
 
     fun date(ms: Long): String = dateFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
     fun dateTime(ms: Long): String = dateTimeFmt.format(Instant.ofEpochMilli(ms).atZone(zone))
@@ -16,29 +29,41 @@ data class Units(val metric: Boolean, val currency: String, val zone: ZoneId = Z
     fun distance(miles: Double): String =
         if (metric) "%,.0f km".format(Locale.US, miles * KM_PER_MILE) else "%,.0f mi".format(Locale.US, miles)
 
+    /** Volumes are shown (and entered) in liters: metric and UK mixed. */
+    val liters: Boolean get() = metric || ukMixed
+
     fun volume(gallons: Double): String =
-        if (metric) "%,.2f L".format(Locale.US, gallons * L_PER_GAL) else "%,.3f gal".format(Locale.US, gallons)
+        if (liters) "%,.2f L".format(Locale.US, gallons * L_PER_GAL) else "%,.3f gal".format(Locale.US, gallons)
 
-    fun economy(mpg: Double): String =
-        if (metric) "%.1f L/100 km".format(Locale.US, 100.0 / (mpg * KM_PER_MILE / L_PER_GAL)) else "%.1f mpg".format(Locale.US, mpg)
+    fun economy(mpg: Double): String = when {
+        metric -> "%.1f L/100 km".format(Locale.US, 100.0 / (mpg * KM_PER_MILE / L_PER_GAL))
+        ukMixed -> "%.1f mpg".format(Locale.US, mpg * US_TO_UK_MPG)
+        else -> "%.1f mpg".format(Locale.US, mpg)
+    }
 
-    /** Economy as the number people read in this system (mpg, or L/100 km where lower is better). */
-    fun economyReading(mpg: Double): Double = if (metric) 100.0 / (mpg * KM_PER_MILE / L_PER_GAL) else mpg
+    /** Economy as the number people read in this system (mpg, UK mpg, or L/100 km where lower is better). */
+    fun economyReading(mpg: Double): Double = when {
+        metric -> 100.0 / (mpg * KM_PER_MILE / L_PER_GAL)
+        ukMixed -> mpg * US_TO_UK_MPG
+        else -> mpg
+    }
     val economyUnit: String get() = if (metric) "L/100 km" else "mpg"
     val distanceUnit: String get() = if (metric) "km" else "mi"
-    val volumeUnit: String get() = if (metric) "L" else "gal"
+    val volumeUnit: String get() = if (liters) "L" else "gal"
     fun distanceValue(miles: Double): Double = if (metric) miles * KM_PER_MILE else miles
-    fun volumeValue(gallons: Double): Double = if (metric) gallons * L_PER_GAL else gallons
+    fun volumeValue(gallons: Double): Double = if (liters) gallons * L_PER_GAL else gallons
     /** Unit prices (per mile, per gallon) with 3 decimals, like the Garage app's trend card. */
     fun money3(v: Double): String = currency + "%,.3f".format(Locale.US, v)
 
     fun money(v: Double): String = currency + "%,.2f".format(Locale.US, v)
 
     fun pricePerVolume(totalCost: Double, gallons: Double): String =
-        if (gallons <= 0) "–" else if (metric) money(totalCost / (gallons * L_PER_GAL)) + "/L" else money(totalCost / gallons) + "/gal"
+        if (gallons <= 0) "–" else if (liters) money(totalCost / (gallons * L_PER_GAL)) + "/L" else money(totalCost / gallons) + "/gal"
 
     companion object {
         const val KM_PER_MILE = 1.609344
         const val L_PER_GAL = 3.785411784
+        /** US mpg -> UK mpg, the same factor as the app's UnitConverter.US_MPG_TO_UK_MPG_FACTOR. */
+        const val US_TO_UK_MPG = 1.20095
     }
 }

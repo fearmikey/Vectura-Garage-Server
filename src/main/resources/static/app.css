@@ -61,8 +61,10 @@
   color-scheme: light;
 }
 
+/* Dark: follows the system, unless Settings › Appearance picked light or dark (<html data-theme>).
+ * The forced-dark block repeats the same values; keep both (and ThemeCss in Theme.kt) in sync. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --primary: #b9c3ff;
     --on-primary: #001e8c;
     --primary-container: #1f3bbf;
@@ -101,6 +103,46 @@
     --on-success-container: #a5f0a9;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --primary: #b9c3ff;
+  --on-primary: #001e8c;
+  --primary-container: #1f3bbf;
+  --on-primary-container: #dde1ff;
+  --secondary: #c5c6de;
+  --on-secondary: #2e3042;
+  --secondary-container: #44475a;
+  --on-secondary-container: #e1e1f9;
+  --tertiary: #e7b9d5;
+  --on-tertiary: #46263b;
+  --tertiary-container: #5e3c52;
+  --on-tertiary-container: #ffd7ee;
+
+  --surface: #121318;
+  --surface-dim: #121318;
+  --surface-container-lowest: #0d0e13;
+  --surface-container-low: #1b1b21;
+  --surface-container: #1f1f25;
+  --surface-container-high: #292a2f;
+  --surface-container-highest: #34343a;
+  --on-surface: #e4e1e9;
+  --on-surface-variant: #c6c5d0;
+  --outline: #90909a;
+  --outline-variant: #46464f;
+  --inverse-surface: #e4e1e9;
+  --inverse-on-surface: #303036;
+
+  --error: #ffb4ab;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+  --warning: #f4bf48;
+  --warning-container: #5d4200;
+  --on-warning-container: #ffdea6;
+  --success: #8bd88f;
+  --success-container: #1e4d21;
+  --on-success-container: #a5f0a9;
+  color-scheme: dark;
 }
 
 /* ------------------------------------------------------------ base */
@@ -283,7 +325,8 @@ a.tile:hover { text-decoration: none; }
 /* ------------------------------------------------------------ service records */
 .records { display: flex; flex-direction: column; gap: .5rem; }
 .record { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: .9rem; align-items: start; padding: .8rem; border-radius: var(--shape-md); background: var(--surface-container-lowest); }
-@media (prefers-color-scheme: dark) { .record { background: var(--surface-container-high); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .record { background: var(--surface-container-high); } }
+:root[data-theme="dark"] .record { background: var(--surface-container-high); }
 .record-date { display: flex; flex-direction: column; align-items: center; padding: .35rem 0; border-radius: var(--shape-sm); background: var(--primary-container); color: var(--on-primary-container); line-height: 1.15; }
 .record-date .m { font-size: .7rem; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
 .record-date .d { font-size: 1.2rem; font-weight: 500; }
@@ -417,7 +460,8 @@ svg.meter .fill { fill: var(--primary); }
 /* ------------------------------------------------------------ facts (label/value grids) */
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5rem; }
 .fact { display: flex; flex-direction: column; gap: .1rem; padding: .6rem .75rem; border-radius: var(--shape-md); background: var(--surface-container-lowest); }
-@media (prefers-color-scheme: dark) { .fact { background: var(--surface-container-high); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fact { background: var(--surface-container-high); } }
+:root[data-theme="dark"] .fact { background: var(--surface-container-high); }
 .fact-k { color: var(--on-surface-variant); font-size: .78rem; font-weight: 500; letter-spacing: .02em; }
 .fact-v { font-weight: 500; word-break: break-word; white-space: pre-wrap; }
 .fact.bad { background: var(--error-container); color: var(--on-error-container); }
@@ -482,7 +526,8 @@ input[type=file] { min-height: 0; border: 0; padding: 0; }
   padding: 1.4rem 1rem; border: 1px dashed var(--outline); border-radius: var(--shape-lg); background: var(--surface-container-lowest);
   color: var(--on-surface-variant); cursor: pointer; transition: border-color .12s, background .12s; font-weight: 400;
 }
-@media (prefers-color-scheme: dark) { .dropzone { background: var(--surface-container); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dropzone { background: var(--surface-container); } }
+:root[data-theme="dark"] .dropzone { background: var(--surface-container); }
 .dropzone:hover { border-color: var(--primary); }
 .dropzone:focus-within { border-color: var(--primary); border-style: solid; }
 .dropzone strong { color: var(--on-surface); font-weight: 500; }
@@ -524,7 +569,8 @@ form.has-file .dropzone { border-color: var(--primary); border-style: solid; }
 /* Lists (app passwords, backups, recalls) */
 .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .85rem; border-radius: var(--shape-md); background: var(--surface-container-lowest); flex-wrap: wrap; }
-@media (prefers-color-scheme: dark) { .rows li { background: var(--surface-container-high); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rows li { background: var(--surface-container-high); } }
+:root[data-theme="dark"] .rows li { background: var(--surface-container-high); }
 .rows li.current { box-shadow: inset 0 0 0 2px var(--primary); }
 .row-main { display: flex; flex-direction: column; min-width: 0; }
 .row-main .muted { font-size: .85rem; }
@@ -762,3 +808,35 @@ body.auth {
 .accent-now .swatches svg { display: block; }
 .accent-now circle { stroke: var(--outline-variant); stroke-width: 1; }
 @media (forced-colors: active) { .vcard-title::before { background: CanvasText; } }
+
+/* ------------------------------------------------------------ settings page */
+.sync-note { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .85rem 1rem; margin-bottom: 1rem; border-radius: var(--shape-md); background: var(--surface-container-low); border: 1px solid var(--outline-variant); }
+.sync-note p { margin: 0; flex: 1; min-width: 240px; }
+.sync-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 24px; padding: 0 .6rem; border-radius: var(--shape-full); background: var(--secondary-container); color: var(--on-secondary-container); font-size: .75rem; font-weight: 500; white-space: nowrap; align-self: flex-start; }
+.sync-chip .icon { width: 14px; height: 14px; }
+.card-head .sync-chip { align-self: center; }
+.settings-card .card-head { flex-wrap: wrap; row-gap: .4rem; }
+.settings-nav { margin: 0 0 1rem; }
+.settings-page main.container { max-width: 980px; }
+.settings-card .form-grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+.field-head { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; }
+.accent-pick select { max-width: 420px; }
+.settings-card { scroll-margin-top: 5rem; }
+#password { scroll-margin-top: 5rem; }
+.form-grid > .wide { grid-column: 1 / -1; }
+.form-grid > p.wide { margin: 0; }
+.check-field.toggle { align-items: flex-start; min-height: 0; padding: .35rem 0; }
+.check-field.toggle input { margin-top: .15rem; flex: none; }
+.toggle-text { display: flex; flex-direction: column; gap: .15rem; }
+.toggle-text strong { font-weight: 500; color: var(--on-surface); }
+.tab-picks { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tab-picks legend { padding: 0; font-weight: 500; font-size: .875rem; color: var(--on-surface-variant); }
+.tab-picks .hint { margin: .25rem 0 .5rem; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 1rem; }
+.accent-now { margin-top: .5rem; }
+
+/* fuel trend line on dashboard vehicle cards (Settings › Dashboard) */
+.vcard-spark { margin-top: .1rem; line-height: 0; }
+.spark { width: 100%; max-width: 160px; height: 32px; }
+.spark-line { stroke: var(--v, var(--tertiary)); }
+.spark-dot { fill: var(--v, var(--tertiary)); }
