@@ -327,7 +327,7 @@ a.tile:hover { text-decoration: none; }
 .datelist li.bad .dot-status { background: var(--error); }
 
 /* ------------------------------------------------------------ tables */
-.table-wrap { overflow-x: auto; margin: 0 -.25rem; padding: 0 .25rem; }
+.table-wrap { overflow-x: auto; margin: 0 -.25rem; padding: 0 .25rem; position: relative; } /* relative: keeps .sr-only cells inside the scroll box on phones */
 table.data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.data th { text-align: left; color: var(--on-surface-variant); font-size: .8rem; font-weight: 500; padding: .6rem; border-bottom: 1px solid var(--outline-variant); white-space: nowrap; }
 table.data td { padding: .65rem .6rem; border-bottom: 1px solid var(--outline-variant); }
@@ -336,29 +336,73 @@ table.data tbody tr:hover { background: var(--surface-container); }
 .num, table.data th.num { text-align: right; white-space: nowrap; }
 
 /* ------------------------------------------------------------ chart */
-.chart-box { container-type: inline-size; }
-svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+/* Drawn like the Garage app's TrendChart: smooth accent line with a soft gradient, a fainter
+ * tertiary rolling average, a dashed average guide, hollow error-colored outliers. */
+.chart-box { container-type: inline-size; position: relative; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
 svg.chart.narrow { display: none; }
 @container (max-width: 620px) {
   svg.chart.wide { display: none; }
   svg.chart.narrow { display: block; }
 }
-svg.chart .grid { stroke: var(--outline-variant); stroke-width: 1; }
-svg.chart .axis { stroke: var(--outline); stroke-width: 1; }
-svg.chart .tick { stroke: var(--outline); }
-svg.chart .ylab, svg.chart .xlab { fill: var(--on-surface-variant); font-size: 12px; font-family: var(--font); font-variant-numeric: tabular-nums; }
+svg.chart:focus { outline: none; }
+svg.chart:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--shape-xs); }
+svg.chart .grid { stroke: var(--outline-variant); stroke-width: 1; opacity: .5; }
+svg.chart .axis { stroke: var(--outline-variant); stroke-width: 1; }
+svg.chart .tick { stroke: var(--outline-variant); }
+svg.chart .ylab, svg.chart .xlab { fill: var(--on-surface-variant); font-size: 12px; font-family: var(--font); font-variant-numeric: tabular-nums; opacity: .85; }
 svg.chart .unit { fill: var(--on-surface-variant); font-size: 12px; font-weight: 500; font-family: var(--font); }
-svg.chart .trend { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-svg.chart .pt { fill: var(--surface-container-low); stroke: var(--tertiary); stroke-width: 2; cursor: help; opacity: .85; }
-svg.chart .pt:hover { fill: var(--tertiary); opacity: 1; }
-svg.chart .pt.out { stroke: var(--warning); stroke-dasharray: 2 2; opacity: 1; }
-svg.chart .avg { stroke: var(--secondary); stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .7; }
+svg.chart .g0 { stop-color: var(--primary); stop-opacity: .24; }
+svg.chart .g1 { stop-color: var(--primary); stop-opacity: 0; }
+svg.chart .line { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+svg.chart .roll { fill: none; stroke: var(--tertiary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .6; }
+svg.chart .avg { stroke: var(--outline); stroke-width: 1; stroke-dasharray: 4 4; }
+svg.chart .cross { stroke: var(--outline); stroke-width: 1; }
+svg.chart .pt { fill: var(--primary); stroke: none; }
+svg.chart .pt.faint { fill-opacity: 0; }
+svg.chart .line.thin { stroke-width: 2; }
+svg.chart .pt.last { fill: var(--primary); stroke: var(--surface-container-low); stroke-width: 2; }
+svg.chart .pt.out { fill: var(--surface-container-low); stroke: var(--error); stroke-width: 1.75; }
+svg.chart .sel { fill: var(--primary); stroke: var(--surface-container-low); stroke-width: 2.5; pointer-events: none; }
+svg.chart .sel.out { fill: var(--surface-container-low); stroke: var(--error); stroke-width: 2; }
+/* Tooltip card (inverse surface, like the app's), positioned by app.js through CSSOM. */
+.chart-tip {
+  position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; max-width: 220px;
+  padding: .4rem .65rem; border-radius: var(--shape-sm); box-shadow: var(--elev-2);
+  background: var(--inverse-surface); color: var(--inverse-on-surface);
+  font-size: .78rem; line-height: 1.35; white-space: nowrap;
+}
+.chart-tip[hidden] { display: none; }
+.chart-tip .tip-value { display: block; font-size: .95rem; font-weight: 600; }
+.chart-tip .tip-detail { display: block; opacity: .9; }
+.chart-tip .tip-out { display: block; font-weight: 600; color: var(--error-container); }
+.trend-head { flex-wrap: wrap; }
+.trend-latest { display: inline-flex; align-items: center; gap: .5rem; font-variant-numeric: tabular-nums; }
+.trend-latest strong { font-weight: 600; }
+.delta { font-size: .75rem; font-weight: 500; padding: .1rem .4rem; border-radius: var(--shape-xs); white-space: nowrap; }
+.delta.good { background: var(--primary-container); color: var(--on-primary-container); }
+.delta.bad { background: var(--error-container); color: var(--on-error-container); }
+.trend-controls { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .6rem; }
+.trend-controls .filters { margin: 0; }
+.seg { display: flex; width: 100%; max-width: 520px; border: 1px solid var(--outline); border-radius: var(--shape-full); overflow: hidden; }
+.seg-btn { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 40px; padding: 0 .6rem; color: var(--on-surface); font-size: .85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--outline); }
+.seg-btn:hover { text-decoration: none; }
+.seg-btn.active { background: var(--secondary-container); color: var(--on-secondary-container); }
+.seg-btn.active::before { content: "✓"; font-size: .8rem; }
+.trend-footer { display: flex; justify-content: space-between; gap: .5rem; color: var(--on-surface-variant); font-size: .78rem; margin-top: .3rem; font-variant-numeric: tabular-nums; }
 .chart-legend { display: flex; gap: .4rem 1.1rem; flex-wrap: wrap; color: var(--on-surface-variant); font-size: .82rem; margin-top: .6rem; }
 .chart-legend span { display: inline-flex; align-items: center; gap: .45rem; }
+.chart-legend .chart-hint[hidden] { display: none; }
 .lg-line { width: 18px; height: 3px; border-radius: 2px; background: var(--primary); display: inline-block; }
-.lg-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--tertiary); display: inline-block; }
-.lg-avg { width: 18px; border-top: 2px dashed var(--secondary); display: inline-block; }
-.lg-out { width: 10px; height: 10px; border-radius: 50%; border: 2px dashed var(--warning); display: inline-block; }
+.lg-roll { width: 18px; height: 2px; border-radius: 2px; background: var(--tertiary); opacity: .7; display: inline-block; }
+.lg-avg { width: 18px; border-top: 1.5px dashed var(--outline); display: inline-block; }
+.lg-out { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--error); display: inline-block; }
+@media (forced-colors: active) {
+  svg.chart .line, svg.chart .roll { stroke: CanvasText; }
+  svg.chart .pt, svg.chart .sel { fill: CanvasText; }
+  .seg-btn.active { outline: 2px solid Highlight; }
+}
 
 /* Cost breakdown: label, value and a primary meter per row (SVG width, no inline styles). */
 .meters { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }

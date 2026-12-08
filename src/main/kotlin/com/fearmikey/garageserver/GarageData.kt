@@ -63,8 +63,11 @@ data class ChargingRecord(
 
 data class Expiration(val label: String, val dateMs: Long)
 
-/** One fill-up's economy: miles per US gallon since the previous full tank. */
-data class EconomyPoint(val dateMs: Long, val mpg: Double)
+/**
+ * One fill-up's economy: miles per US gallon since the previous full tank, plus the distance,
+ * fuel and money that tank covered (partial fills in between included).
+ */
+data class EconomyPoint(val dateMs: Long, val mpg: Double, val miles: Double = 0.0, val gallons: Double = 0.0, val cost: Double = 0.0)
 
 /**
  * Read-only access to one Garage snapshot (`garage.db` as written by the app's backup).
@@ -238,10 +241,13 @@ class GarageData(private val dir: File) : AutoCloseable {
          * Fill-ups whose economy is more than 60% away from the median: usually a missed
          * fill-up or a typo. They stay in the log but are left out of averages and best/worst.
          */
-        fun isUnusual(points: List<EconomyPoint>): List<Boolean> {
-            if (points.isEmpty()) return emptyList()
-            val median = points.map { it.mpg }.sorted()[points.size / 2]
-            return points.map { it.mpg > median * 1.6 || it.mpg < median / 1.6 }
+        fun isUnusual(points: List<EconomyPoint>): List<Boolean> = isUnusualValue(points.map { it.mpg })
+
+        /** The same rule for any positive series (e.g. fuel prices): more than 60% from the median. */
+        fun isUnusualValue(values: List<Double>): List<Boolean> {
+            if (values.isEmpty()) return emptyList()
+            val median = values.sorted()[values.size / 2]
+            return values.map { it > median * 1.6 || it < median / 1.6 }
         }
 
         /** The usual fill-ups (see [isUnusual]); all of them when every value looks unusual. */
@@ -256,17 +262,20 @@ class GarageData(private val dir: File) : AutoCloseable {
             val out = mutableListOf<EconomyPoint>()
             var lastFull: FuelRecord? = null
             var gallonsSince = 0.0
+            var costSince = 0.0
             for (r in sorted) {
                 if (lastFull == null) {
                     if (r.fullTank) lastFull = r
                     continue
                 }
                 gallonsSince += r.gallons
+                costSince += r.totalCost
                 if (r.fullTank) {
                     val dist = r.miles - lastFull.miles
-                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince)
+                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince, dist, gallonsSince, costSince)
                     lastFull = r
                     gallonsSince = 0.0
+                    costSince = 0.0
                 }
             }
             return out.sortedBy { it.dateMs }

@@ -1,4 +1,5 @@
-// Garage Server: the only script. Show/hide toggles for password fields.
+// Garage Server: the only script. Show/hide toggles for password fields, upload progress and
+// the trend chart tooltip.
 // Loaded from /static (Content-Security-Policy allows scripts from this server only).
 document.addEventListener("DOMContentLoaded", () => {
   for (const btn of document.querySelectorAll("button.eye")) {
@@ -24,6 +25,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   setupUploadProgress();
+  for (const box of document.querySelectorAll(".chart-box")) setupTrendChart(box);
 });
 
 /**
@@ -112,3 +114,128 @@ function setupUploadProgress() {
   }
 }
 
+
+/**
+ * Trend chart tooltip, like the Garage app's: hover, tap or drag over the chart to select the
+ * nearest fill-up (points are spaced evenly by index, so "nearest" is a division), shows a
+ * crosshair and a tooltip card; Left/Right/Home/End move it from the keyboard and Escape hides it.
+ * Point data comes from data-* attributes on each <circle>; positions are set through CSSOM
+ * (el.style), which the Content-Security-Policy allows. Without JavaScript each point keeps its
+ * SVG <title>.
+ */
+function setupTrendChart(box) {
+  const tip = box.querySelector(".chart-tip");
+  const live = box.querySelector(".chart-live");
+  const svgs = box.querySelectorAll("svg.chart.trend");
+  if (!tip || !svgs.length) return;
+  const hint = box.parentElement && box.parentElement.querySelector(".chart-hint");
+  if (hint) hint.hidden = false;
+
+  for (const svg of svgs) {
+    const pts = Array.from(svg.querySelectorAll("circle.pt"));
+    if (pts.length < 2) continue;
+    // Our card replaces the native tooltip; two at once would overlap.
+    for (const t of svg.querySelectorAll("circle.pt > title")) t.remove();
+    const cross = svg.querySelector(".cross");
+    const sel = svg.querySelector(".sel");
+    const W = parseFloat(svg.dataset.w);
+    const left = parseFloat(svg.dataset.left);
+    const right = parseFloat(svg.dataset.right);
+    const plotTop = parseFloat(svg.dataset.pt);
+    const plotBottom = parseFloat(svg.dataset.pb);
+    let current = -1;
+    let pinned = false; // touch selections stay until the next tap outside
+
+    svg.setAttribute("tabindex", "0");
+    svg.setAttribute("aria-label", svg.getAttribute("aria-label") + ". Use the arrow keys to read each fill-up.");
+
+    const nearest = (clientX) => {
+      const r = svg.getBoundingClientRect();
+      const x = (clientX - r.left) * W / r.width;
+      const step = (right - left) / (pts.length - 1);
+      return Math.max(0, Math.min(pts.length - 1, Math.round((x - left) / step)));
+    };
+
+    const show = (i) => {
+      if (i === current) return;
+      current = i;
+      const p = pts[i];
+      const cx = parseFloat(p.getAttribute("cx"));
+      const cy = parseFloat(p.getAttribute("cy"));
+      const out = p.dataset.out === "1";
+      cross.setAttribute("x1", cx);
+      cross.setAttribute("x2", cx);
+      cross.setAttribute("visibility", "visible");
+      sel.setAttribute("cx", cx);
+      sel.setAttribute("cy", cy);
+      sel.setAttribute("r", out ? "6" : "5.5");
+      sel.classList.toggle("out", out);
+      sel.setAttribute("visibility", "visible");
+
+      tip.replaceChildren();
+      const line = (cls, text) => {
+        const s = document.createElement("span");
+        s.className = cls;
+        s.textContent = text;
+        tip.appendChild(s);
+      };
+      line("tip-date", p.dataset.date);
+      line("tip-value", p.dataset.value);
+      if (p.dataset.detail) line("tip-detail", p.dataset.detail);
+      if (out) line("tip-out", "Unusual reading, left out of averages");
+      tip.hidden = false;
+
+      // Put the card beside the crosshair (on the side with more room) and in the half away from
+      // the point, so it never covers the selected point; keep it inside the chart.
+      const br = box.getBoundingClientRect();
+      const sr = svg.getBoundingClientRect();
+      const scale = sr.width / W;
+      const px = sr.left - br.left + cx * scale;
+      const tw = tip.offsetWidth;
+      const th = tip.offsetHeight;
+      const x = Math.max(0, Math.min(br.width - tw, px < br.width / 2 ? px + 12 : px - tw - 12));
+      const top = sr.top - br.top;
+      const y = (cy > (plotTop + plotBottom) / 2) ? top + 4 : Math.max(top, top + plotBottom * scale - th - 4);
+      tip.style.left = Math.round(x) + "px";
+      tip.style.top = Math.round(y) + "px";
+
+      if (live) {
+        live.textContent = p.dataset.date + ": " + p.dataset.value +
+          (p.dataset.detail ? ", " + p.dataset.detail : "") + (out ? ". Unusual reading, left out of averages." : "") +
+          " (" + (i + 1) + " of " + pts.length + ")";
+      }
+    };
+
+    const hide = () => {
+      current = -1;
+      pinned = false;
+      tip.hidden = true;
+      cross.setAttribute("visibility", "hidden");
+      sel.setAttribute("visibility", "hidden");
+    };
+
+    svg.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch" && !pinned) return;
+      show(nearest(e.clientX));
+    });
+    svg.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse") pinned = true;
+      show(nearest(e.clientX));
+    });
+    svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(); });
+    document.addEventListener("pointerdown", (e) => { if (pinned && !svg.contains(e.target)) hide(); });
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("keydown", (e) => {
+      let i = current;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") i = current < 0 ? pts.length - 1 : Math.min(pts.length - 1, current + 1);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowDown") i = current < 0 ? pts.length - 1 : Math.max(0, current - 1);
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = pts.length - 1;
+      else if (e.key === "Escape") { hide(); return; }
+      else return;
+      e.preventDefault();
+      show(i);
+    });
+    window.addEventListener("resize", () => { if (current >= 0) { const i = current; current = -1; show(i); } });
+  }
+}

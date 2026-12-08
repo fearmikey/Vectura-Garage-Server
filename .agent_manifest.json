@@ -31,7 +31,7 @@
       "src/main/kotlin/com/fearmikey/garageserver/Pages.kt (kotlinx.html pages; internal page() shell with top bar + phone navbar Vehicles|Sync|Backups (Nav enum): setup, login, dashboard with tiles/vehicle cards/coming-up, vehicle page with tabs overview|service|fuel|charging|... via ?tab=, service search ?q= and category ?cat=, status page with backupStatusCard (#backup-status: the slot for future sync details) and statusLine chip; shared tile(), emptyState(), ageWord()/freshnessClass()/sourceLabel())",
       "src/main/kotlin/com/fearmikey/garageserver/Icons.kt (inline Feather-style SVG icons, static strings)",
       "src/main/kotlin/com/fearmikey/garageserver/Theme.kt (accent colors: AppAppearance parses appearance.json from the app (backup ZIP root via Ingestor onAppearance, or PUT /api/sync/v1/appearance); AccentPreset = the app's 6 palettes; EffectiveAccent.resolve(setting 'accent' = app|preset id, app appearance) -> roles; ThemeCss builds /theme.css (CSS custom properties for light + dark, [data-v=id] vehicle accents from vehicles.themeColor made AA-readable by VehicleAccent/ColorMath); ThemeService caches it by (setting, stored appearance, current snapshot) and gives content-hash versions for the page shell link; settings keys app_appearance, accent)",
-      "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, overridden by the generated /theme.css; accent touches: tonal tile/section icons, tinted top bar and .hero.tinted, tertiary chart dots, [data-v] vehicle accents, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
+      "src/main/resources/static/app.css (Material 3 tokens from the Garage app's Garage Blue palette, overridden by the generated /theme.css; accent touches: tonal tile/section icons, tinted top bar and .hero.tinted, trend chart (primary line, tertiary rolling average, inverse-surface tooltip card), [data-v] vehicle accents, light/dark via prefers-color-scheme, tonal surfaces, button hierarchy .btn.filled|tonal|outlined|text, .state hover/focus layers, phone bottom navigation bar below 640 px, chart wide/narrow container query), static/logo.png and favicon.png (from the Garage app icon)",
       "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
     ],
     "export": [
@@ -44,7 +44,10 @@
       "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
     ],
     "chart": [
-      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (EconomyChart.svg(points, units, WIDE|NARROW): nice-scale gridlines, date ticks, 3-fill rolling trend, tooltips, outliers via GarageData.isUnusual/typical; both drawings are emitted and CSS picks one by card width)"
+      "src/main/kotlin/com/fearmikey/garageserver/Trend.kt (pure trend data like the app's FuelTrends.kt: TrendMetric economy|cost|price (?metric=), TrendRange last 10|6 mo|1 yr|all (?range=), Trend.fuel() flags outliers (GarageData.isUnusual/isUnusualValue) and the trailing 3-fill rolling average over the whole history, then trims to the range; geometry helpers xAt/nearestIndex (index spacing), paddedRange, gridValues, smoothPath (horizontal-midpoint cubics, no Y overshoot))",
+      "src/main/kotlin/com/fearmikey/garageserver/Chart.kt (TrendChart.svg(series, units, WIDE|NARROW, unitLabel), drawn like the app's TrendChart: points spaced by index, smooth primary line + gradient fill, tertiary rolling average, dashed average, hollow error outliers clamped to the edge, data-* per point for the tooltip, <title> fallback without JS; both drawings are emitted and CSS picks one by card width)",
+      "src/main/kotlin/com/fearmikey/garageserver/Pages.kt fuelTrendCard()/trendChart() (headline with latest value and change chip, metric segmented links, range chips, chart, footer first/avg/last date, legend)",
+      "src/main/resources/static/app.js setupTrendChart() (tooltip card + crosshair on pointer hover/touch drag, arrow keys/Home/End/Escape on the focusable SVG, aria-live text; positions via CSSOM)"
     ],
     "two_way_sync": [
       "docs/SYNC-DESIGN.md (design, owner-approved Dec 7, 2026)",
@@ -65,6 +68,7 @@
     "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",
     "sync": "src/test/kotlin/com/fearmikey/garageserver/SyncTest.kt",
+    "trend": "src/test/kotlin/com/fearmikey/garageserver/TrendTest.kt (index spacing, smooth path, padded range/grid, range filter, rolling average, series per metric; DEMO_FILLUPS=64 make_demo_backup.py gives a year of irregular fill-ups)",
     "theme": "src/test/kotlin/com/fearmikey/garageserver/ThemeTest.kt (appearance.json parsing, accent setting, /theme.css, vehicle color contrast; /opt/data/tools/garage-demo/add_appearance.py adds a demo appearance.json + vehicle colors to a demo backup)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38, 39)",

@@ -444,6 +444,7 @@ fun HTML.vehiclePage(
     category: String = "",
     edit: ((String) -> EditCtx)? = null,
     msg: String? = null,
+    trend: TrendQuery = TrendQuery(),
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -520,7 +521,7 @@ fun HTML.vehiclePage(
     when (current) {
         "service" -> serviceTab(v, service, units, query, category, ed)
         "schedule" -> scheduleTab(d, v, service, odometer, units, ed)
-        "fuel" -> fuelTab(fuel, economy, units, ed)
+        "fuel" -> fuelTab(v, fuel, economy, units, trend, ed)
         "charging" -> chargingTab(charging, units, ed)
         "expenses" -> expensesTab(d, v, service, fuel, charging, units)
         "specs" -> specsTab(d, v, ed)
@@ -562,7 +563,7 @@ fun HTML.vehiclePage(
                             h2 { icon("trend"); +"Fuel economy" }
                             a("/vehicles/${v.id}?tab=fuel", classes = "more state") { +"Fuel log"; icon("chevron", "icon sm") }
                         }
-                        economyChartWithLegend(economy, units)
+                        trendChart(Trend.fuel(TrendMetric.ECONOMY, TrendRange.DEFAULT, fuel, economy, units), units, TrendMetric.ECONOMY)
                     }
                 }
             }
@@ -645,7 +646,7 @@ private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: 
     }
 }
 
-private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, ed: EditCtx? = null) {
+private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery, ed: EditCtx? = null) {
     if (ed != null) div("tab-actions") { addButton(ed, "fuel_records") }
     if (fuel.isEmpty()) {
         section("card") { emptyState("fuel", "No fill-ups yet") }
@@ -658,10 +659,7 @@ private fun FlowContent.fuelTab(fuel: List<FuelRecord>, economy: List<EconomyPoi
         tile("alert", "Worst", units.economy(usual.minOf { it.mpg }), "bad")
         tile("dollar", "Total", units.money(fuel.sumOf { it.totalCost }))
     }
-    if (economy.size >= 2) section("card") {
-        div("card-head") { h2 { icon("trend"); +"Economy over time" } }
-        economyChartWithLegend(economy, units)
-    }
+    if (economy.size >= 2 || fuel.size >= 2) fuelTrendCard(v, fuel, economy, units, trend)
     section("card") {
         div("card-head") { h2 { icon("fuel"); +"Fill-ups" } }
         val mpgByDate = economy.associateBy { it.dateMs }
@@ -717,16 +715,88 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
     }
 }
 
-private fun FlowContent.economyChartWithLegend(economy: List<EconomyPoint>, units: Units) {
+/**
+ * The fuel tab's trend card, like the Garage app's: headline with the latest value and change,
+ * metric and range selectors (plain links, so they work without JavaScript), chart, footer, legend.
+ */
+private fun FlowContent.fuelTrendCard(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery) {
+    val series = Trend.fuel(trend.metric, trend.range, fuel, economy, units)
+    fun href(metric: TrendMetric, range: TrendRange) = "/vehicles/${v.id}?tab=fuel&metric=${metric.param}&range=${range.param}#fuel-trend"
+    section("card trend-card") {
+        attributes["id"] = "fuel-trend"
+        div("card-head trend-head") {
+            h2 { icon("trend"); +"Fuel trends" }
+            series.points.lastOrNull()?.let { last ->
+                div("trend-latest") {
+                    span("sr-only") { +"Latest: " }
+                    strong { +series.format(last.value) }
+                    series.delta?.takeIf { Math.abs(it) >= 0.0005 }?.let { d ->
+                        val better = if (series.higherIsBetter) d > 0 else d < 0
+                        span(if (better) "delta good" else "delta bad") {
+                            attributes["title"] = "Change from the previous fill-up"
+                            span("sr-only") { +(if (better) "Better than the previous fill-up by " else "Worse than the previous fill-up by ") }
+                            span { attributes["aria-hidden"] = "true"; +(if (d > 0) "▲ " else "▼ ") }
+                            +series.formatDelta(Math.abs(d))
+                        }
+                    }
+                }
+            }
+        }
+        nav("trend-controls") {
+            attributes["aria-label"] = "Chart options"
+            div("seg") {
+                attributes["role"] = "group"
+                attributes["aria-label"] = "What to show"
+                for (m in TrendMetric.entries) a(href(m, trend.range), classes = if (m == trend.metric) "seg-btn state active" else "seg-btn state") {
+                    if (m == trend.metric) attributes["aria-current"] = "true"
+                    +m.label(units)
+                }
+            }
+            div("filters range") {
+                attributes["role"] = "group"
+                attributes["aria-label"] = "Range"
+                for (r in TrendRange.entries) a(href(trend.metric, r), classes = if (r == trend.range) "filter state active" else "filter state") {
+                    if (r == trend.range) attributes["aria-current"] = "true"
+                    +r.label
+                }
+            }
+        }
+        if (series.points.size < 2) {
+            p("empty-line") { +"Not enough data in this range yet. Try a wider range." }
+        } else {
+            trendChart(series, units, trend.metric)
+        }
+    }
+}
+
+/** Chart (wide and narrow drawings), tooltip slot, footer with first/last date and average, legend. */
+private fun FlowContent.trendChart(series: TrendSeries, units: Units, metric: TrendMetric) {
+    if (series.points.size < 2) return
+    val unitLabel = when (metric) {
+        TrendMetric.ECONOMY -> units.economyUnit
+        TrendMetric.COST_PER_DISTANCE -> "${units.currency}/${units.distanceUnit}"
+        TrendMetric.PRICE_PER_VOLUME -> "${units.currency}/${units.volumeUnit}"
+    }
     // Two drawings of the same data: the card's width (CSS container query) picks one, so the
     // labels stay readable in a half-width card and on a phone.
-    div("chart-box") { unsafe { raw(EconomyChart.svg(economy, units, EconomyChart.WIDE) + EconomyChart.svg(economy, units, EconomyChart.NARROW)) } }
+    div("chart-box") {
+        unsafe { raw(TrendChart.svg(series, units, TrendChart.WIDE, unitLabel) + TrendChart.svg(series, units, TrendChart.NARROW, unitLabel)) }
+        // Filled in and positioned by app.js; without JavaScript each point keeps its <title>.
+        div("chart-tip") { attributes["hidden"] = ""; attributes["aria-hidden"] = "true" }
+        div("sr-only chart-live") { attributes["aria-live"] = "polite" }
+    }
+    div("trend-footer") {
+        span { +units.date(series.points.first().dateMs) }
+        series.average?.let { span("trend-avg") { +"avg ${series.format(it)}" } }
+        span { +units.date(series.points.last().dateMs) }
+    }
     div("chart-legend") {
-        span { span("lg-line") {}; +"Trend (3 fill-ups)" }
-        span { span("lg-dot") {}; +"Fill-up (hover for details)" }
-        span { span("lg-avg") {}; +"Average ${units.economy(GarageData.typical(economy).map { it.mpg }.average())}" }
-        val unusual = GarageData.isUnusual(economy).count { it }
-        if (unusual > 0) span { span("lg-out") {}; +"$unusual unusual value${if (unusual == 1) "" else "s"} (missed fill-up?), left out of averages" }
+        span { span("lg-line") {}; +series.title }
+        if (series.points.size >= 4) span { span("lg-roll") {}; +series.rollingLabel }
+        span { span("lg-avg") {}; +"Average" }
+        val unusual = series.outlierCount
+        if (unusual > 0) span { span("lg-out") {}; +"$unusual unusual reading${if (unusual == 1) "" else "s"} (missed fill-up?), left out of averages" }
+        span("chart-hint") { attributes["hidden"] = ""; +"Hover, tap or use the arrow keys for details" }
     }
 }
 

@@ -246,7 +246,7 @@ fun Application.garageServer(config: Config) {
                 val vehicleUuid = if (snap?.source == SyncMaterializer.SOURCE) sync.idMap("vehicles").entries.firstOrNull { it.value == v.id }?.key else null
                 val edit: ((String) -> EditCtx)? = vehicleUuid?.let { u -> { tab: String -> EditCtx(sync, v.id, u, tab) } }
                 call.respondHtml {
-                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200))
+                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]))
                 }
             }
         }
