@@ -189,11 +189,20 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance` and `settings`) and
+`appearance`, `settings` and `customTasks`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
 Clients check `features` before relying on any of them. Nothing was removed or changed in meaning.
+
+**Custom tasks (additive, Dec 2026, feature `customTasks`; Garage issue #75).** Garage DB v42 adds
+`custom_tasks` (`name`, `category` = MaintenanceCategory name, `createdAt`; no vehicle link): task
+names the user added to a category's "Specific task" list, global to every vehicle. It syncs as an
+ordinary entity (random uuid). The app only pushes it when `/info` lists `customTasks`; otherwise the
+rows stay in its outbox until the server does. First-sync merge matches custom tasks by category +
+name, case-insensitively. The server lists them on `/settings` (add, rename, delete as the `web`
+device, CSRF-protected forms) and offers them as suggestions (a `<datalist>`) for the service form's
+Task field. Records keep task names as text: renaming or deleting a custom task never edits records.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

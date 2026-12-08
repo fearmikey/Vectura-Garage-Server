@@ -28,6 +28,7 @@ import kotlinx.html.HTML
 import kotlinx.html.InputType
 import kotlinx.html.a
 import kotlinx.html.button
+import kotlinx.html.dataList
 import kotlinx.html.div
 import kotlinx.html.fieldSet
 import kotlinx.html.form
@@ -89,7 +90,7 @@ fun Route.syncEditPages(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null) }
+        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -111,7 +112,7 @@ fun Route.syncEditPages(
         val parsed = form.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
         if (parsed.error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p) }
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form)) }
         }
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
@@ -280,6 +281,8 @@ fun HTML.editRecordPage(
     back: String,
     error: String?,
     posted: Parameters? = null,
+    /** Suggested values per text column (a datalist): custom task names for the service form's Task. */
+    suggestions: Map<String, List<Pair<String, String>>> = emptyMap(),
 ) = page(form.title, s, Nav.VEHICLES) {
     a(back, classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("hero compact") {
@@ -303,7 +306,7 @@ fun HTML.editRecordPage(
                 fieldSet("form-group") {
                     title?.let { legend { +it } }
                     div("form-grid") {
-                        for (f in fields) editField(form, f, existing, units, posted)
+                        for (f in fields) editField(form, f, existing, units, posted, suggestions[f.column].orEmpty())
                     }
                 }
             }
@@ -318,7 +321,7 @@ fun HTML.editRecordPage(
     }
 }
 
-private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRecord?, units: Units, posted: Parameters?) {
+private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRecord?, units: Units, posted: Parameters?, suggested: List<Pair<String, String>> = emptyList()) {
     val stored = existing?.fields?.get(f.column)
     val id = "f-${f.column}"
     when (f.kind) {
@@ -391,7 +394,12 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
                     if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY)) attributes["inputmode"] = "decimal"
                     if (f.column == "productUrl") { type = InputType.url; placeholder = "https://" }
                     if (f.kind == FieldKind.TEXT) attributes["maxlength"] = "500"
+                    if (suggested.isNotEmpty()) attributes["list"] = "$id-list"
                 }
+            }
+            if (suggested.isNotEmpty()) dataList {
+                attributes["id"] = "$id-list"
+                for ((v, l) in suggested) option { value = v; label = l }
             }
             f.hint?.let { span("hint") { +it } }
             if (locked) span("hint") { +"This identifies the record; delete it and add a new one to change it." }
@@ -507,4 +515,16 @@ internal fun newRecordSettingDefaults(entity: String, units: Units): Map<String,
     // Settings › Vehicles › Tabs hidden by default: copied to a new vehicle, like the app does.
     "vehicles" -> mapOf("hiddenTabs" to JsonPrimitive(VehicleTabs.serializeHidden(units.prefs.defaultHiddenTabs)))
     else -> emptyMap()
+}
+
+/**
+ * Suggested values for a form's text fields: the service form's Task offers the custom task names
+ * synced from the app (Garage issue #75), labeled with their category. Built-in task names stay
+ * the app's; any other text is still accepted.
+ */
+internal fun editSuggestions(sync: SyncStore, form: EditForm): Map<String, List<Pair<String, String>>> {
+    if (form.entity != "maintenance_records") return emptyMap()
+    val tasks = CustomTasks.list(sync)
+    if (tasks.isEmpty()) return emptyMap()
+    return mapOf("taskName" to tasks.map { it.name to "${it.name} (${CustomTasks.categoryLabel(it.category)})" })
 }
