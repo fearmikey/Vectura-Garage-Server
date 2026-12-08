@@ -106,7 +106,7 @@ data class EditForm(
                 FieldKind.INT -> JsonPrimitive(raw.replace(",", "").toLongOrNull() ?: return fail("${f.label}: enter a whole number."))
                 FieldKind.NUMBER, FieldKind.MONEY -> JsonPrimitive(number() ?: return fail("${f.label}: enter a number."))
                 FieldKind.DISTANCE -> JsonPrimitive((number() ?: return fail("${f.label}: enter a number.")).let { if (units.metric) it / Units.KM_PER_MILE else it })
-                FieldKind.VOLUME -> JsonPrimitive((number() ?: return fail("${f.label}: enter a number.")).let { if (units.metric) it / Units.L_PER_GAL else it })
+                FieldKind.VOLUME -> JsonPrimitive((number() ?: return fail("${f.label}: enter a number.")).let { if (units.liters) it / Units.L_PER_GAL else it })
                 FieldKind.DATE -> {
                     val d = runCatching { LocalDate.parse(raw) }.getOrNull() ?: return fail("${f.label}: pick a date.")
                     // Keep the time of day when the date itself is unchanged.
@@ -195,7 +195,7 @@ internal fun newRecordDefaults(entity: String): Map<String, JsonElement> {
 
 internal fun unitSuffix(f: EditField, units: Units): String = when (f.kind) {
     FieldKind.DISTANCE -> if (units.metric) " (km)" else " (mi)"
-    FieldKind.VOLUME -> if (units.metric) " (L)" else " (US gal)"
+    FieldKind.VOLUME -> if (units.liters) " (L)" else " (US gal)"
     FieldKind.MONEY -> " (${units.currency})"
     else -> ""
 }
@@ -212,7 +212,7 @@ internal fun displayValue(f: EditField, v: JsonElement?, units: Units): String {
     return when (f.kind) {
         FieldKind.DATE -> p.longOrNull?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(units.zone).toLocalDate().toString() }.orEmpty()
         FieldKind.DISTANCE -> p.doubleOrNull?.let { trimNum(if (units.metric) it * Units.KM_PER_MILE else it, 1) }.orEmpty()
-        FieldKind.VOLUME -> p.doubleOrNull?.let { trimNum(if (units.metric) it * Units.L_PER_GAL else it, 3) }.orEmpty()
+        FieldKind.VOLUME -> p.doubleOrNull?.let { trimNum(if (units.liters) it * Units.L_PER_GAL else it, 3) }.orEmpty()
         FieldKind.MONEY -> p.doubleOrNull?.let { trimNum(it, 2) }.orEmpty()
         FieldKind.NUMBER -> p.doubleOrNull?.let { trimNum(it, 3) }.orEmpty()
         else -> p.content

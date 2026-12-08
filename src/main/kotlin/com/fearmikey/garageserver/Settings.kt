@@ -125,7 +125,7 @@ enum class SharedSetting(val key: String, val default: String) {
     fun normalize(raw: String): String? {
         val s = raw.trim()
         return when (this) {
-            UNITS -> s.lowercase(Locale.US).takeIf { it == "imperial" || it == "metric" }
+            UNITS -> s.lowercase(Locale.US).takeIf { it == "imperial" || it == "metric" || it == "uk_mixed" }
             CURRENCY -> AppCurrency.byCode(s)?.code
             THEME -> s.lowercase(Locale.US).takeIf { it in THEMES }
             INCLUDE_MODS, INCLUDE_PURCHASE, SHOW_FUEL_TREND, SHOW_FLEET_OVERVIEW -> s.lowercase(Locale.US).takeIf { it == "true" || it == "false" }
@@ -217,6 +217,7 @@ class AppSettings(private val store: Store) {
     }
 
     val metric get() = shared(SharedSetting.UNITS) == "metric"
+    val ukMixed get() = shared(SharedSetting.UNITS) == "uk_mixed"
     val currency get() = AppCurrency.fromCode(shared(SharedSetting.CURRENCY))
     val themeType get() = shared(SharedSetting.THEME)
     fun bool(s: SharedSetting) = shared(s) == "true"
@@ -243,7 +244,7 @@ class AppSettings(private val store: Store) {
 
     fun units(): Units {
         val c = currency
-        return Units(metric = metric, currency = c.symbol, zone = zone, currencyCode = c.code, datePattern = datePattern, prefs = prefs())
+        return Units(metric = metric, ukMixed = ukMixed, currency = c.symbol, zone = zone, currencyCode = c.code, datePattern = datePattern, prefs = prefs())
     }
 
     /**

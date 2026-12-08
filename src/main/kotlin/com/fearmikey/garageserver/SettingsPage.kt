@@ -192,8 +192,9 @@ fun HTML.settingsPage(
         field("Units", "units_type") {
             select {
                 name = "units_type"; attributes["id"] = "units_type"
-                option { value = "imperial"; selected = !units.metric; +"Imperial (miles, US gallons)" }
+                option { value = "imperial"; selected = !units.metric && !units.ukMixed; +"Imperial (miles, US gallons)" }
                 option { value = "metric"; selected = units.metric; +"Metric (kilometers, liters)" }
+                option { value = "uk_mixed"; selected = units.ukMixed; +"UK (miles, liters, UK mpg)" }
             }
         }
         field("Currency", "currency_code", "Money is shown with this currency's symbol.") {

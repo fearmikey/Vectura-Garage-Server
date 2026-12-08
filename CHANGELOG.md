@@ -16,7 +16,7 @@ All notable changes to Garage Server are recorded here. The format follows
   JavaScript). Hovering, tapping or dragging over the chart, or the arrow keys, show a tooltip card
   with the date, value, distance and cost and a crosshair.
 - A **Settings** page (`/settings`, new navigation entry) organized like the Garage app's settings:
-  units and currency (the app's currency list instead of a free-text symbol), appearance (theme
+  units (imperial, metric or the app's UK mixed: miles, liters, UK mpg) and currency (the app's currency list instead of a free-text symbol), appearance (theme
   system/light/dark, accent override), dashboard (fleet overview, fuel trend line on vehicle cards,
   default vehicle listed first), vehicles (tabs hidden by default for new vehicles), reminders
   (service due-soon distance and days, document expiring-soon window), costs (include mods, include
@@ -27,7 +27,6 @@ All notable changes to Garage Server are recorded here. The format follows
   Settings that sync are marked "Synced with the Garage app".
 - Due-soon and expiring-soon now follow the reminder windows like the app: the schedule shows
   "Due soon", and user-named documents and the driver's license count as expiring dates.
-
 - The web pages follow the Garage app's accent color: its palette, or the phone's wallpaper
   colors (Material You). Newer apps send their colors through sync (`PUT /api/sync/v1/appearance`,
   feature `appearance`) and as `appearance.json` in backups; `/theme.css` (generated, cached by

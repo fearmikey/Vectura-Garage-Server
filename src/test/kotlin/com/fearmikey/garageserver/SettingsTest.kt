@@ -93,6 +93,7 @@ class SettingsTest {
     @Test
     fun valuesAreNormalized() {
         assertEquals("metric", SharedSetting.UNITS.normalize("Metric"))
+        assertEquals("uk_mixed", SharedSetting.UNITS.normalize("UK_MIXED"))
         assertEquals("EUR", SharedSetting.CURRENCY.normalize("eur"))
         assertEquals("true", SharedSetting.SHOW_FLEET_OVERVIEW.normalize("TRUE"))
         assertEquals("500", SharedSetting.MAINTENANCE_MILES.normalize(" 500 "))
@@ -102,6 +103,21 @@ class SettingsTest {
     }
 
     // ------------------------------------------------------------ store, migration, defaults, formatting
+
+    @Test
+    fun ukMixedShowsMilesLitersAndUkMpg() {
+        val uk = Units(metric = false, ukMixed = true, currency = "£")
+        assertEquals("1,000 mi", uk.distance(1000.0))
+        assertEquals("37.85 L", uk.volume(10.0))
+        assertEquals("36.0 mpg", uk.economy(30.0)) // 30 US mpg = 36.0 UK mpg
+        assertEquals(36.0285, uk.economyReading(30.0), 0.001)
+        assertEquals("L", uk.volumeUnit)
+        assertEquals("mi", uk.distanceUnit)
+        assertEquals("£1.00/L", uk.pricePerVolume(37.85411784, 10.0))
+        val us = Units(metric = false, currency = "$")
+        assertEquals("30.0 mpg", us.economy(30.0))
+        assertEquals("10.000 gal", us.volume(10.0))
+    }
 
     @Test
     fun defaultsMatchTheApp() {
