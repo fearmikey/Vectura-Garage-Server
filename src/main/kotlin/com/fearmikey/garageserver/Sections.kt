@@ -91,17 +91,10 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                 table("data") {
                     thead { tr { th { +"Task" }; th { +"Every" }; th { +"Last done" }; th { +"Next due" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                     tbody {
-                        for (r in rules) {
-                            val task = r.str("taskName") ?: continue
-                            val last = service.filter { it.task.equals(task, ignoreCase = true) }.maxByOrNull { it.dateMs }
-                            val miles = r.num("intervalMiles")?.takeIf { it > 0 }
-                            val months = r.long("intervalMonths")?.takeIf { it > 0 }
+                        // Due points and status from Reminders.scheduleItems (shared with notifications).
+                        for (item in scheduleItems(rules, service, odometer, units)) {
+                            val (r, task, miles, months, last, nextMiles, nextDate, status) = item
                             val every = listOfNotNull(miles?.let { units.distance(it) }, months?.let { "$it months" }).joinToString(" or ").ifBlank { "–" }
-                            val nextMiles = if (last != null && miles != null) last.miles + miles else null
-                            val nextDate = if (last != null && months != null) {
-                                Instant.ofEpochMilli(last.dateMs).atZone(units.zone).plusMonths(months).toInstant().toEpochMilli()
-                            } else null
-                            val status = maintenanceStatus(nextMiles, nextDate, odometer, units.prefs)
                             tr {
                                 td {
                                     strong { +task }

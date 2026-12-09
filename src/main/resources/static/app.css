@@ -859,3 +859,11 @@ body.auth {
 .qr-svg { display: block; width: 220px; height: 220px; max-width: 100%; }
 .totp-setup details code { display: block; margin-top: .4rem; }
 @media (max-width: 640px) { .totp-grid { grid-template-columns: minmax(0, 1fr); } .qr { margin: 0 auto; } }
+/* Settings › Notifications */
+.last-result { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .75rem 0 0; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.push-status:empty { display: none; }
+.push-status { color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.settings-page .row-main { overflow-wrap: anywhere; }
+.notify-facts { margin-bottom: 1rem; }
+.push-controls { display: grid; gap: .75rem; margin-top: 1rem; }
+.push-controls .form-actions { margin-top: 0; }

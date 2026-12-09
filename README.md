@@ -41,7 +41,10 @@ everything in the browser too.
   cards and default vehicle, tabs hidden by default, reminder windows (what counts as due soon or
   expiring soon), cost options and mileage rate. They sync with the app when it uses Garage Server
   sync. Server-only: accent override, time zone, date format and your sign-in password.
-- Works on phones; light and dark mode follow the system unless you pick one.
+- **Notifications (optional, off by default)** when service is due or overdue and when a document
+  is about to expire: browser push, ntfy, Gotify, a webhook or email. See [Notifications](#notifications).
+- Works on phones; light and dark mode follow the system unless you pick one; can be added to the
+  Home Screen.
 
 ## How data gets in
 
@@ -144,7 +147,9 @@ up.
   forms are CSRF-protected; failed sign-ins are rate limited.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
   (Settings › Sign-in security). The Garage app keeps using its app password either way.
-- The server makes **no outbound connections**: no telemetry, no analytics, no CDNs.
+- The server makes **no outbound connections** unless you turn on a notification channel, and then
+  only to the targets you entered (and your browsers' push services). No telemetry, no analytics,
+  no update checks, no CDNs.
 - It speaks plain HTTP inside the container. **Put it behind HTTPS** (Nginx Proxy Manager, Caddy,
   Traefik) or reach it over a private network such as Tailscale, and set
   `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
@@ -179,6 +184,73 @@ It prints `<GARAGE_BASE_URL>/reset?token=...` (or `http://localhost:<port>/...` 
 password and signs out every session. Two-step sign-in stays on unless you tick **Also turn off
 two-step sign-in** (for a lost phone). Using the link is written to the server log. Running the
 command again replaces the earlier link.
+
+## Notifications
+
+**Settings › Notifications** sends a message when a custom service interval is due soon or overdue
+and when a registration, insurance, inspection or other document date is expiring or has expired.
+It uses the windows from **Settings › Reminders**, so it matches what the dashboard shows. The
+server checks at startup, after each new backup or sync, and every 6 hours (1 to 24, adjustable),
+and sends one message per check listing only what is new: each item notifies once when it becomes
+due soon, once when it is overdue, and again only after it was fine in between.
+
+Every channel is **off until you turn it on**, has **Save & send test**, and shows its last result.
+Saved passwords and tokens are never shown again (leave the field blank to keep them).
+
+| Channel | What you enter |
+|---|---|
+| **Browser (Web Push)** | Turn it on, then **Subscribe this browser** on each phone or computer. No app or account needed. |
+| **ntfy** | Server (blank = ntfy.sh), topic, optional access token or username/password, priority. |
+| **Gotify** | Server address and an application token. |
+| **Webhook** | Any URL, plus an optional signing secret. |
+| **Email** | SMTP host, port, security (none, STARTTLS, TLS), optional username/password, from, to. |
+
+Set `GARAGE_BASE_URL` so ntfy, Gotify, email and webhook messages link back to the right page.
+
+### Web Push needs HTTPS
+
+Browsers only allow push notifications on **https://** pages (or `http://localhost`), so reach
+Garage Server through your HTTPS reverse proxy to subscribe. On **iPhone and iPad** (iOS/iPadOS
+16.4 or newer), first add Garage Server to the Home Screen (Share › Add to Home Screen), open it
+from there, then subscribe. Messages travel end-to-end encrypted through your browser's push
+service (Google for Chrome/Android, Mozilla for Firefox, Apple for Safari); that is the only
+third party involved, and only when you subscribe a browser. Clicking a notification opens the
+vehicle it is about.
+
+### Webhook format
+
+`POST` with `Content-Type: application/json`, `X-Garage-Event: reminders` (or `test`), and, when a
+secret is set, `X-Garage-Signature: sha256=<hex HMAC-SHA256 of the raw body with the secret>`:
+
+```json
+{
+  "event": "reminders",
+  "version": 1,
+  "sentAt": "2026-12-08T15:00:00Z",
+  "title": "2 Garage reminders",
+  "message": "2021 Ford F-150: Oil change overdue (due at 10,000 mi; now 10,250 mi)\n2021 Ford F-150: Registration expires on Dec 20, 2026 (in 12 days)",
+  "url": "https://garage.example.com/vehicles/1",
+  "alerts": [
+    {
+      "vehicle": { "id": 1, "key": "8c1f…", "name": "2021 Ford F-150" },
+      "kind": "maintenance",
+      "item": "Oil change",
+      "status": "overdue",
+      "dueDate": null,
+      "dueOdometer": 10000,
+      "odometer": 10250,
+      "distanceUnit": "mi",
+      "text": "2021 Ford F-150: Oil change overdue (due at 10,000 mi; now 10,250 mi)",
+      "url": "https://garage.example.com/vehicles/1?tab=schedule"
+    }
+  ]
+}
+```
+
+`kind` is `maintenance` or `document`; `status` is `due_soon`, `overdue`, `expiring` or `expired`;
+`dueDate` is `YYYY-MM-DD` in the server's time zone; distances are in your display unit; `url`
+fields are `null` without `GARAGE_BASE_URL`; `vehicle.key` is stable across backups (the sync
+uuid when there is one). Redirects are not followed; answer with any 2xx status.
 
 ## Compatibility
 

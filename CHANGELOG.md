@@ -27,6 +27,16 @@ All notable changes to Garage Server are recorded here. The format follows
   README section (custom app until the catalog app exists), and a draft TrueNAS community catalog
   app in `packaging/truenas/garage-server/`. A new CI workflow runs the image as `568:568` with a
   read-only root filesystem and test-deploys the draft app with the truenas/apps CI script.
+- **Notifications** (Settings › Notifications, all off by default): a message when a custom service
+  interval is due soon or overdue or a document is expiring or expired, matching the dashboard and
+  the Settings › Reminders windows. Checked at startup, after each new backup or sync and every 6
+  hours (adjustable); one message per check with only what is new (once per item and status).
+  Channels: browser Web Push (VAPID + RFC 8291 encryption on JDK crypto, service worker `/sw.js`,
+  subscribe per browser, clicks open the vehicle), ntfy, Gotify, a signed JSON webhook and SMTP
+  email (new reusable `Mailer`: STARTTLS/TLS, AUTH PLAIN/LOGIN). Each has Save & send test and its
+  last result; saved secrets are never shown again. A web app manifest makes the site installable
+  (iOS delivers Web Push only to Home Screen apps). The no-outbound-connections rule now allows
+  exactly these admin-configured targets.
 - Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
   `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
   delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are

@@ -46,7 +46,7 @@ private val SECTIONS = listOf(
 )
 
 /** Page sections for the jump links: the settings forms plus the Custom tasks card. */
-private val NAV_SECTIONS = SECTIONS.flatMap { if (it.first == "reminders") listOf(it, "custom-tasks" to "Custom tasks") else listOf(it) } +
+private val NAV_SECTIONS = SECTIONS.flatMap { if (it.first == "reminders") listOf(it, "notifications" to "Notifications", "custom-tasks" to "Custom tasks") else listOf(it) } +
     ("two-step" to "Sign-in security")
 
 /** The app's maintenance mileage choices (SettingsComponents.MaintenanceMileageDialog): stored miles -> label. */
@@ -289,7 +289,15 @@ fun HTML.settingsPage(
                 for (d in opts) option { value = d.toString(); selected = d == current; +"$d days" }
             }
         }
-        p("muted small wide") { +"These windows decide what shows as due soon on these pages and in the app. Reminder notifications stay on the phone." }
+        p("muted small wide") { +"These windows decide what shows as due soon on these pages, in the app and in this server's notifications." }
+    }
+
+    // Notifications (NotificationsPage.kt): their own page with one form per channel.
+    section("card") {
+        attributes["id"] = "notifications"
+        div("card-head") { h2 { icon("bell"); +"Notifications" } }
+        p("muted small") { +"Messages from this server when service is due or a document expires: browser push, ntfy, Gotify, a webhook or email. All off until you turn one on." }
+        div("form-actions") { a("/settings/notifications", classes = "btn tonal") { icon("bell", "icon sm"); +"Set up notifications" } }
     }
 
     // Custom tasks (Garage issue #75): their own add/rename/delete forms (CustomTasks.kt).

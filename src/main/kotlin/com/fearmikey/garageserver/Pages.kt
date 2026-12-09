@@ -73,6 +73,9 @@ internal fun HTML.page(titleText: String, session: UserSession?, active: Nav, bo
         }
         title("$titleText · Garage Server")
         link(rel = "icon", href = "/static/favicon.png", type = "image/png")
+        // Installable (iOS delivers Web Push only to Home Screen web apps).
+        link(rel = "manifest", href = "/manifest.webmanifest")
+        link(rel = "apple-touch-icon", href = "/static/logo.png")
         link(rel = "stylesheet", href = "/static/app.css")
         // Accent colors from the Garage app (and vehicle colors once signed in); after app.css so they win.
         link(rel = "stylesheet", href = if (session != null) "/theme.css?v=${theme?.version.orEmpty()}" else "/theme.css?v=${theme?.baseVersion.orEmpty()}&base=1")

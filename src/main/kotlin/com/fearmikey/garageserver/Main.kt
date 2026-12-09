@@ -113,7 +113,7 @@ fun Application.garageServer(config: Config) {
         header("X-Frame-Options", "DENY")
         header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+            "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
         )
     }
     install(StatusPages) {
@@ -137,7 +137,10 @@ fun Application.garageServer(config: Config) {
     val watcher = watchImportFolder(config, ingestor)
     // Conflict log entries and unused files older than 7 days: at startup, then every 6 hours.
     val retention = SyncRetention(config, sync) { materializer.requestRebuild(this) }.start(this)
-    monitor.subscribe(ApplicationStopping) { watcher?.cancel(); retention.cancel() }
+    // Reminder notifications (Settings › Notifications; every channel off by default): startup, new snapshots, every few hours.
+    val notifications = NotificationService(store, NotificationStore(config.serverDb), { config.baseUrl }, { data() }, { settings.units() })
+    val notifier = notifications.start(this)
+    monitor.subscribe(ApplicationStopping) { watcher?.cancel(); retention.cancel(); notifier.cancel() }
 
     // Units, currency, date format and the other display settings (Settings page; partly synced with the app).
     fun units(): Units = settings.units()
@@ -190,6 +193,7 @@ fun Application.garageServer(config: Config) {
         settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth)
         customTaskRoutes(sync, materializer, { user() }, { s, given -> checkCsrf(s, given) })
         accountRoutes(account, { user() }, { s, given -> checkCsrf(s, given) })
+        notificationPages(notifications, config, ::units, { user() }, { s, given -> checkCsrf(s, given) })
 
         get("/setup") {
             if (store.hasUser()) return@get call.respondRedirect("/login")

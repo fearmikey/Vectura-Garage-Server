@@ -99,7 +99,8 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   (Nginx Proxy Manager, Caddy, Traefik) or a private network such as Tailscale. A warning banner
   shows when the UI is reached over plain HTTP from a non-private address.
 - Strict Content-Security-Policy, no third-party CDNs or fonts, **no telemetry or analytics, no
-  outbound connections at all** (fits Garage's F-Droid "no tracking" stance).
+  outbound connections** except to the notification and email targets the admin turns on
+  (section 13; all off by default). Fits Garage's F-Droid "no tracking" stance.
 - Container runs as a non-root user, read-only root filesystem, one writable volume `/data`.
 - Uploaded files are served with `Content-Disposition` and correct MIME types; PDFs and images
   only, never rendered as HTML.
@@ -190,3 +191,32 @@ About one week of agent work plus owner review, as small PRs:
 Proof-of-concept differences from the plan above: no htmx and no chart library yet (the economy
 chart is a small server-side SVG); `core/` is not split out yet (single Gradle module); schema
 support starts at Garage database version 30 because reads tolerate missing columns.
+
+## 13. Notifications (owner decision, Dec 8, 2026)
+
+Reminders for service that is due or overdue and documents that expire, sent by the server.
+Every channel is **opt-in and off by default**; with all of them off the server still makes no
+outbound connection.
+
+- **What:** custom service intervals (overdue / due soon by distance or days) and document dates
+  (expired / expiring), computed by the same helpers as the pages (`Reminders.kt`:
+  `scheduleItems()` + `maintenanceStatus`, `dateClass`) with the Settings › Reminders windows, so a
+  message never disagrees with the dashboard.
+- **When:** at startup, after the shown snapshot changes (backup upload, folder import, sync), and
+  every 1/3/6/12/24 hours (default 6). One message per check, listing only what is new.
+- **Dedupe:** `notified_alerts(item_key, status)` in `server.db`. An item (vehicle + kind + name)
+  notifies once per status (due soon, then overdue); once it is fine again its row is removed, so
+  a later due date notifies again. If every channel fails, the new items stay unmarked and the next
+  check retries.
+- **Channels:** browser Web Push (RFC 8030/8291/8292 on JDK crypto: VAPID P-256 key pair created on
+  first enable and stored in `server.db`; subscriptions per browser; 404/410 drops a subscription),
+  ntfy (JSON publish, token or basic auth, priority), Gotify (`/message`, `X-Gotify-Key`), generic
+  webhook (versioned JSON, optional `X-Garage-Signature: sha256=` HMAC), and SMTP email through a
+  reusable `Mailer` (none/STARTTLS/TLS, AUTH PLAIN/LOGIN) that password reset can use later.
+- **Outbound HTTP:** `java.net.http.HttpClient`, 10 s connect and 20 s request timeouts, redirects
+  never followed (reported instead), error texts without URLs, tokens or headers; secrets are never
+  logged and never written back into forms.
+- **Web Push needs HTTPS** (a secure context; `http://localhost` also counts). iOS/iPadOS 16.4+
+  delivers Web Push only to sites added to the Home Screen, hence the web app manifest.
+- Push messages travel through the browser vendor's push service (Google, Mozilla, Apple),
+  end-to-end encrypted; the push service sees only timing and size.
