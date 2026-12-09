@@ -37,6 +37,7 @@ All notable changes to Garage Server are recorded here. The format follows
   last result; saved secrets are never shown again. A web app manifest makes the site installable
   (iOS delivers Web Push only to Home Screen apps). The no-outbound-connections rule now allows
   exactly these admin-configured targets.
+
 - Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
   `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
   delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are
