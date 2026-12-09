@@ -97,9 +97,10 @@
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38-44; 42 adds custom_tasks, 43 recurring_costs, 44 is data only)",
   "packaging": {
-    "Dockerfile": "multi-stage JDK 21 build -> temurin 21 JRE, uid 10001, /data volume, sqlite tmpdir /data/tmp",
+    "Dockerfile": "multi-stage JDK 21 build -> temurin 21 JRE, uid 10001 by default (any uid that can write /data works; TrueNAS uses 568), /data volume, sqlite tmpdir /data/tmp, HEALTHCHECK curl /healthz on $GARAGE_PORT",
     "docker-compose.yml": "sample: read_only, no-new-privileges, ./data:/data, optional /import",
-    "ci": ".github/workflows/ci.yml (tests + docker build on PRs/main; multi-arch GHCR push on v* tags)"
+    "ci": ".github/workflows/ci.yml (tests + docker build on PRs/main; multi-arch GHCR push on v* tags)",
+    "truenas": "packaging/truenas/garage-server (draft TrueNAS community catalog app: app.yaml, ix_values.yaml, questions.yaml, templates/; copied into truenas/apps ix-dev/community/ at release, see packaging/truenas/README.md); .github/workflows/truenas-catalog.yml runs the image as 568:568 read-only and test-deploys the draft with truenas/apps ci.py"
   },
   "docs": [
     "README.md",

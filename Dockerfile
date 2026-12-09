@@ -11,6 +11,8 @@ COPY src src
 RUN ./gradlew --no-daemon -q installDist -x test && chmod -R a+rX build/install
 
 # Runtime stage: JRE only, non-root, one writable volume.
+# Defaults to uid 10001, but any uid/gid works (TrueNAS uses 568:568) as long as it can write /data:
+# the app writes only under GARAGE_DATA_DIR (temp files in /data/tmp), never to the root filesystem.
 FROM eclipse-temurin:21-jre
 LABEL org.opencontainers.image.title="Garage Server" \
       org.opencontainers.image.description="Self-hosted web dashboard for the Garage Android app" \
@@ -26,5 +28,8 @@ ENV GARAGE_DATA_DIR=/data \
 USER 10001:10001
 VOLUME /data
 EXPOSE 8080
+# curl ships with the temurin base image. Shell form so $GARAGE_PORT is expanded at run time.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD curl -fsS -o /dev/null "http://127.0.0.1:${GARAGE_PORT:-8080}/healthz" || exit 1
 # Create the temp dir before the JVM starts (it is inside the /data volume).
 ENTRYPOINT ["/bin/sh", "-c", "mkdir -p /data/tmp && exec /app/bin/garage-server"]

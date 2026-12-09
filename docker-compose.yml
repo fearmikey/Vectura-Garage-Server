@@ -19,7 +19,7 @@ services:
       # GARAGE_BASE_URL: https://garage.example.com
       # Set to true when the server is only reached over HTTPS (reverse proxy).
       # GARAGE_SECURE_COOKIES: "true"
-    # The image runs as uid 10001. If ./data must belong to another user, set it here.
+    # The image runs as uid 10001 by default. Any uid/gid works as long as it can write ./data.
     # user: "1000:1000"
     read_only: true
     tmpfs:

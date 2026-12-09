@@ -1,0 +1,71 @@
+# Checks the image the way TrueNAS runs it (uid 568, read-only root filesystem) and test-deploys the
+# draft catalog app in packaging/truenas/ with the truenas/apps CI script. Nothing is pushed anywhere.
+name: TrueNAS app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: truenas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  truenas:
+    name: Run as 568 + catalog test deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tag the local build like ix_values.yaml so the catalog test uses it instead of pulling.
+      - name: Build image
+        run: |
+          tag=$(sed -n '/^  image:/,/tag:/{s/^ *tag: *//p}' packaging/truenas/garage-server/ix_values.yaml)
+          echo "IMAGE=ghcr.io/fearmikey/garage-server:${tag}" >> "$GITHUB_ENV"
+          docker build -t "ghcr.io/fearmikey/garage-server:${tag}" .
+
+      - name: Run as 568:568 with a read-only root filesystem
+        run: |
+          data=$(mktemp -d)
+          sudo chown 568:568 "$data"
+          docker run -d --name gs568 --user 568:568 --read-only --tmpfs /tmp \
+            --security-opt no-new-privileges:true -v "$data:/data" "$IMAGE"
+          for i in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' gs568)
+            [ "$status" = healthy ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' gs568)" = true ] || break
+            sleep 2
+          done
+          docker logs gs568
+          echo "Health: $status"
+          [ "$status" = healthy ]
+          docker logs gs568 2>&1 | grep -q "Finish setup at"
+          echo "Files in /data:"; sudo ls -lnR "$data" | head -40
+          # Everything the app created must belong to 568:568.
+          [ -z "$(sudo find "$data" -mindepth 1 \( ! -uid 568 -o ! -gid 568 \))" ]
+          docker rm -f gs568
+
+      - uses: actions/checkout@v4
+        with:
+          repository: truenas/apps
+          path: truenas-apps
+
+      - name: Catalog test deploy
+        working-directory: truenas-apps
+        run: |
+          pip install --quiet pyyaml
+          cp -r ../packaging/truenas/garage-server ix-dev/community/
+          sudo mkdir -p /opt/tests/mnt/garage-server/import
+          for f in ix-dev/community/garage-server/templates/test_values/*.yaml; do
+            echo "::group::$(basename "$f")"
+            ./.github/scripts/ci.py --app garage-server --train community --test-file "$(basename "$f")"
+            echo "::endgroup::"
+          done
