@@ -819,7 +819,29 @@ body.auth {
 .sync-chip .icon { width: 14px; height: 14px; }
 .card-head .sync-chip { align-self: center; }
 .settings-card .card-head { flex-wrap: wrap; row-gap: .4rem; }
-.settings-nav { margin: 0 0 1rem; }
+/* Settings menu (/settings) and category pages (SettingsMenu.kt): a list on phones, a side list next to the page from 900 px. */
+.settings-home main.container { max-width: 760px; }
+.settings-menu { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.menu-row { display: flex; align-items: center; gap: .9rem; min-height: 72px; padding: .8rem 1rem; border-radius: var(--shape-lg); background: var(--surface-container-low); color: var(--on-surface); }
+.menu-row:hover { text-decoration: none; }
+.menu-row .row-main { flex: 1; gap: .15rem; }
+.menu-row strong { font-weight: 500; font-size: 1rem; }
+.menu-row .muted { color: var(--on-surface-variant); font-size: .875rem; }
+.menu-row .chevron { flex: none; color: var(--on-surface-variant); }
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; margin: -.25rem 0 .25rem; font-size: .9rem; }
+.crumbs .crumb { margin: 0 0 0 -.7rem; padding: 0 .3rem 0 .7rem; }
+.crumb-sep, .crumb-here { color: var(--on-surface-variant); }
+.settings-side { display: none; }
+@media (min-width: 900px) {
+  .settings-page.settings-sub main.container { max-width: 1180px; }
+  .settings-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 1.75rem; align-items: start; }
+  .settings-side { display: block; position: sticky; top: 5.5rem; }
+  .settings-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
+  .side-link { display: flex; align-items: center; gap: .75rem; min-height: 48px; padding: 0 1rem; border-radius: var(--shape-full); color: var(--on-surface-variant); font-size: .9rem; font-weight: 500; }
+  .side-link:hover { text-decoration: none; }
+  .side-link.active { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .side-link .icon { flex: none; }
+}
 .settings-page main.container { max-width: 980px; }
 .settings-card .form-grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
 .field-head { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; }

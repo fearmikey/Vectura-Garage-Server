@@ -24,30 +24,26 @@ import kotlinx.html.hiddenInput
 import kotlinx.html.input
 import kotlinx.html.label
 import kotlinx.html.legend
-import kotlinx.html.nav
 import kotlinx.html.option
 import kotlinx.html.p
 import kotlinx.html.section
 import kotlinx.html.select
 import kotlinx.html.span
 import kotlinx.html.strong
-import java.net.URLEncoder
 
 /*
- * Settings page (/settings): the Garage app's settings that make sense on the server, grouped like
- * the app's, plus the server's own. Settings shared with the app are marked and sync per key
- * (Settings.kt, PUT /api/sync/v1/settings). One form per card, each with its own Save; every
- * form carries the CSRF token and works without JavaScript.
+ * Settings (/settings): the Garage app's settings that make sense on the server, grouped like
+ * the app's, plus the server's own. /settings is a menu (SettingsMenu.kt); each category is its
+ * own page (/settings/general, /vehicles, /security, /server; /settings/notifications is in
+ * NotificationsPage.kt). Settings shared with the app are marked and sync per key (Settings.kt,
+ * PUT /api/sync/v1/settings). One form per card, each with its own Save; every form carries the
+ * CSRF token, works without JavaScript and redirects back to the page it came from.
  */
 
 private val SECTIONS = listOf(
     "units" to "Units & currency", "appearance" to "Appearance", "dashboard" to "Dashboard", "vehicles" to "Vehicles",
     "reminders" to "Reminders", "costs" to "Costs", "server" to "Server & account",
 )
-
-/** Page sections for the jump links: the settings forms plus the Custom tasks card. */
-private val NAV_SECTIONS = SECTIONS.flatMap { if (it.first == "reminders") listOf(it, "notifications" to "Notifications", "custom-tasks" to "Custom tasks") else listOf(it) } +
-    ("two-step" to "Sign-in security")
 
 /** The app's maintenance mileage choices (SettingsComponents.MaintenanceMileageDialog): stored miles -> label. */
 internal fun maintenanceMileOptions(metric: Boolean): List<Pair<Int, String>> = if (!metric) {
@@ -69,18 +65,26 @@ fun Route.settingsPages(
     checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
     sync: SyncStore? = null,
     auth: AuthStore? = null,
+    notifyChannels: (() -> List<String>)? = null,
 ) {
     val settings = AppSettings(store)
-    fun back(msg: String, section: String?, error: Boolean = false) =
-        "/settings?msg=" + URLEncoder.encode(msg, "UTF-8") + (if (error) "&kind=error" else "") + (section?.let { "#$it" } ?: "")
+    fun back(msg: String, section: String, error: Boolean = false) = SettingsMenu.back(section, msg, error)
 
     get("/settings") {
         val s = call.user() ?: return@get
         val q = call.request.queryParameters
-        val tasks = sync?.let { CustomTasks.list(it) }.orEmpty()
+        val security = auth?.let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
+        call.respondHtml { settingsHome(s, settings, q["msg"]?.take(200), q["kind"] == "error", security, notifyChannels?.invoke()) }
+    }
+
+    // The category pages; /settings/notifications is notificationPages' (NotificationsPage.kt).
+    for (pageId in SETTINGS_PAGE_IDS) get("/settings/$pageId") {
+        val s = call.user() ?: return@get
+        val q = call.request.queryParameters
+        val tasks = if (pageId == "vehicles") sync?.let { CustomTasks.list(it) }.orEmpty() else emptyList()
         val live = sync?.isEmpty() == false
         val security = auth?.let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
-        call.respondHtml { settingsPage(s, settings, theme.current(), vehicles(), q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
+        call.respondHtml { settingsPage(pageId, s, settings, theme.current(), vehicles(), q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
     }
 
     post("/settings") {
@@ -166,7 +170,43 @@ fun Route.settingsPages(
     }
 }
 
+/** The category pages this file renders (SettingsMenu.PAGES minus notifications). */
+internal val SETTINGS_PAGE_IDS = listOf("general", "vehicles", "security", "server")
+
+/** /settings: the menu, each row with a one-line summary of its current values. */
+fun HTML.settingsHome(
+    s: UserSession,
+    settings: AppSettings,
+    message: String?,
+    isError: Boolean,
+    security: SecurityState?,
+    notifyChannels: List<String>?,
+) = page("Settings", s, Nav.SETTINGS, "settings-page settings-home") {
+    val units = settings.units()
+    section("hero compact") {
+        div("hero-text") {
+            h1 { +"Settings" }
+            p { +"The Garage app's settings that make sense here, plus the server's own." }
+        }
+    }
+    message?.let { if (isError) errorBanner(it) else messageBanner(it) }
+    val rows = SettingsMenu.PAGES.mapNotNull { p ->
+        val summary = when (p.id) {
+            "general" -> SettingsMenu.generalSummary(units, settings.currency.code, settings.themeType)
+            "vehicles" -> SettingsMenu.vehiclesSummary(units)
+            "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
+            "security" -> security?.let { SettingsMenu.securitySummary(it.totpOn, it.codesLeft) } ?: "Sign-in password"
+            "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern)
+            else -> ""
+        }
+        p to summary
+    }
+    settingsMenu(rows)
+}
+
+/** One settings category page ([pageId] from [SETTINGS_PAGE_IDS]). */
 fun HTML.settingsPage(
+    pageId: String,
     s: UserSession,
     settings: AppSettings,
     theme: ThemeService.Theme,
@@ -176,29 +216,30 @@ fun HTML.settingsPage(
     customTasks: List<CustomTasks.Task> = emptyList(),
     syncLive: Boolean = false,
     security: SecurityState? = null,
-) = page("Settings", s, Nav.SETTINGS, "settings-page") {
+) = settingsSubpage(s, pageId) {
     val units = settings.units()
+    val intro = when (pageId) {
+        "general" -> "Units, currency, theme and what the dashboard shows."
+        "vehicles" -> "Defaults for new vehicles, when service and documents count as due soon, custom tasks and costs."
+        "security" -> "Your sign-in password, two-step sign-in and recovery codes."
+        else -> "This server's time zone and date format."
+    }
     section("hero compact") {
         div("hero-text") {
-            h1 { +"Settings" }
-            p { +"The Garage app's settings that make sense here, plus the server's own." }
+            h1 { +SettingsMenu.page(pageId)!!.title }
+            p { +intro }
         }
     }
-    message?.let { if (isError) div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } else div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
-
-    div("sync-note") {
-        span("sync-chip") { icon("sync", "icon sm"); +"Synced with the Garage app" }
-        p("muted small") {
-            +"Settings with this mark are the same as in the app. They sync both ways when Garage uses Garage Server sync "
-            +"(in the app: Settings › Data, Backup & Sync › Garage Server); the most recent change wins. Without sync, "
-            +"they only apply to these pages."
-        }
+    message?.let { if (isError) errorBanner(it) else messageBanner(it) }
+    when (pageId) {
+        "general" -> { syncNote(); generalCards(s, settings, theme, vehicles, units) }
+        "vehicles" -> { syncNote(); vehicleCards(s, units, customTasks, syncLive) }
+        "security" -> securityPageCards(s, security)
+        "server" -> serverCards(s, settings)
     }
-    nav("filters settings-nav") {
-        attributes["aria-label"] = "Settings sections"
-        for ((id, title) in NAV_SECTIONS) a("#$id", classes = "filter state") { +title }
-    }
+}
 
+private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, theme: ThemeService.Theme, vehicles: List<Vehicle>, units: Units) {
     // Units & currency
     settingsCard(s, "units", "gauge", "Units & currency", synced = true) {
         field("Units", "units_type") {
@@ -248,6 +289,9 @@ fun HTML.settingsPage(
         if (vehicles.isNotEmpty() && withUuid.isEmpty()) p("muted small wide") { +"Vehicles can be picked once the server has data from Garage 1.6 or newer (sync, or a newer backup)." }
     }
 
+}
+
+private fun FlowContent.vehicleCards(s: UserSession, units: Units, customTasks: List<CustomTasks.Task>, syncLive: Boolean) {
     // Vehicles
     settingsCard(s, "vehicles", "car", "Vehicles", synced = true) {
         val hidden = units.prefs.defaultHiddenTabs
@@ -292,14 +336,6 @@ fun HTML.settingsPage(
         p("muted small wide") { +"These windows decide what shows as due soon on these pages, in the app and in this server's notifications." }
     }
 
-    // Notifications (NotificationsPage.kt): their own page with one form per channel.
-    section("card") {
-        attributes["id"] = "notifications"
-        div("card-head") { h2 { icon("bell"); +"Notifications" } }
-        p("muted small") { +"Messages from this server when service is due or a document expires: browser push, ntfy, Gotify, a webhook or email. All off until you turn one on." }
-        div("form-actions") { a("/settings/notifications", classes = "btn tonal") { icon("bell", "icon sm"); +"Set up notifications" } }
-    }
-
     // Custom tasks (Garage issue #75): their own add/rename/delete forms (CustomTasks.kt).
     customTasksCard(s, customTasks, syncLive)
 
@@ -317,8 +353,10 @@ fun HTML.settingsPage(
         }
     }
 
-    // Server & account
-    settingsCard(s, "server", "globe", "Server & account") {
+}
+
+private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
+    settingsCard(s, "server", "globe", "Date & time") {
         field("Time zone", "time_zone", "For dates and times on these pages.") {
             select {
                 name = "time_zone"; attributes["id"] = "time_zone"
@@ -335,6 +373,18 @@ fun HTML.settingsPage(
         }
     }
 
+    section("card") {
+        attributes["id"] = "server-links"
+        div("card-head") { h2 { icon("phone"); +"App passwords & backups" } }
+        p("muted small") { +"The Garage app signs in with app passwords. They and the uploaded backups are on the Backups page." }
+        div("form-actions") {
+            a("/status#app-passwords", classes = "btn tonal") { icon("key", "icon sm"); +"Manage app passwords" }
+            a("/status", classes = "btn outlined") { icon("history", "icon sm"); +"Backups" }
+        }
+    }
+}
+
+private fun FlowContent.securityPageCards(s: UserSession, security: SecurityState?) {
     section("card") {
         attributes["id"] = "password"
         div("card-head") { h2 { icon("key"); +"Sign-in password" } }

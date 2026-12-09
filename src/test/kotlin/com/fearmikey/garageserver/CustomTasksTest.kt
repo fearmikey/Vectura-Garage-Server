@@ -118,7 +118,7 @@ class CustomTasksTest {
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
         // Before any sync: the card explains, no forms.
-        val before = browser.get("/settings").bodyAsText()
+        val before = browser.get("/settings/vehicles").bodyAsText()
         assertTrue("id=\"custom-tasks\"" in before)
         assertFalse("/settings/custom-tasks\"" in before)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(before)!!.groupValues[1]
@@ -138,18 +138,18 @@ class CustomTasksTest {
         }
         assertEquals(HttpStatusCode.OK, push.status)
 
-        val html = browser.get("/settings").bodyAsText()
+        val html = browser.get("/settings/vehicles").bodyAsText()
         assertTrue("Manual transmission flush" in html)
         assertTrue("action=\"/settings/custom-tasks/t1\"" in html && "action=\"/settings/custom-tasks/t1/delete\"" in html)
         assertFalse("style=" in html)
-        assertTrue("href=\"#custom-tasks\"" in html)
+        assertTrue("href=\"/settings/vehicles\" class=\"side-link state active\" aria-current=\"page\"" in html, html)
 
         // CSRF is required.
         assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/settings/custom-tasks", parameters { append("csrf", "nope"); append("category", "FLUIDS"); append("name", "Clutch fluid") }).status)
         val added = browser.submitForm("/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "Clutch fluid") })
         assertEquals(HttpStatusCode.Found, added.status)
         assertFalse("kind=error" in added.headers["Location"]!!)
-        assertTrue(added.headers["Location"]!!.endsWith("#custom-tasks"))
+        assertTrue(added.headers["Location"]!!.startsWith("/settings/vehicles?msg=") && added.headers["Location"]!!.endsWith("#custom-tasks"))
         val dup = browser.submitForm("/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "clutch FLUID") })
         assertTrue("kind=error" in dup.headers["Location"]!!)
 
@@ -167,6 +167,6 @@ class CustomTasksTest {
         assertFalse("<datalist" in browser.get("/sync/edit/fuel_records/new?vehicle=v1").bodyAsText())
 
         assertFalse("kind=error" in browser.submitForm("/settings/custom-tasks/t1/delete", parameters { append("csrf", csrf) }).headers["Location"]!!)
-        assertFalse("Manual gearbox oil" in browser.get("/settings").bodyAsText())
+        assertFalse("Manual gearbox oil" in browser.get("/settings/vehicles").bodyAsText())
     }
 }

@@ -269,7 +269,7 @@ class SettingsTest {
         // Pages follow the synced values.
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val page = browser.get("/settings").bodyAsText()
+        val page = browser.get("/settings/general").bodyAsText()
         assertTrue("value=\"metric\" selected" in page, page)
         assertTrue("value=\"EUR\" selected" in page, page)
     }
@@ -280,14 +280,38 @@ class SettingsTest {
         val (store, _) = setUp()
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val res = browser.get("/settings")
-        assertEquals(HttpStatusCode.OK, res.status)
-        val html = res.bodyAsText()
-        for (id in listOf("units", "appearance", "dashboard", "vehicles", "reminders", "costs", "server", "password")) assertTrue("id=\"$id\"" in html, id)
+        // /settings is the menu: one plain link per page, no forms.
+        val home = browser.get("/settings")
+        assertEquals(HttpStatusCode.OK, home.status)
+        val menu = home.bodyAsText()
+        for (p in SettingsMenu.PAGES) assertTrue("href=\"${p.path}\"" in menu, p.id)
+        assertTrue("Miles · USD · System theme" in menu, menu)
+        assertTrue("Two-step off · 10 recovery codes left" in menu, menu)
+        assertTrue("Off" in menu) // notifications
+        assertEquals(0, Regex("name=\"csrf\"").findAll(menu).count())
+        assertFalse("style=" in menu)
+        // Each page: its cards and one CSRF form per card (sign-out has none).
+        val expected = mapOf(
+            "general" to (listOf("units", "appearance", "dashboard") to 3),
+            "vehicles" to (listOf("vehicles", "reminders", "custom-tasks", "costs") to 3), // custom tasks need sync data for forms
+            "security" to (listOf("password", "two-step", "recovery-codes") to 3),
+            "server" to (listOf("server", "server-links") to 1),
+        )
+        var html = ""
+        for ((page, want) in expected) {
+            val res = browser.get("/settings/$page")
+            assertEquals(HttpStatusCode.OK, res.status, page)
+            val body = res.bodyAsText()
+            for (id in want.first) assertTrue("id=\"$id\"" in body, "$page: $id")
+            assertEquals(want.second, Regex("name=\"csrf\"").findAll(body).count(), page)
+            assertFalse("style=" in body, page)
+            assertTrue("aria-current=\"page\"" in body && "href=\"/settings\" class=\"crumb state\"" in body, page)
+            if (page == "general") html = body
+        }
+        // Cards live on exactly one page.
+        assertFalse("id=\"reminders\"" in html || "id=\"password\"" in html)
         assertTrue("Synced with the Garage app" in html)
         assertTrue("data-theme=\"system\"" in html)
-        assertFalse("style=" in html)
-        assertEquals(10, Regex("name=\"csrf\"").findAll(html).count()) // 7 settings forms + password + two-step + recovery codes (sign-out has none)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(html)!!.groupValues[1]
         assertTrue("href=\"/settings\"" in browser.get("/status").bodyAsText())
 
@@ -296,7 +320,7 @@ class SettingsTest {
 
         val saved = browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "metric"); append("currency_code", "USD") })
         assertEquals(HttpStatusCode.Found, saved.status)
-        assertTrue(saved.headers["Location"]!!.startsWith("/settings?msg="))
+        assertTrue(saved.headers["Location"]!!.startsWith("/settings/general?msg=") && saved.headers["Location"]!!.endsWith("#units"), saved.headers["Location"])
         assertEquals("metric", store.sharedSetting("units_type")!!.value)
         assertTrue(store.sharedSetting("units_type")!!.updatedAt > 0)
         assertNull(store.sharedSetting("currency_code")) // unchanged default: not stamped
@@ -314,7 +338,7 @@ class SettingsTest {
         assertEquals("MODS,TRIPS", store.sharedSetting("default_hidden_tabs")!!.value)
 
         val bad = browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "reminders"); append("maintenance_mileage_window", "1000"); append("maintenance_days_window", "45"); append("document_expiration_days_window", "60") })
-        assertTrue("kind=error" in bad.headers["Location"]!!)
+        assertTrue("kind=error" in bad.headers["Location"]!! && bad.headers["Location"]!!.startsWith("/settings/vehicles?msg=") && bad.headers["Location"]!!.endsWith("#reminders"))
         assertNull(store.sharedSetting("maintenance_mileage_window"))
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "reminders"); append("maintenance_mileage_window", "1000"); append("maintenance_days_window", "14"); append("document_expiration_days_window", "60") })
         assertEquals(listOf("1000", "14", "60"), listOf("maintenance_mileage_window", "maintenance_days_window", "document_expiration_days_window").map { store.sharedSetting(it)!!.value })
@@ -327,7 +351,9 @@ class SettingsTest {
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "server"); append("time_zone", "America/Chicago"); append("date_format", "dd.MM.yyyy") })
         assertEquals("America/Chicago", store.setting(AppSettings.TIME_ZONE))
         assertEquals("dd.MM.yyyy", store.setting(AppSettings.DATE_FORMAT))
-        assertTrue("kind=error" in browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "server"); append("time_zone", "Mars/Olympus") }).headers["Location"]!!)
+        val zoneError = browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "server"); append("time_zone", "Mars/Olympus") }).headers["Location"]!!
+        assertTrue("kind=error" in zoneError && zoneError.startsWith("/settings/server?msg="), zoneError)
+        assertTrue(Regex("America/Chicago · \\d\\d\\.\\d\\d\\.20\\d\\d").containsMatchIn(browser.get("/settings").bodyAsText()))
     }
 
     @Test
@@ -336,7 +362,7 @@ class SettingsTest {
         val (store, _) = setUp()
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/settings").bodyAsText())!!.groupValues[1]
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/settings/general").bodyAsText())!!.groupValues[1]
         fun form(current: String, new: String, again: String = new) = parameters { append("csrf", csrf); append("current_password", current); append("new_password", new); append("new_password2", again) }
         assertTrue("kind=error" in browser.submitForm("/settings/password", form("wrong-password!", "another-long-one")).headers["Location"]!!)
         assertTrue("kind=error" in browser.submitForm("/settings/password", form("a-long-password!", "short")).headers["Location"]!!)
@@ -345,6 +371,7 @@ class SettingsTest {
         assertTrue(store.checkUser("mike", "a-long-password!"))
         val ok = browser.submitForm("/settings/password", form("a-long-password!", "another-long-one"))
         assertFalse("kind=error" in ok.headers["Location"]!!)
+        assertTrue(ok.headers["Location"]!!.startsWith("/settings/security?msg=") && ok.headers["Location"]!!.endsWith("#password"), ok.headers["Location"])
         assertTrue(store.checkUser("mike", "another-long-one"))
         assertFalse(store.checkUser("mike", "a-long-password!"))
     }
@@ -374,7 +401,7 @@ class SettingsTest {
         AppSettings(store).setFromWeb(SharedSetting.MILEAGE_RATE, "0.5")
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/settings").bodyAsText())!!.groupValues[1]
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/settings/general").bodyAsText())!!.groupValues[1]
         browser.submitForm("/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("make", "Mazda"); append("model", "MX-5") })
         val sync = SyncStore(config.syncDb)
         val vehicle = sync.changes(0, 10).first.single { it.entity == "vehicles" }

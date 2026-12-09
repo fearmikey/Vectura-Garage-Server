@@ -118,7 +118,7 @@ fun HTML.recoveryCodesPage(s: UserSession, codes: List<String>?, left: Int, next
     section("card recovery-card") {
         if (codes == null) {
             emptyState("key", "These codes were already shown", "You have $left of ${RecoveryCodes.COUNT} codes left. Create new ones in Settings if you didn't save them.", compact = true)
-            div("form-actions") { a("/settings#recovery-codes", classes = "btn tonal") { +"Go to Settings" } }
+            div("form-actions") { a(SettingsMenu.cardUrl("recovery-codes"), classes = "btn tonal") { +"Go to Settings" } }
             return@section
         }
         div("banner warn") { attributes["role"] = "status"; icon("alert"); span { +"Save these now: they are shown only on this page. Earlier codes no longer work." } }

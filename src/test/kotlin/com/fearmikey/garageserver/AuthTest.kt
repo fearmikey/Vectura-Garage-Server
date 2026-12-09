@@ -227,7 +227,7 @@ class AuthTest {
         assertEquals("/status", done.headers["Location"])
         assertTrue("already shown" in b.get("/account/recovery-codes").bodyAsText())
         assertEquals(HttpStatusCode.NotFound, b.get("/account/recovery-codes.txt").status)
-        val settings = b.get("/settings").bodyAsText()
+        val settings = b.get("/settings/security").bodyAsText()
         assertTrue("10 of 10 left" in settings && "id=\"two-step\"" in settings, settings)
         assertTrue("Forgot password?" in createClient { }.get("/login").bodyAsText())
     }
@@ -237,7 +237,7 @@ class AuthTest {
         application { garageServer(config) }
         val b = browser()
         val old = setUp(b)
-        val csrf = csrfOf(b.get("/settings").bodyAsText())
+        val csrf = csrfOf(b.get("/settings/security").bodyAsText())
         assertEquals(HttpStatusCode.Forbidden, b.submitForm("/settings/recovery-codes", parameters { append("csrf", "x"); append("rc_password", pw) }).status)
         assertTrue("kind=error" in b.submitForm("/settings/recovery-codes", parameters { append("csrf", csrf); append("rc_password", "wrong-password!") }).headers["Location"]!!)
         val ok = b.submitForm("/settings/recovery-codes", parameters { append("csrf", csrf); append("rc_password", pw) })
@@ -268,7 +268,7 @@ class AuthTest {
         val b = browser()
         val codes = setUp(b)
         val auth = AuthStore(config.serverDb)
-        var csrf = csrfOf(b.get("/settings").bodyAsText())
+        var csrf = csrfOf(b.get("/settings/security").bodyAsText())
         assertEquals(HttpStatusCode.Forbidden, b.submitForm("/settings/two-step/start", parameters { append("csrf", "x") }).status)
         assertEquals("/settings/two-step", b.submitForm("/settings/two-step/start", parameters { append("csrf", csrf) }).headers["Location"])
         val setup = b.get("/settings/two-step").bodyAsText()
@@ -283,7 +283,7 @@ class AuthTest {
         val on = b.submitForm("/settings/two-step/confirm", parameters { append("csrf", csrf); append("current_password", pw); append("code", Totp.codeAt(secret, now)) })
         assertFalse("kind=error" in on.headers["Location"]!!)
         assertTrue(auth.totpEnabled())
-        assertTrue("id=\"two-step\"" in b.get("/settings").bodyAsText())
+        assertTrue("id=\"two-step\"" in b.get("/settings/security").bodyAsText())
 
         // Sign in again: the password leads to the second step, not to a session.
         val c = browser()
@@ -303,11 +303,11 @@ class AuthTest {
         val d = browser()
         d.login()
         val viaCode = d.submitForm("/login/totp", parameters { append("code", codes[0]) })
-        assertTrue(viaCode.headers["Location"]!!.startsWith("/settings?msg=") && "9+of+10" in viaCode.headers["Location"]!!, viaCode.headers["Location"])
+        assertTrue(viaCode.headers["Location"]!!.startsWith("/settings/security?msg=") && viaCode.headers["Location"]!!.endsWith("#recovery-codes") && "9+of+10" in viaCode.headers["Location"]!!, viaCode.headers["Location"])
         assertEquals(9, auth.recoveryCodesLeft())
 
         // Turning it off needs the password and a code.
-        csrf = csrfOf(c.get("/settings").bodyAsText())
+        csrf = csrfOf(c.get("/settings/security").bodyAsText())
         assertEquals(HttpStatusCode.Forbidden, c.submitForm("/settings/two-step/disable", parameters { append("csrf", "x"); append("off_password", pw); append("code", codes[1]) }).status)
         assertTrue("kind=error" in c.submitForm("/settings/two-step/disable", parameters { append("csrf", csrf); append("off_password", pw); append("code", "12345") }).headers["Location"]!!)
         assertTrue(auth.totpEnabled())
@@ -345,7 +345,7 @@ class AuthTest {
         assertEquals(HttpStatusCode.Unauthorized, r.submitForm("/recover", form("bob", codes[0])).status)
         assertEquals(HttpStatusCode.BadRequest, r.submitForm("/recover", form("mike", codes[0], "new-long-password", "other-password!")).status)
         val ok = r.submitForm("/recover", form("mike", codes[0]))
-        assertTrue(ok.headers["Location"]!!.startsWith("/settings?msg="), ok.headers["Location"])
+        assertTrue(ok.headers["Location"]!!.startsWith("/settings/security?msg="), ok.headers["Location"])
         assertEquals(HttpStatusCode.OK, r.get("/settings").status)
         // The old session is signed out, the old password is gone, the code works once.
         assertEquals("/login", old.get("/settings").headers["Location"])
