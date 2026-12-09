@@ -99,12 +99,43 @@ docker build -t garage-server .
 - The phone uses **app passwords** (one per device, revocable), never your sign-in password.
 - Passwords are hashed with Argon2id; sessions use signed, HttpOnly, SameSite=Strict cookies;
   forms are CSRF-protected; failed sign-ins are rate limited.
+- Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
+  (Settings › Sign-in security). The Garage app keeps using its app password either way.
 - The server makes **no outbound connections**: no telemetry, no analytics, no CDNs.
 - It speaks plain HTTP inside the container. **Put it behind HTTPS** (Nginx Proxy Manager, Caddy,
   Traefik) or reach it over a private network such as Tailscale, and set
   `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
 - Uploaded backups are checked before use (ZIP paths, size limits, SQLite integrity) and opened
   read-only; they are never changed. Browser edits go only to the sync store (`/data/sync.db`).
+
+## Recovering access
+
+**Recovery codes.** Setup shows 10 one-time recovery codes (download them as a .txt file). On the
+sign-in page, **Forgot password?** takes your username and one code and lets you set a new password;
+a code also works instead of an authenticator code. Each code works once. Settings › Recovery codes
+shows how many are left and creates new ones (the old ones stop working).
+
+**Reset link from the server.** Without a recovery code, whoever can run commands on the server
+can create a one-time reset link (valid for 30 minutes, works while the server runs):
+
+```sh
+# Docker / Docker Compose (container name from docker-compose.yml)
+docker exec garage-server /app/bin/garage-server reset-password
+
+# TrueNAS SCALE: Apps › garage-server › Shell (or the container's shell), then
+/app/bin/garage-server reset-password
+# or from the TrueNAS host shell:
+sudo docker exec $(sudo docker ps -qf name=garage-server) /app/bin/garage-server reset-password
+
+# From source
+GARAGE_DATA_DIR=./data build/install/garage-server/bin/garage-server reset-password
+```
+
+It prints `<GARAGE_BASE_URL>/reset?token=...` (or `http://localhost:<port>/...` when
+`GARAGE_BASE_URL` isn't set: replace the host with your server's address). The page sets a new
+password and signs out every session. Two-step sign-in stays on unless you tick **Also turn off
+two-step sign-in** (for a lost phone). Using the link is written to the server log. Running the
+command again replaces the earlier link.
 
 ## Compatibility
 

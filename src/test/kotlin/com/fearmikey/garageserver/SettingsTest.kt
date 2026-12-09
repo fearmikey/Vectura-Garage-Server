@@ -287,7 +287,7 @@ class SettingsTest {
         assertTrue("Synced with the Garage app" in html)
         assertTrue("data-theme=\"system\"" in html)
         assertFalse("style=" in html)
-        assertEquals(8, Regex("name=\"csrf\"").findAll(html).count()) // 7 settings forms + password (sign-out has none)
+        assertEquals(10, Regex("name=\"csrf\"").findAll(html).count()) // 7 settings forms + password + two-step + recovery codes (sign-out has none)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(html)!!.groupValues[1]
         assertTrue("href=\"/settings\"" in browser.get("/status").bodyAsText())
 

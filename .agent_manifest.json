@@ -9,7 +9,15 @@
     ],
     "auth_and_security": [
       "src/main/kotlin/com/fearmikey/garageserver/Security.kt (Argon2id Passwords, tokens, RateLimiter)",
-      "Main.kt (setup/login/logout routes, UserSession signed cookie, CSRF check, DefaultHeaders CSP)"
+      "Main.kt (setup/login/logout routes, UserSession signed cookie, sessionValid (age, account, sessions_valid_after), CSRF check, DefaultHeaders CSP; main(args): `reset-password` subcommand)"
+    ],
+    "account_recovery_and_mfa": [
+      "src/main/kotlin/com/fearmikey/garageserver/Auth.kt (RecoveryCodes: 10 x 80-bit Crockford base32 codes, SHA-256 hashed (why: high entropy), normalize/textFile; AuthStore: own WAL connection to server.db with busy_timeout, recovery_codes table, settings keys totp_secret/totp_pending_secret/totp_last_step/reset_token (sha256:expiresMs)/sessions_valid_after; ExpiringMap; PendingLogin)",
+      "src/main/kotlin/com/fearmikey/garageserver/Totp.kt (Base32 RFC 4648; Totp RFC 6238 HMAC-SHA1 6 digits 30 s, +-1 step, replay guard via last used step, otpauth:// URI)",
+      "src/main/kotlin/com/fearmikey/garageserver/QrCode.kt (own QR encoder: byte mode, ECC M, versions 1-10, mask by penalty; toSvg with presentation attributes only)",
+      "src/main/kotlin/com/fearmikey/garageserver/AuthRoutes.kt (Account: pending second-step sign-ins (garage_mfa cookie, 5 min, 5 tries) and codes shown once (keyed by session CSRF, 30 min); routes /login/totp, /recover, /reset, /account/recovery-codes(.txt|/done), /settings/recovery-codes, /settings/two-step(/start|/confirm|/cancel|/disable); resetPasswordCommand for `garage-server reset-password`)",
+      "src/main/kotlin/com/fearmikey/garageserver/AuthPages.kt (totpLoginPage, recoverPage, resetPage, recoveryCodesPage, totpSetupPage with inline SVG QR, securityCards for Settings (#two-step, #recovery-codes))",
+      "App passwords (WebDAV, sync API) are not affected by two-step sign-in"
     ],
     "server_state": [
       "src/main/kotlin/com/fearmikey/garageserver/Store.kt (server.db: settings, users, app_passwords, snapshots)"
@@ -83,6 +91,7 @@
     "trend": "src/test/kotlin/com/fearmikey/garageserver/TrendTest.kt (index spacing, smooth path, padded range/grid, range filter, rolling average, series per metric; DEMO_FILLUPS=64 make_demo_backup.py gives a year of irregular fill-ups)",
     "theme": "src/test/kotlin/com/fearmikey/garageserver/ThemeTest.kt (appearance.json parsing, accent setting, /theme.css, vehicle color contrast; /opt/data/tools/garage-demo/add_appearance.py adds a demo appearance.json + vehicle colors to a demo backup)",
     "settings": "src/test/kotlin/com/fearmikey/garageserver/SettingsTest.kt (merge rules, normalization, defaults, migration, formatting, due-soon windows, /api/sync/v1/settings auth + merge, settings page render/save/CSRF, password change, dashboard toggles, new-record defaults)",
+    "auth": "src/test/kotlin/com/fearmikey/garageserver/AuthTest.kt (RFC 6238 appendix B SHA-1 vectors, base32, TOTP window + replay, QR matrix vs python-qrcode reference, recovery codes consume-once/regenerate, reset token expiry/single use, reset-password command output, setup codes page + .txt, login with/without TOTP, recovery code at second step, /recover signs out everywhere, rate limit, /reset with/without turning off MFA, CSRF refusals)",
     "custom_tasks": "src/test/kotlin/com/fearmikey/garageserver/CustomTasksTest.kt (store rules, schema-42 materialize + backup ingest, /info feature, settings card add/rename/delete with CSRF, service form datalist)",
     "recurring_costs": "src/test/kotlin/com/fearmikey/garageserver/RecurringCostsTest.kt (payment schedule incl. month ends/leap year/inclusive end, /match fingerprint, schema-43 backup Documents + Expenses tabs, older backups, /info feature + knownSchema, sync push -> documents tab, browser add form with end-before-start refusal, phones pull web edits)"
   },

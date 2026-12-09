@@ -28,6 +28,8 @@ class Store(file: File) {
 
     init {
         conn.createStatement().use { st ->
+            // `garage-server reset-password` writes from a second process while the server runs.
+            st.executeUpdate("PRAGMA busy_timeout=5000")
             st.executeUpdate("PRAGMA journal_mode=WAL")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             // Settings shared with the Garage app, each with the time it was last changed (sync: last writer wins).

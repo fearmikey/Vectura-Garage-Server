@@ -15,6 +15,14 @@ All notable changes to Garage Server are recorded here. The format follows
   following the app's schedule (counted from the first payment: Jan 31 -> Feb 28/29, Mar 31...). The
   first-sync merge matches them by name, category, first payment day and amount. Schemas 43 and 44
   are bundled (`SchemaSupport.MAX_KNOWN` = 44; 44 is data only).
+- Account recovery and two-step sign-in. Setup now shows 10 one-time **recovery codes** (download
+  as .txt); Settings › Recovery codes shows how many are left and creates new ones. **Forgot
+  password?** on the sign-in page sets a new password with a recovery code. The new
+  `garage-server reset-password` command (e.g. `docker exec garage-server /app/bin/garage-server
+  reset-password`) prints a one-time reset link valid for 30 minutes. Optional **two-step sign-in**
+  with an authenticator app (TOTP, QR code in Settings); a recovery code works instead of the
+  authenticator code. Password resets and recoveries sign out every session. App passwords
+  (WebDAV, sync) are not affected.
 - Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
   `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
   delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are

@@ -287,7 +287,7 @@ internal fun FlowContent.passwordInput(name: String, autocomplete: String, minLe
     }
 }
 
-private fun FlowContent.authCard(heading: String, sub: String, block: FlowContent.() -> Unit) {
+internal fun FlowContent.authCard(heading: String, sub: String, block: FlowContent.() -> Unit) {
     section("auth-card") {
         img(alt = "Garage", src = "/static/logo.png", classes = "auth-logo")
         h1 { +heading }
@@ -309,14 +309,16 @@ fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NON
     }
 }
 
-fun HTML.loginPage(error: String?) = page("Sign in", null, Nav.NONE, "auth") {
+fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", null, Nav.NONE, "auth") {
     authCard("Garage Server", "Sign in to see your vehicles.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
+        notice?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
         form(action = "/login", method = FormMethod.post, classes = "stack") {
             label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
             label("field") { span { +"Password" }; passwordInput("password", "current-password") }
             button(classes = "btn filled block") { +"Sign in" }
         }
+        p("muted small auth-links") { a("/recover") { +"Forgot password?" } }
     }
 }
 

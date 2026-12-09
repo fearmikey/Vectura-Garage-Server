@@ -46,7 +46,8 @@ private val SECTIONS = listOf(
 )
 
 /** Page sections for the jump links: the settings forms plus the Custom tasks card. */
-private val NAV_SECTIONS = SECTIONS.flatMap { if (it.first == "reminders") listOf(it, "custom-tasks" to "Custom tasks") else listOf(it) }
+private val NAV_SECTIONS = SECTIONS.flatMap { if (it.first == "reminders") listOf(it, "custom-tasks" to "Custom tasks") else listOf(it) } +
+    ("two-step" to "Sign-in security")
 
 /** The app's maintenance mileage choices (SettingsComponents.MaintenanceMileageDialog): stored miles -> label. */
 internal fun maintenanceMileOptions(metric: Boolean): List<Pair<Int, String>> = if (!metric) {
@@ -67,6 +68,7 @@ fun Route.settingsPages(
     user: suspend ApplicationCall.() -> UserSession?,
     checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
     sync: SyncStore? = null,
+    auth: AuthStore? = null,
 ) {
     val settings = AppSettings(store)
     fun back(msg: String, section: String?, error: Boolean = false) =
@@ -77,7 +79,8 @@ fun Route.settingsPages(
         val q = call.request.queryParameters
         val tasks = sync?.let { CustomTasks.list(it) }.orEmpty()
         val live = sync?.isEmpty() == false
-        call.respondHtml { settingsPage(s, settings, theme.current(), vehicles(), q["msg"]?.take(200), q["kind"] == "error", tasks, live) }
+        val security = auth?.let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
+        call.respondHtml { settingsPage(s, settings, theme.current(), vehicles(), q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
     }
 
     post("/settings") {
@@ -172,6 +175,7 @@ fun HTML.settingsPage(
     isError: Boolean,
     customTasks: List<CustomTasks.Task> = emptyList(),
     syncLive: Boolean = false,
+    security: SecurityState? = null,
 ) = page("Settings", s, Nav.SETTINGS, "settings-page") {
     val units = settings.units()
     section("hero compact") {
@@ -343,7 +347,13 @@ fun HTML.settingsPage(
             a("/status") { +"Backups" }
         }
     }
+
+    // Two-step sign-in and recovery codes (AuthPages.kt).
+    security?.let { securityCards(s, it.totpOn, it.codesLeft) }
 }
+
+/** What the security cards show: two-step sign-in on/off and recovery codes left. */
+data class SecurityState(val totpOn: Boolean, val codesLeft: Int)
 
 /** A settings card: one form posting [section], its fields in a grid, and a Save button. */
 private fun FlowContent.settingsCard(s: UserSession, section: String, iconName: String, title: String, synced: Boolean = false, block: FlowContent.() -> Unit) {

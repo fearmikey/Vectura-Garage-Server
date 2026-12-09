@@ -14,7 +14,9 @@ Rules for AI agents and contributors working on Garage Server.
 
 - **No outbound network connections** (no telemetry, analytics, update checks, CDNs, web fonts).
 - **Secure by default:** every page except `/healthz`, `/login`, `/setup` and `/static` needs a
-  session; WebDAV needs an app password. Never add default credentials.
+  session; WebDAV needs an app password. Never add default credentials. The account recovery
+  pages are public too but need a secret: `/login/totp` (pending sign-in cookie), `/recover`
+  (a recovery code) and `/reset` (a one-time token from `garage-server reset-password`).
 - Every state-changing form carries the session's CSRF token.
 - Keep the Content-Security-Policy strict: no inline scripts or styles, no `unsafe-*` on pages.
   The only script is `static/app.js` (progressive enhancement; every page must work without it).
