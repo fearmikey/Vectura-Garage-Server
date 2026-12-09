@@ -504,6 +504,6 @@ upkeep with each schema change.
    (section 7.1).
 6. **Conflict log retention**: decided Dec 7, 2026: 7 days (section 7.1).
 7. **Wi-Fi-only** option for photo upload/download: wanted?
-8. **Multiple households** on one server: no longer out of scope. Proposed design (private
+8. **Multiple households** on one server: no longer out of scope. Approved design (private
    garage per account plus household garages, one sync store per garage):
    [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md).

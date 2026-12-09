@@ -1,6 +1,6 @@
 # Garage Server: multiple accounts and household garages (design)
 
-Status: **proposed**. Waiting on the owner's answers to the open questions (section 18). No code
+Status: **approved by the owner (Dec 9, 2026)**: every recommendation in section 18 was accepted. No code
 yet: implementation starts after #14 to #17 are merged.
 
 Owner decisions this design follows (Dec 8, 2026):
@@ -737,7 +737,9 @@ cards, so it starts only after #14 to #17 are merged.
 | More files and connections | Lazy registry with idle close; household scale |
 | Household and private copies drift after "Copy" | Copy is labeled as a copy (new uuids, activity entry); Move is the default action |
 
-## 18. Open questions for Michael
+## 18. Decisions (owner accepted every recommendation, Dec 9, 2026)
+
+The recommended answer below is the decision for each item.
 
 1. **Private garages stay private:** exactly one member, no sharing; to share a car you move it into a household. Recommended: yes.
 2. **Vehicles in one garage only, moved or copied (new uuids), no per-vehicle shares.** Moving needs owner of the source and owner or editor of the target. Recommended: yes.
