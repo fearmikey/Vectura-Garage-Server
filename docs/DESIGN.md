@@ -169,7 +169,8 @@ garage-server/
   UI. Rough size: 3 to 6 weeks plus ongoing upkeep. Only worth it if phase 1 gets real use.
   Detailed design: [SYNC-DESIGN.md](SYNC-DESIGN.md).
 - **Phase 3: editing in the browser**, building on phase 2.
-- **Multiple users/households** on one server. Proposal: [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md).
+- **Multiple users/households** on one server: proposed design in
+  [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md) (private garage per account plus household garages).
 
 ## 11. Estimate and milestones (phase 1)
 
