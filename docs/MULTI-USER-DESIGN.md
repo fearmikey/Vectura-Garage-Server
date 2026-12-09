@@ -677,7 +677,7 @@ password is bound to: after the upgrade that's the private garage.
 
 - `GET /api/sync/v1/garages` → `[{id, name, kind, role, syncLive, currency}]` for the app
   password's user (only with `scope = all`).
-- Garage selection by header **`X-Garage-Garage: <id>`** on every endpoint. No header = the bound
+- Garage selection by header **`X-Garage-Id: <id>`** on every endpoint. No header = the bound
   garage, exactly as today, so old apps are untouched. A header naming a garage outside the user's
   memberships, or any header on a `scope = garage` app password, is 404.
 - `/info` with the header reports that garage's `empty`, `seq`, and a `role` field; push from a
