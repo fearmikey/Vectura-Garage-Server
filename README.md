@@ -18,7 +18,9 @@ everything in the browser too.
 - **Vehicles** with photo, odometer, average economy and total spent, and the same tabs as
   the app: overview, service, schedule (Garage's built-in maintenance schedule
   for the vehicle plus your custom intervals: last done, next due, status; ignored tasks listed), fuel, charging,
-  expenses (breakdown, by year, cost of ownership), specs, parts (cheat sheet, torque specs,
+  expenses (breakdown, by year, cost of ownership and cost per mile or km, filtered like the
+  app's Cost of Ownership: All Time, This Year, Last Year, 12 Months or 6 Months), specs, parts
+  (cheat sheet with the app's estimated parts and fluids until you save your own, torque specs,
   supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
   purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Garage
   stay hidden, and empty ones are left out.
@@ -30,7 +32,9 @@ everything in the browser too.
   on hover, tap or arrow keys. Unusual values such as a missed fill-up are marked and left out of
   averages. EV charging log.
 - **Dates**: registration, insurance, inspection and emissions expirations.
-- **CSV export** of the service history and fuel log.
+- **CSV export** of the service history and fuel log, and a **PDF service report** per vehicle
+  (the app's "Vehicle Service & History Book": overview, care investment, open recalls, parts,
+  mods, optional fuel log and the full service history).
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
 - **Two-way sync (optional)** with the app: edit, add and delete any record in the browser
   (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,

@@ -43,13 +43,17 @@
       "src/main/resources/static/app.js (only script, progressive enhancement: password show/hide eye; upload progress bar via XHR on #upload-form, follows the /status redirect; CSP script-src 'self')"
     ],
     "export": [
-      "Main.kt /export/{service,fuel}.csv (formula-injection safe)"
+      "Main.kt /export/{service,fuel}.csv (formula-injection safe)",
+      "src/main/kotlin/com/fearmikey/garageserver/ServiceReport.kt + Main.kt GET /vehicles/{id}/report.pdf (session required; ?fuel=1, mods/parts/recalls=0): the app's Vehicle Service & History Book (MaintenanceExportScreen.generatePdf port); links in ServiceReportLinks.kt (Service tab) and the dashboard exports row",
+      "src/main/kotlin/com/fearmikey/garageserver/PdfWriter.kt (pure PDF 1.4 writer: Helvetica/Helvetica-Bold WinAnsi with /Widths, text/rect/line, top-left coordinates, multi-page, string escaping, accent stripping + '?' for non-WinAnsi, fit/wrap by AFM widths)"
     ],
     "files": [
       "Main.kt /files/{name} (snapshot images/ only, name allowlist, sandbox CSP)"
     ],
     "vehicle_sections": [
-      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
+      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)",
+      "src/main/kotlin/com/fearmikey/garageserver/ExpenseReport.kt (CostRange = app TimeFilter as ?range= all|this-year|last-year|12m|6m, CostWindow inclusive ends with undated = All Time only, ExpenseReport.items/summarize: range filter incl. recurring payments and the purchase rule, distance driven from odometer readings, cost per mile; rendered by Sections.expensesTab)",
+      "src/main/kotlin/com/fearmikey/garageserver/PartsEstimator.kt (port of the app's PartsEstimator + UnitConverter part formatters; Sections.partsTab shows the estimates while vehicle_parts_info is empty)"
     ],
     "chart": [
       "src/main/kotlin/com/fearmikey/garageserver/Trend.kt (pure trend data like the app's FuelTrends.kt: TrendMetric economy|cost|price (?metric=), TrendRange last 10|6 mo|1 yr|all (?range=), Trend.fuel() flags outliers (GarageData.isUnusual/isUnusualValue) and the trailing 3-fill rolling average over the whole history, then trims to the range; geometry helpers xAt/nearestIndex (index spacing), paddedRange, gridValues, smoothPath (horizontal-midpoint cubics, no Y overshoot))",
@@ -123,6 +127,7 @@
     "notifications": "src/test/kotlin/com/fearmikey/garageserver/NotificationsTest.kt (RFC 8291 section 5 vector, VAPID JWT claims + signature, curve check, alerts vs dashboard helpers, dedupe, check() send/retry/no repeat, ntfy/Gotify/webhook/push/email formats, fake SMTP server (PLAIN, LOGIN, refusals, no STARTTLS), routes: CSRF, validation, secrets hidden, ntfy/Gotify test to a local HttpServer, Web Push subscribe/send/decrypt/410 drop/remove)",
     "custom_tasks": "src/test/kotlin/com/fearmikey/garageserver/CustomTasksTest.kt (store rules, schema-42 materialize + backup ingest, /info feature, settings card add/rename/delete with CSRF, service form datalist)",
     "recurring_costs": "src/test/kotlin/com/fearmikey/garageserver/RecurringCostsTest.kt (payment schedule incl. month ends/leap year/inclusive end, /match fingerprint, schema-43 backup Documents + Expenses tabs, older backups, /info feature + knownSchema, sync push -> documents tab, browser add form with end-before-start refusal, phones pull web edits)",
+    "costs_reports": "src/test/kotlin/com/fearmikey/garageserver/CostsReportsTest.kt (range windows and inclusive boundaries, recurring payments per period, purchase rule, mods left out, distance/cost per mile, estimator tables incl. metric/EV/motorcycle, PDF xref/offset/stream-length validation, escaping and WinAnsi fallback, 150-record multi-page report, /report.pdf auth + content type, Expenses/Parts/Service pages)",
     "nhtsa": "src/test/kotlin/com/fearmikey/garageserver/NhtsaTest.kt (VIN rules, recall/decode parsing of canned NHTSA JSON in src/test/resources/nhtsa/, error handling, states merge, prefill + specs to save, service off = no requests, 24 h cache, short-lived failures, end to end: setting default off, recalls tab + status form syncs, Decode VIN prefill + specs saved, offline page, turning off stops requests)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38-44; 42 adds custom_tasks, 43 recurring_costs, 44 is data only)",

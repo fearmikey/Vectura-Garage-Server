@@ -213,7 +213,8 @@ It syncs as an ordinary vehicle entity (random uuid). The app only pushes it whe
 interval months, always counted from the start, up to the end date and today (inclusive, by calendar
 day); the server counts each one in Expenses and the dashboard totals like the app's Cost of Ownership.
 The registration fee and insurance premium fields stay informational in the app; the server's
-Expenses tab keeps showing them as undated totals, apart from the recurring groups.
+Expenses tab keeps showing them as undated totals (in the All Time period only, like an undated
+purchase price), apart from the recurring groups.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

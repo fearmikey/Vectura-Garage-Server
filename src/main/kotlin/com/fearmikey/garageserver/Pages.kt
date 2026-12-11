@@ -423,6 +423,11 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         a("/export/service.csv", classes = "btn outlined sm") { icon("download", "icon sm"); +"Service history" }
         a("/export/fuel.csv", classes = "btn outlined sm") { icon("download", "icon sm"); +"Fuel log" }
     }
+    // The app's per-vehicle service report PDF (ServiceReport), next to the CSV exports.
+    if (summaries.isNotEmpty()) div("exports") {
+        span("label") { +"Service report (PDF)" }
+        for (v in summaries.map { it.vehicle }) a(ServiceReportLinks.href(v), classes = "btn outlined sm") { icon("download", "icon sm"); +v.name }
+    }
 }
 
 /** A stat tile. [tone] is "" (primary), or a status: "bad", "soon", "ok". */
@@ -471,6 +476,7 @@ fun HTML.vehiclePage(
     trend: TrendQuery = TrendQuery(),
     /** Online NHTSA lookups (Nhtsa.kt): Off, or the recall lookup for the Recalls tab. */
     recalls: RecallLookup = RecallLookup.Off,
+    costRange: CostRange = CostRange.ALL_TIME,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -530,7 +536,8 @@ fun HTML.vehiclePage(
         if ("FUEL" !in hidden && charging.isNotEmpty()) add(Triple("charging", "Charging", charging.size))
         if ("EXPENSES" !in hidden) add(Triple("expenses", "Expenses", null))
         if ("SPECS" !in hidden && (has("vehicle_specs") || v.vin.isNotBlank())) add(Triple("specs", "Specs", null))
-        if ("PARTS" !in hidden && (has("vehicle_parts_info") || has("supply_records") || has("torque_specs"))) add(Triple("parts", "Parts", null))
+        // Always there like in the app: with nothing saved it shows PartsEstimator's estimates.
+        if ("PARTS" !in hidden) add(Triple("parts", "Parts", null))
         if ("MODS" !in hidden && has("modification_records")) add(Triple("mods", "Mods", d.rows("modification_records", v.id).size))
         if ("DOCUMENTS" !in hidden && hasDocs) add(Triple("documents", "Documents", null))
         if ("RECALLS" !in hidden && (has("recall_campaign_states") || v.vin.isNotBlank() || recalls != RecallLookup.Off)) add(Triple("recalls", "Recalls", null))
@@ -552,11 +559,11 @@ fun HTML.vehiclePage(
     }
 
     when (current) {
-        "service" -> serviceTab(v, service, units, query, category, ed)
+        "service" -> { serviceTab(v, service, units, query, category, ed); serviceReportLinks(v) }
         "schedule" -> scheduleTab(d, v, units, ed)
         "fuel" -> fuelTab(v, fuel, economy, units, trend, ed)
         "charging" -> chargingTab(charging, units, ed)
-        "expenses" -> expensesTab(d, v, service, fuel, charging, units)
+        "expenses" -> expensesTab(d, v, service, fuel, charging, units, costRange)
         "specs" -> specsTab(d, v, ed)
         "parts" -> partsTab(d, v, units, ed)
         "mods" -> modsTab(d, v, units, ed)

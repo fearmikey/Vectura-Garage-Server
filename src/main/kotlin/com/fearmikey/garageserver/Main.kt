@@ -22,6 +22,7 @@ import io.ktor.server.request.receiveMultipart
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.request.path
 import io.ktor.server.response.header
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
@@ -278,7 +279,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                     else -> RecallLookup.NotLoaded
                 }
                 call.respondHtml {
-                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls)
+                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
                 }
             }
         }
@@ -350,6 +351,22 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             if (!call.checkCsrf(s, p["csrf"])) return@post
             call.parameters["id"]?.toLongOrNull()?.let(store::revokeAppPassword)
             call.respondRedirect("/status#app-passwords")
+        }
+
+        // The app's "Vehicle Service & History Book" PDF (ServiceReport). Same session rules as the pages.
+        get("/vehicles/{id}/report.pdf") {
+            call.user() ?: return@get
+            val d = data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            d.use {
+                val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
+                    ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
+                val q = call.request.queryParameters
+                val options = ServiceReport.Options(includeMods = q["mods"] != "0", includeParts = q["parts"] != "0", includeRecalls = q["recalls"] != "0", includeFuel = q["fuel"] == "1")
+                val pdf = ServiceReport.render(ServiceReport.load(d, v), units(), options)
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${ServiceReport.fileName(v)}\"")
+                call.response.header(HttpHeaders.CacheControl, "private, no-store")
+                call.respondBytes(pdf, ContentType.Application.Pdf)
+            }
         }
 
         get("/export/{kind}.csv") {
