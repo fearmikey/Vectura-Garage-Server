@@ -63,7 +63,7 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks").forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE).forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
@@ -399,6 +399,7 @@ internal fun recordTitle(entity: String, f: JsonObject): String {
         "supply_records" -> s("description") ?: "Supply"
         "trip_records" -> "Trip"
         "custom_documents" -> s("title") ?: "Document"
+        RecurringCosts.ENTITY -> s("name") ?: "Recurring cost"
         "vehicle_notes" -> s("title") ?: "Note"
         "torque_specs" -> s("component") ?: "Torque spec"
         else -> entity.replace('_', ' ').replaceFirstChar { it.uppercase() }

@@ -128,6 +128,13 @@ data class EditForm(
                 out["calculatedDistance"] = JsonPrimitive(d("endOdometer") - d("startOdometer"))
             }
             "vehicle_notes" -> out["lastUpdated"] = JsonPrimitive(nowMs)
+            RecurringCosts.ENTITY -> {
+                fun ms(k: String) = (out[k] as? JsonPrimitive)?.longOrNull
+                val end = ms("endDate")
+                val start = ms("startDate")
+                if (end != null && start != null && end < start) return fail("Last payment: can't be before the first one.")
+                if (d("amount") <= 0) return fail("Amount per payment: enter an amount above 0.")
+            }
             "charging_records" -> for (k in listOf("batteryPercentStart", "batteryPercentEnd")) {
                 val v = (out[k] as? JsonPrimitive)?.longOrNull ?: continue
                 if (v !in 0..100) return fail("Battery: enter a percentage from 0 to 100.")
@@ -377,6 +384,15 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
         listOf(
             text("title", "Title", required = true), text("referenceNumber", "Reference"), date("expiration", "Expires"), money("cost", "Cost"),
             long("notes", "Notes"), file("imageUri", "Scan or photo"),
+        ),
+        tab = "documents",
+    ),
+    EditForm(
+        RecurringCosts.ENTITY, "Recurring cost",
+        listOf(
+            text("name", "Name", required = true, hint = "e.g. Car insurance, Vehicle tax, Lease"), select("category", "Category", RecurringCosts.CATEGORIES),
+            money("amount", "Amount per payment", required = true), select("interval", "Paid", RecurringCosts.INTERVALS),
+            date("startDate", "First payment", required = true), date("endDate", "Last payment"), long("notes", "Notes"),
         ),
         tab = "documents",
     ),

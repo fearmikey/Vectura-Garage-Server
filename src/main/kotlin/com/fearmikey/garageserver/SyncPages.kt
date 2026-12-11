@@ -313,6 +313,7 @@ internal fun entityLabel(entity: String): String = when (entity) {
     "supply_records" -> "Supply"
     "trip_records" -> "Trip"
     "custom_documents" -> "Document"
+    RecurringCosts.ENTITY -> "Recurring cost"
     "custom_maintenance_rules" -> "Custom schedule rule"
     "torque_specs" -> "Torque spec"
     "vehicle_notes" -> "Note"

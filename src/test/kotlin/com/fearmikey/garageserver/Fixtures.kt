@@ -40,6 +40,10 @@ object Fixtures {
                     st.executeUpdate("INSERT INTO vehicle_notes(vehicleId,title,content,category,lastUpdated) VALUES(1,'Jack points','Frame rail','HOW_TO',$t)")
                     st.executeUpdate("INSERT INTO custom_maintenance_rules(vehicleId,taskName,category,intervalMiles,isDeferrable) VALUES(1,'Oil change','FLUIDS',5000,0)")
                 }
+                if (version >= 43) {
+                    // Three monthly payments: Jan 1, Feb 1 and Mar 1, 2024 (the last payment is Mar 15).
+                    st.executeUpdate("INSERT INTO recurring_costs(vehicleId,name,category,amount,interval,startDate,endDate,notes,uuid) VALUES(1,'Car insurance','INSURANCE',100.0,'MONTHLY',${t + day / 2},${t + 74 * day},'Six-month policy','rc-1')")
+                }
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(1,1,${t + 1 * day},4000,15,52.5,3.5,1)")
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(2,1,${t + 3 * day},4150,5,17.5,3.5,0)")
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(3,1,${t + 6 * day},4400,15,52.5,3.5,1)")

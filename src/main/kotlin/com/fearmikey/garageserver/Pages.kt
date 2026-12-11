@@ -341,7 +341,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList())
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList())
     }.let { list ->
         // Settings › Dashboard › Default vehicle: listed first.
         val default = units.prefs.defaultVehicle
@@ -508,7 +508,7 @@ fun HTML.vehiclePage(
     val hidden = d.hiddenTabs(v.id)
     fun has(table: String) = d.rows(table, v.id).isNotEmpty()
     val regRow = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
-    val hasDocs = has("custom_documents") || (regRow != null && regRow.any { (k, value) -> k != "vehicleId" && value != null && value.toString().isNotBlank() && value != 0L && value != 0.0 })
+    val hasDocs = has("custom_documents") || has(RecurringCosts.ENTITY) || (regRow != null && regRow.any { (k, value) -> k != "vehicleId" && value != null && value.toString().isNotBlank() && value != 0L && value != 0.0 })
     val tabs = buildList {
         add(Triple("overview", "Overview", null))
         add(Triple("service", "Service", service.size))
@@ -553,7 +553,7 @@ fun HTML.vehiclePage(
         "trips" -> tripsTab(d, v, units, ed)
         else -> {
             // Settings › Costs: mods count when "Include mods" is on (the purchase price isn't a running cost).
-            val spent = Costs.spent(d, v, units.prefs.copy(includePurchase = false), service, fuel, charging)
+            val spent = Costs.spent(d, v, units.prefs.copy(includePurchase = false), service, fuel, charging, units.zone)
             val driven = odometer - v.initialMiles
             div("tiles") {
                 tile("wrench", "Service", units.money(service.sumOf { it.cost }))

@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings` and `customTasks`) and
+`appearance`, `settings`, `customTasks` and `recurringCosts`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -203,6 +203,17 @@ rows stay in its outbox until the server does. First-sync merge matches custom t
 name, case-insensitively. The server lists them on `/settings` (add, rename, delete as the `web`
 device, CSRF-protected forms) and offers them as suggestions (a `<datalist>`) for the service form's
 Task field. Records keep task names as text: renaming or deleting a custom task never edits records.
+
+**Recurring costs (additive, Dec 2026, feature `recurringCosts`; Garage issue #79).** Garage DB v43
+adds `recurring_costs` (per vehicle: `name`, `category` = INSURANCE/TAX/REGISTRATION/LOAN_LEASE/OTHER,
+`amount` per payment, `interval` = MONTHLY/QUARTERLY/ANNUAL, `startDate`, optional `endDate`, `notes`).
+It syncs as an ordinary vehicle entity (random uuid). The app only pushes it when `/info` lists
+`recurringCosts`; until then the rows stay in its outbox. First-sync merge matches by name
+(case-insensitive) + category + first payment day + amount. Payments fall on the start date plus k x
+interval months, always counted from the start, up to the end date and today (inclusive, by calendar
+day); the server counts each one in Expenses and the dashboard totals like the app's Cost of Ownership.
+The registration fee and insurance premium fields stay informational in the app; the server's
+Expenses tab keeps showing them as undated totals, apart from the recurring groups.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

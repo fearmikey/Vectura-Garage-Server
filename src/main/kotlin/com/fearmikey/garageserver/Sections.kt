@@ -181,6 +181,8 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
         d.rows("trip_records", v.id).forEach { add(Cost(it.date("startDate"), "Tolls & parking", (it.num("tollExpense") ?: 0.0) + (it.num("parkingExpense") ?: 0.0))) }
         reg?.num("registrationFee")?.let { add(Cost(null, "Registration", it)) }
         reg?.num("insurancePremium")?.let { add(Cost(null, "Insurance", it)) }
+        // Each recurring cost payment made so far, dated like the app's Cost of Ownership (issue #79).
+        RecurringCosts.payments(d, v, units.zone).forEach { add(Cost(it.dateMs, recurringGroup(it.category), it.amount)) }
     }.filter { it.amount > 0 }
     val purchase = reg?.num("purchasePrice")?.takeIf { it > 0 }
     if (costs.isEmpty() && purchase == null) {
@@ -228,7 +230,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                 }
             }
         }
-        p("muted small") { +"Registration, insurance and document costs have no date in Garage, so they're only in the totals above." }
+        p("muted small") { +"The registration fee, insurance premium and document costs have no date in Garage, so they're only in the totals above. Recurring costs count by payment date." }
     }
 }
 
@@ -245,6 +247,12 @@ private fun FlowContent.breakdown(items: List<Pair<String, Double>>, units: Unit
             unsafe { raw("""<svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"/><rect class="fill" width="$w" height="8" rx="4"/></svg>""") }
         }
     }
+}
+
+/** Expenses group of a recurring cost category; kept apart from the undated premium/fee fields. */
+internal fun recurringGroup(category: String): String = when (category) {
+    "OTHER" -> "Other recurring"
+    else -> "${RecurringCosts.categoryLabel(category)} (recurring)"
 }
 
 // ---------------------------------------------------------------- Specs
@@ -389,13 +397,16 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = 
 fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = null) {
     val r = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
     val custom = d.rows("custom_documents", v.id, "ORDER BY title")
+    val recurring = d.rows(RecurringCosts.ENTITY, v.id, "ORDER BY name COLLATE NOCASE")
     var any = false
-    if (ed != null) div("tab-actions") { oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents") }
-    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null) {
+    if (ed != null) div("tab-actions") {
+        oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents"); addButton(ed, RecurringCosts.ENTITY)
+    }
+    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null, entity: String = "custom_documents") {
         if (editId == null && items.all { it.second?.toString().isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
         any = true
         section("card doc") {
-            div("card-head") { h2 { icon(iconName); +" $title" }; if (editId != null) rowEditButtons(ed, "custom_documents", editId, title) }
+            div("card-head") { h2 { icon(iconName); +" $title" }; if (editId != null) rowEditButtons(ed, entity, editId, title) }
             facts(items)
             imageStrip(images)
         }
@@ -435,6 +446,26 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
             "Reference" to c.str("referenceNumber"), dateFact("Expires", c.date("expiration"), units),
             "Cost" to c.num("cost")?.takeIf { it > 0 }?.let(units::money), "Notes" to c.str("notes"),
         ), listOf(c.str("imageUri")), editId = c.long("id"))
+    }
+    if (recurring.isNotEmpty()) {
+        any = true
+        h2("section-title") { +"Recurring costs" }
+        p("muted small") { +"Each payment from the first one up to today or the last payment counts in Expenses." }
+        div("doc-grid recurring-grid") {
+            for (c in recurring) {
+                val amount = c.num("amount") ?: 0.0
+                val interval = c.str("interval")
+                val paid = RecurringCosts.payments(c, units.zone)
+                group(c.str("name") ?: "Recurring cost", "dollar", listOf(
+                    "Category" to RecurringCosts.categoryLabel(c.str("category")),
+                    "Amount" to units.money(amount), "Paid" to RecurringCosts.intervalLabel(interval),
+                    "Per year" to units.money(RecurringCosts.perYear(amount, interval)),
+                    "First payment" to c.date("startDate")?.let(units::date), "Last payment" to c.date("endDate")?.let(units::date),
+                    "Paid so far" to paid.takeIf { it.isNotEmpty() }?.let { "${units.money(it.sumOf { p -> p.amount })} (${it.size} ${if (it.size == 1) "payment" else "payments"})" },
+                    "Notes" to c.str("notes"),
+                ), editId = c.long("id"), entity = RecurringCosts.ENTITY)
+            }
+        }
     }
     if (!any) section("card") { emptyState("file", "No documents saved for this vehicle", "Registration, insurance and other documents from Garage show up here.") }
 }
