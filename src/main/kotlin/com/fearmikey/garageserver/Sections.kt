@@ -75,77 +75,7 @@ private fun dateFact(label: String, ms: Long?, units: Units): Pair<String, Any?>
 
 // ---------------------------------------------------------------- Schedule
 
-fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, odometer: Double, units: Units, ed: EditCtx? = null) {
-    val rules = d.rows("custom_maintenance_rules", v.id, "ORDER BY taskName")
-    val ignoredRows = d.rows("ignored_maintenance_rules", v.id)
-    val ignored = ignoredRows.mapNotNull { it.str("taskName") }
-    val deferredRows = d.rows("maintenance_records", v.id).filter { (it.long("isDeferred") ?: 0) != 0L }
-    section("card") {
-        div("card-head") { h2 { icon("calendar"); +"Custom intervals" }; addButton(ed, "custom_maintenance_rules") }
-        p("muted small") { +"Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("; a(SettingsMenu.cardUrl("reminders")) { +"Settings › Reminders" }; +")." }
-        p("muted small") { +"The intervals you set in Garage. Garage's built-in schedule for this model is calculated in the app and isn't part of the backup." }
-        if (rules.isEmpty()) {
-            emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
-        } else {
-            div("table-wrap") {
-                table("data") {
-                    thead { tr { th { +"Task" }; th { +"Every" }; th { +"Last done" }; th { +"Next due" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
-                    tbody {
-                        // Due points and status from Reminders.scheduleItems (shared with notifications).
-                        for (item in scheduleItems(rules, service, odometer, units)) {
-                            val (r, task, miles, months, last, nextMiles, nextDate, status) = item
-                            val every = listOfNotNull(miles?.let { units.distance(it) }, months?.let { "$it months" }).joinToString(" or ").ifBlank { "–" }
-                            tr {
-                                td {
-                                    strong { +task }
-                                    r.str("category")?.let { span("tag") { +categoryLabel(it) } }
-                                    r.str("notes")?.let { p("muted small") { +it } }
-                                }
-                                td { +every }
-                                td { +(last?.let { "${units.date(it.dateMs)} · ${units.distance(it.miles)}" } ?: "Never") }
-                                td {
-                                    val parts = listOfNotNull(nextMiles?.let { units.distance(it) }, nextDate?.let { units.date(it) })
-                                    if (last == null) span("muted") { +"Do it once to start" }
-                                    else if (parts.isEmpty()) +"–"
-                                    else {
-                                        val text = when (status) { "bad" -> "Overdue · "; "soon" -> "Due soon · "; else -> "" } + parts.joinToString(" or ")
-                                        span("pill $status") { +text }
-                                    }
-                                }
-                                if (ed != null) td("actions") { rowEditButtons(ed, "custom_maintenance_rules", r.long("id"), task) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if (deferredRows.isNotEmpty() || ignored.isNotEmpty() || ed != null) section("card") {
-        div("card-head") { h2 { icon("clock"); +"Deferred and skipped" }; addButton(ed, "ignored_maintenance_rules") }
-        if (deferredRows.isNotEmpty()) ul("rows") {
-            for (r in deferredRows) li {
-                div {
-                    strong { +(r.str("taskName") ?: categoryLabel(r.str("category").orEmpty())) }
-                    val by = listOfNotNull(r.num("deferredMiles")?.takeIf { it > 0 }?.let { units.distance(it) }, r.long("deferredMonths")?.takeIf { it > 0 }?.let { "$it months" })
-                    span("muted small") { +(" · deferred" + if (by.isNotEmpty()) " by ${by.joinToString(" or ")}" else "") }
-                }
-                rowEditButtons(ed, "maintenance_records", r.long("id"), r.str("taskName") ?: "deferred service")
-            }
-        }
-        if (ed != null && ignoredRows.isNotEmpty()) {
-            p("muted small") { +"Hidden from the schedule:" }
-            ul("rows") {
-                for (r in ignoredRows) li {
-                    strong { +(r.str("taskName") ?: "–") }
-                    ed.uuid("ignored_maintenance_rules", r.long("id"))?.let { u ->
-                        a(ed.deleteHref("ignored_maintenance_rules", u), classes = "btn text sm") { attributes["aria-label"] = "Show ${r.str("taskName")} in the schedule again"; +"Show again" }
-                    }
-                }
-            }
-        } else if (ignored.isNotEmpty()) p("muted small") { +"Hidden from the schedule: ${ignored.joinToString(", ")}" }
-        if (ed != null && deferredRows.isEmpty() && ignoredRows.isEmpty()) emptyLine("Nothing deferred or hidden.")
-    }
-}
+// The Schedule tab itself is in ScheduleTab.kt (built-in schedule from MaintenanceSchedule.kt).
 
 /**
  * Status of a service interval like the app's MaintenanceScheduleEngine: overdue once the

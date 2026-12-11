@@ -456,7 +456,7 @@ class SyncTest {
         // The vehicle tabs show the new records with edit buttons in place.
         val vid = SyncStore(config.syncDb).idMap("vehicles").getValue("v1")
         for ((tab, text) in listOf("service" to "Test taskName", "fuel" to "/sync/edit/fuel_records/", "charging" to "/sync/edit/charging_records/", "mods" to "Test title",
-            "documents" to "Test licensePlate", "notes" to "Test title", "trips" to "/sync/edit/trip_records/", "parts" to "Test component", "schedule" to "Show again", "recalls" to "Test campaignNumber", "specs" to "Edit specs")) {
+            "documents" to "Test licensePlate", "notes" to "Test title", "trips" to "/sync/edit/trip_records/", "parts" to "Test component", "schedule" to "Restore", "recalls" to "Test campaignNumber", "specs" to "Edit specs")) {
             val html = browser.get("/vehicles/$vid?tab=$tab").bodyAsText()
             assertTrue(text in html, "tab $tab: $text missing")
             assertTrue("/sync/edit/" in html && ("aria-label=\"Edit" in html || tab == "specs"), "tab $tab has no edit buttons")

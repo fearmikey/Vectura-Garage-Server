@@ -49,7 +49,7 @@
       "Main.kt /files/{name} (snapshot images/ only, name allowlist, sandbox CSP)"
     ],
     "vehicle_sections": [
-      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (schedule, expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
+      "src/main/kotlin/com/fearmikey/garageserver/Sections.kt (expenses with a cost breakdown list + SVG meters, specs, parts, mods, documents, recalls, notes, trips; data via GarageData.rows(table, vehicleId) maps; tab list and hidden-tab handling in Pages.vehiclePage)"
     ],
     "chart": [
       "src/main/kotlin/com/fearmikey/garageserver/Trend.kt (pure trend data like the app's FuelTrends.kt: TrendMetric economy|cost|price (?metric=), TrendRange last 10|6 mo|1 yr|all (?range=), Trend.fuel() flags outliers (GarageData.isUnusual/isUnusualValue) and the trailing 3-fill rolling average over the whole history, then trims to the range; geometry helpers xAt/nearestIndex (index spacing), paddedRange, gridValues, smoothPath (horizontal-midpoint cubics, no Y overshoot))",
@@ -73,7 +73,7 @@
       "src/main/kotlin/com/fearmikey/garageserver/RecurringCosts.kt (Garage issue #79: recurring_costs entity (per vehicle; feature 'recurringCosts' in /info); paymentDates = the app's RecurringCostSchedule; payments() feed Sections.expensesTab (dated groups via recurringGroup) and Costs.spent; Sections.documentsTab lists them; EDIT_FORMS entry on the documents tab with endDate >= startDate check; Dedupe fingerprint name+category+start day+amount)"
     ],
     "notifications": [
-      "src/main/kotlin/com/fearmikey/garageserver/Reminders.kt (shared due logic: ScheduleItem/scheduleItems() used by Sections.scheduleTab and notifications; Alert (vehicle key, kind maintenance|document, status overdue|due_soon|expired|expiring, dedupe key, vehicle tab path); Alerts.build(GarageData, Units) = custom intervals via maintenanceStatus + document dates via dateClass with the Settings › Reminders windows)",
+      "src/main/kotlin/com/fearmikey/garageserver/Reminders.kt (shared due logic for notifications: Alert (vehicle key, kind maintenance|document, status overdue|due_soon|expired|expiring, dedupe key, vehicle tab path); Alerts.build(GarageData, Units) = VehicleSchedule.of(...).due (built-in + custom schedule, ignored tasks left out) + document dates via dateClass with the Settings › Reminders windows)",
       "src/main/kotlin/com/fearmikey/garageserver/Notifications.kt (NotificationService: check() at startup (+20 s), after the current snapshot changes (polled each minute) and every notify_interval_hours (1|3|6|12|24, default 6); one message per check listing only new (item, status) pairs; failed sends stay unmarked and retry; per-channel send with secret-free results; Web Push fan-out drops 404/410 subscriptions; VAPID key pair created on first enable; settings notify_interval_hours/notify_last_check/notify_last_result in Store settings)",
       "src/main/kotlin/com/fearmikey/garageserver/NotificationStore.kt (own JDBC connection to server.db: notify_channels(kind, enabled, config JSON incl. secrets, last_at/last_ok/last_message), push_subscriptions(endpoint, p256dh, auth, label, last_ok, last_error), notified_alerts(item_key, status, notified_at))",
       "src/main/kotlin/com/fearmikey/garageserver/WebPush.kt (WebPushCrypto: RFC 8291 aes128gcm encrypt/decrypt with ECDH P-256 + HKDF, curve check on keys, RFC 8292 VAPID ES256 JWT (P1363 signature) + verify; JDK crypto only)",
@@ -100,6 +100,14 @@
       "Sections.kt maintenanceStatus (due-soon windows), DateFact (document window); Pages.kt dateClass(ms, windowDays); SyncEdit.kt newRecordWebDefaults/newRecordSettingDefaults (trip rate, vehicle hiddenTabs)",
       "Theme mode: Pages.page sets <html data-theme=system|light|dark> from theme_type; app.css and ThemeCss use :root:not([data-theme=light]) inside prefers-color-scheme plus :root[data-theme=dark] blocks",
       "SettingsPage.kt renders customTasksCard (CustomTasks.kt) on /settings/vehicles between Reminders and Costs (not a /settings POST section; its routes redirect to /settings/vehicles#custom-tasks)"
+    ],
+    "maintenance_schedule": [
+      "src/main/kotlin/com/fearmikey/garageserver/MaintenanceSchedule.kt (port of the app's data/schedule engine: MaintenanceRule, MaintenanceSuggestion, MaintenanceScheduleRules (built-in intervals), MaintenanceScheduleEngine.suggestionsFor (custom beats built-in by task name, most specific built-in wins, ignored names dropped, deferred records, never-done rolls forward, status by Settings › Reminders windows, months in the display zone), customRuleOf(custom_maintenance_rules row); app enums kept as stored names)",
+      "src/main/kotlin/com/fearmikey/garageserver/ScheduleData.kt (VehicleSchedule.of(d, v, units): feeds the engine from the snapshot like the app's MaintenanceSuggestionsViewModel: vehicleType, drivetrain, isPureEv (vehicle_specs fuel/electrification or name), maintenance_records incl. deferred, latest mileage from service/fuel/charging records, custom and ignored rules; .due = overdue + due soon)",
+      "src/main/kotlin/com/fearmikey/garageserver/ScheduleTab.kt (Schedule tab: Service schedule list, Custom intervals table with sync edit buttons, Deferred and ignored card with Restore; helpers scheduleStatusLabel, intervalText, dueText)",
+      "src/main/kotlin/com/fearmikey/garageserver/ComingUp.kt (dashboard Coming up entries: due service + document dates within the horizon, sorted overdue/soon/later; worst() for the vehicle card badge)",
+      "Pages.kt dashboardPage (Coming up, badge) and vehiclePage (attention chips, Schedule tab always shown unless hidden); Reminders.kt Alerts.build uses VehicleSchedule for maintenance alerts",
+      "Tests: MaintenanceScheduleEngineTest (the app's engine tests ported + server cases), BuiltInScheduleTest (snapshot feeding, tab, dashboard, overview, alerts)"
     ]
   },
   "tests": {

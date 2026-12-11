@@ -1,0 +1,49 @@
+package com.fearmikey.garageserver
+
+/*
+ * The dashboard's "Coming up" list: document dates within the horizon (as before) plus service
+ * that is overdue or due soon from each vehicle's schedule (built-in + custom, minus ignored),
+ * the way the app's dashboard counts overdue and upcoming reminders per vehicle
+ * (app: ui/dashboard/DashboardViewModel.kt).
+ */
+object ComingUp {
+    data class Entry(
+        val vehicle: Vehicle,
+        val label: String,
+        /** "bad", "soon" or "ok" (the datelist dot). */
+        val status: String,
+        val href: String,
+        val whenText: String,
+        /** For sorting: the due date, or null for distance-only service. */
+        val dateMs: Long?,
+    )
+
+    private fun rank(status: String) = when (status) { "bad" -> 0; "soon" -> 1; else -> 2 }
+
+    /** Days ahead the list looks for document dates: at least 60, or the Settings › Reminders document window. */
+    fun horizonDays(units: Units): Int = maxOf(60, units.prefs.documentDays)
+
+    fun entries(vehicles: List<Triple<Vehicle, List<Expiration>, VehicleSchedule?>>, units: Units, now: Long = System.currentTimeMillis()): List<Entry> {
+        val horizon = horizonDays(units)
+        val docDays = units.prefs.documentDays
+        return vehicles.flatMap { (v, dates, schedule) ->
+            val service = schedule?.due.orEmpty().map { s ->
+                Entry(v, s.rule.taskName, s.status.css, "/vehicles/${v.id}?tab=schedule", "${scheduleStatusLabel(s.status)} · ${dueText(s, units)}".removeSuffix(" · "), s.nextDueDate)
+            }
+            val docs = dates.filter { it.dateMs < now + horizon * DAY }.map { e ->
+                Entry(v, e.label, dateClass(e.dateMs, docDays, now), "/vehicles/${v.id}?tab=documents", "${units.date(e.dateMs)} (${dateWord(e.dateMs)})", e.dateMs)
+            }
+            service + docs
+        }.sortedWith(compareBy({ rank(it.status) }, { it.dateMs ?: Long.MAX_VALUE }))
+    }
+
+    /** The worst state of a vehicle for its card badge: "bad", "soon" or null. */
+    fun worst(dates: List<Expiration>, schedule: VehicleSchedule?, docDays: Int, now: Long = System.currentTimeMillis()): String? {
+        val states = dates.map { dateClass(it.dateMs, docDays, now) } + schedule?.due.orEmpty().map { it.status.css }
+        return when {
+            "bad" in states -> "bad"
+            "soon" in states -> "soon"
+            else -> null
+        }
+    }
+}
