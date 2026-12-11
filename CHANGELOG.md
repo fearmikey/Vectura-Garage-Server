@@ -8,6 +8,13 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
+  follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
+  declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders
+  with their `ci.py` for both test files. `packaging/truenas/assets/` has the catalog icon (SVG and
+  256 px PNG, the app's launcher icon) and three 1280 px screenshots with demo data, and
+  `packaging/truenas/SUBMISSION.md` drafts the claim issue and the catalog PR. The README lists
+  `GARAGE_DATA_DIR` and which env var names and paths are frozen.
 - **Online lookups (NHTSA)**, off by default (Settings › Server). When on, the Recalls tab lists
   NHTSA's recall campaigns for the vehicle's year, make and model like the Garage app (campaign,
   component, summary, consequence, remedy, report date, park-it warnings), merged with the status

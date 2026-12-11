@@ -49,6 +49,7 @@ questions:
             type: int
             default: 7
             min: 1
+            max: 100
             required: true
         - variable: max_upload_mb
           label: Max Upload Size (MB)
@@ -135,7 +136,7 @@ questions:
                 label: Port Number
                 schema:
                   type: int
-                  default: 30655
+                  default: 30659
                   min: 1
                   max: 65535
                   required: true
@@ -258,6 +259,7 @@ questions:
       attrs:
         - variable: data
           label: Data Storage
+          description: Stores the database, uploaded backups, sync data, receipts and photos (mounted at /data).
           schema:
             type: dict
             attrs:
