@@ -12,9 +12,12 @@ Rules for AI agents and contributors working on Garage Server.
 
 ## Hard rules
 
-- **No outbound network connections** (no telemetry, analytics, update checks, CDNs, web fonts).
-- **Secure by default:** every page except `/healthz`, `/login`, `/setup` and `/static` needs a
-  session; WebDAV needs an app password. Never add default credentials. The account recovery
+- **No outbound network connections** except to notification and email targets the admin explicitly
+  configured: push service endpoints registered by the admin's own browsers (Web Push), ntfy, Gotify
+  and webhook URLs, and the SMTP server. All of them are off by default. Still no telemetry,
+  analytics, update checks, CDNs or web fonts.
+- **Secure by default:** every page except `/healthz`, `/login`, `/setup`, `/static` and the static
+  `/sw.js` and `/manifest.webmanifest` needs a session; WebDAV needs an app password. Never add default credentials. The account recovery
   pages are public too but need a secret: `/login/totp` (pending sign-in cookie), `/recover`
   (a recovery code) and `/reset` (a one-time token from `garage-server reset-password`).
 - Every state-changing form carries the session's CSRF token.

@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   setupUploadProgress();
+  setupPush();
   for (const box of document.querySelectorAll(".chart-box")) setupTrendChart(box);
 });
 
@@ -238,4 +239,81 @@ function setupTrendChart(box) {
     });
     window.addEventListener("resize", () => { if (current >= 0) { const i = current; current = -1; show(i); } });
   }
+}
+
+/**
+ * Settings › Notifications: subscribe this browser to Web Push. Registers /sw.js, asks for
+ * permission, subscribes with the server's VAPID key and posts the subscription (with the CSRF
+ * token). Shown only where the Push API exists; explains why when the page isn't a secure context.
+ */
+function setupPush() {
+  const box = document.getElementById("push-controls");
+  if (!box) return;
+  const status = document.getElementById("push-status");
+  const button = document.getElementById("push-subscribe");
+  const labelInput = document.getElementById("push-label");
+  for (const n of document.querySelectorAll(".push-nojs")) n.hidden = true;
+  box.hidden = false;
+  const say = (text) => { status.textContent = text; };
+  const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!window.isSecureContext) {
+    button.disabled = true;
+    say("This page isn't loaded over HTTPS, so the browser won't allow push. Open Garage Server through https:// (or http://localhost).");
+    return;
+  }
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    button.disabled = true;
+    say(ios && !standalone
+      ? "On iPhone and iPad, add this site to the Home Screen (Share › Add to Home Screen), open it from there, and subscribe again."
+      : "This browser doesn't support Web Push.");
+    return;
+  }
+  if (labelInput && !labelInput.value) {
+    const ua = navigator.userAgent;
+    const os = /Android/.test(ua) ? "Android" : ios ? "iPhone/iPad" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+    const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
+    labelInput.value = (br + (os ? " on " + os : "")).slice(0, 60);
+  }
+  const keyBytes = (b64) => {
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  };
+  const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      say("Asking for permission…");
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        say("Notifications are blocked for this site. Allow them in the browser's site settings, then try again.");
+        return;
+      }
+      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await navigator.serviceWorker.ready;
+      const key = keyBytes(box.dataset.key);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        // A subscription made with an older server key can't be used: replace it.
+        const old = sub.options && sub.options.applicationServerKey;
+        if (old && b64url(old) !== box.dataset.key) { await sub.unsubscribe(); sub = null; }
+      }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const j = sub.toJSON();
+      say("Saving…");
+      const res = await fetch("/settings/notifications/webpush/subscribe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ csrf: box.dataset.csrf, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, label: labelInput ? labelInput.value : "" }),
+      });
+      if (!res.ok) { say(await res.text()); return; }
+      location.href = "/settings/notifications?msg=" + encodeURIComponent("This browser is subscribed. Use Save & send test to try it.") + "#browsers";
+    } catch (e) {
+      say("Could not subscribe: " + (e && e.message ? e.message : e));
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
