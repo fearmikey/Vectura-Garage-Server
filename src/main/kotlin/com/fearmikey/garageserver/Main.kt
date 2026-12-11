@@ -190,7 +190,7 @@ fun Application.garageServer(config: Config) {
         syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
         syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
-        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth)
+        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth, { notifications.activeChannels() })
         customTaskRoutes(sync, materializer, { user() }, { s, given -> checkCsrf(s, given) })
         accountRoutes(account, { user() }, { s, given -> checkCsrf(s, given) })
         notificationPages(notifications, config, ::units, { user() }, { s, given -> checkCsrf(s, given) })

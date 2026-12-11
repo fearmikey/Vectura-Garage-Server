@@ -1,6 +1,32 @@
 // Garage Server: the only script. Show/hide toggles for password fields, upload progress and
 // the trend chart tooltip.
 // Loaded from /static (Content-Security-Policy allows scripts from this server only).
+
+// Settings used to be one long page. Old links like /settings#reminders carry the card in the
+// fragment, which the server never sees: send them to the card's new page. Mirrors
+// SettingsMenu.LEGACY (SettingsMenu.kt); SettingsMenuTest keeps the two in sync.
+const SETTINGS_MOVED = {
+  "units": "/settings/general#units",
+  "appearance": "/settings/general#appearance",
+  "dashboard": "/settings/general#dashboard",
+  "vehicles": "/settings/vehicles#vehicles",
+  "reminders": "/settings/vehicles#reminders",
+  "custom-tasks": "/settings/vehicles#custom-tasks",
+  "costs": "/settings/vehicles#costs",
+  "notifications": "/settings/notifications",
+  "password": "/settings/security#password",
+  "two-step": "/settings/security#two-step",
+  "recovery-codes": "/settings/security#recovery-codes",
+  "server": "/settings/server",
+};
+(() => {
+  if (!/^\/settings\/?$/.test(location.pathname) || !location.hash) return;
+  const to = SETTINGS_MOVED[decodeURIComponent(location.hash.slice(1))];
+  if (!to) return;
+  const [path, card] = to.split("#");
+  location.replace(path + location.search + (card ? "#" + card : ""));
+})();
+
 document.addEventListener("DOMContentLoaded", () => {
   for (const btn of document.querySelectorAll("button.eye")) {
     const input = document.getElementById(btn.dataset.target);

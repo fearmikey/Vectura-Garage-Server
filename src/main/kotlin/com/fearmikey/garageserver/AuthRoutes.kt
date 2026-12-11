@@ -17,7 +17,6 @@ import io.ktor.server.sessions.sessions
 import io.ktor.server.sessions.set
 import org.slf4j.LoggerFactory
 import java.io.PrintStream
-import java.net.URLEncoder
 
 /*
  * Account recovery and two-step sign-in for the admin account:
@@ -77,8 +76,7 @@ private fun pwError(pass: String, again: String?): String? = when {
     else -> null
 }
 
-private fun settingsBack(msg: String, anchor: String, error: Boolean = false) =
-    "/settings?msg=" + URLEncoder.encode(msg, "UTF-8") + (if (error) "&kind=error" else "") + "#$anchor"
+private fun settingsBack(msg: String, anchor: String, error: Boolean = false) = SettingsMenu.back(anchor, msg, error)
 
 fun Route.accountRoutes(
     acc: Account,
@@ -234,7 +232,7 @@ fun Route.accountRoutes(
     get("/settings/two-step") {
         val s = call.user() ?: return@get
         val secret = auth.pendingTotpSecret()
-        if (auth.totpEnabled() || secret == null) return@get call.respondRedirect("/settings#two-step")
+        if (auth.totpEnabled() || secret == null) return@get call.respondRedirect(SettingsMenu.cardUrl("two-step"))
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondHtml { totpSetupPage(s, secret, Totp.uri(secret, s.user), call.request.queryParameters["error"]?.let(::setupError)) }
     }
@@ -242,7 +240,7 @@ fun Route.accountRoutes(
         val s = call.user() ?: return@post
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
-        if (auth.pendingTotpSecret() == null) return@post call.respondRedirect("/settings#two-step")
+        if (auth.pendingTotpSecret() == null) return@post call.respondRedirect(SettingsMenu.cardUrl("two-step"))
         val key = "password:${s.user}"
         if (limiter.blockedForSeconds(key) > 0) return@post call.respondRedirect("/settings/two-step?error=wait")
         if (!store.checkUser(s.user, p["current_password"].orEmpty())) {
@@ -261,7 +259,7 @@ fun Route.accountRoutes(
         val s = call.user() ?: return@post
         if (!call.checkCsrf(s, call.receiveParameters()["csrf"])) return@post
         auth.cancelTotpSetup()
-        call.respondRedirect("/settings#two-step")
+        call.respondRedirect(SettingsMenu.cardUrl("two-step"))
     }
     post("/settings/two-step/disable") {
         val s = call.user() ?: return@post

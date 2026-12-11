@@ -200,7 +200,7 @@ Clients check `features` before relying on any of them. Nothing was removed or c
 names the user added to a category's "Specific task" list, global to every vehicle. It syncs as an
 ordinary entity (random uuid). The app only pushes it when `/info` lists `customTasks`; otherwise the
 rows stay in its outbox until the server does. First-sync merge matches custom tasks by category +
-name, case-insensitively. The server lists them on `/settings` (add, rename, delete as the `web`
+name, case-insensitively. The server lists them on `/settings/vehicles` (add, rename, delete as the `web`
 device, CSRF-protected forms) and offers them as suggestions (a `<datalist>`) for the service form's
 Task field. Records keep task names as text: renaming or deleting a custom task never edits records.
 

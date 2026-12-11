@@ -82,7 +82,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     val deferredRows = d.rows("maintenance_records", v.id).filter { (it.long("isDeferred") ?: 0) != 0L }
     section("card") {
         div("card-head") { h2 { icon("calendar"); +"Custom intervals" }; addButton(ed, "custom_maintenance_rules") }
-        p("muted small") { +"Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("; a("/settings#reminders") { +"Settings › Reminders" }; +")." }
+        p("muted small") { +"Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("; a(SettingsMenu.cardUrl("reminders")) { +"Settings › Reminders" }; +")." }
         p("muted small") { +"The intervals you set in Garage. Garage's built-in schedule for this model is calculated in the app and isn't part of the backup." }
         if (rules.isEmpty()) {
             emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
@@ -197,7 +197,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
             if (mods > 0) "mods (${units.money(mods)})" else null,
         ).joinToString(" and ").replaceFirstChar { it.uppercase() }
         +" aren't counted in the totals. Change it in "
-        a("/settings#costs") { +"Settings › Costs" }
+        a(SettingsMenu.cardUrl("costs")) { +"Settings › Costs" }
         +"."
     }
     val byGroup = (costs.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amount } } + (if (countPurchase) mapOf("Purchase" to purchase!!) else emptyMap()))
@@ -543,7 +543,7 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
     }
     p("muted small") {
         +"Each trip keeps the rate it was logged with. New trips start at ${units.money(units.prefs.mileageRate)} per ${if (units.metric) "km" else "mile"} ("
-        a("/settings#costs") { +"Settings › Costs" }
+        a(SettingsMenu.cardUrl("costs")) { +"Settings › Costs" }
         +")."
     }
     section("card") {

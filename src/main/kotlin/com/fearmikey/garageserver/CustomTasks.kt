@@ -29,7 +29,6 @@ import kotlinx.html.ul
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.net.URLEncoder
 import java.util.UUID
 
 /*
@@ -100,8 +99,7 @@ fun Route.customTaskRoutes(
     user: suspend ApplicationCall.() -> UserSession?,
     checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
 ) {
-    fun back(msg: String, error: Boolean) =
-        "/settings?msg=" + URLEncoder.encode(msg, "UTF-8") + (if (error) "&kind=error" else "") + "#custom-tasks"
+    fun back(msg: String, error: Boolean) = SettingsMenu.back("custom-tasks", msg, error)
 
     suspend fun ApplicationCall.done(error: String?, ok: String) {
         if (error == null) withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }

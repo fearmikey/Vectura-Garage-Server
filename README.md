@@ -136,7 +136,7 @@ up.
 | `GARAGE_IMPORT_DIR` | `/import` | Watched folder (only used if it exists). |
 | `GARAGE_IMPORT_FILE` | `garage-backup.zip` | File name to watch for. |
 | `GARAGE_PORT` | `8080` | Port inside the container. |
-| `TZ` | system | Default time zone for dates (Settings › Server & account can override it). |
+| `TZ` | system | Default time zone for dates (Settings › Server can override it). |
 
 ## Security
 
@@ -146,7 +146,7 @@ up.
 - Passwords are hashed with Argon2id; sessions use signed, HttpOnly, SameSite=Strict cookies;
   forms are CSRF-protected; failed sign-ins are rate limited.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
-  (Settings › Sign-in security). The Garage app keeps using its app password either way.
+  (Settings › Sign-in & security). The Garage app keeps using its app password either way.
 - The server makes **no outbound connections** unless you turn on a notification channel, and then
   only to the targets you entered (and your browsers' push services). No telemetry, no analytics,
   no update checks, no CDNs.
@@ -160,7 +160,7 @@ up.
 
 **Recovery codes.** Setup shows 10 one-time recovery codes (download them as a .txt file). On the
 sign-in page, **Forgot password?** takes your username and one code and lets you set a new password;
-a code also works instead of an authenticator code. Each code works once. Settings › Recovery codes
+a code also works instead of an authenticator code. Each code works once. Settings › Sign-in & security
 shows how many are left and creates new ones (the old ones stop working).
 
 **Reset link from the server.** Without a recovery code, whoever can run commands on the server
@@ -189,7 +189,7 @@ command again replaces the earlier link.
 
 **Settings › Notifications** sends a message when a custom service interval is due soon or overdue
 and when a registration, insurance, inspection or other document date is expiring or has expired.
-It uses the windows from **Settings › Reminders**, so it matches what the dashboard shows. The
+It uses the windows from **Settings › Vehicles & reminders**, so it matches what the dashboard shows. The
 server checks at startup, after each new backup or sync, and every 6 hours (1 to 24, adjustable),
 and sends one message per check listing only what is new: each item notifies once when it becomes
 due soon, once when it is overdue, and again only after it was fine in between.

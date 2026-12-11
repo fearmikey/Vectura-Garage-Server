@@ -219,9 +219,8 @@ fun Route.notificationPages(
 }
 
 fun HTML.notificationsPage(s: UserSession, service: NotificationService, config: Config, units: Units, message: String?, isError: Boolean) =
-    page("Notifications", s, Nav.SETTINGS, "settings-page") {
+    settingsSubpage(s, "notifications") {
         val notes = service.notes
-        a("/settings", classes = "crumb state") { icon("arrow-left", "icon sm"); +"Settings" }
         section("hero compact") {
             div("hero-text") {
                 h1 { +"Notifications" }

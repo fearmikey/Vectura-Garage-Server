@@ -112,6 +112,14 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Changed
 
+- **Settings is split into pages** so it is no longer one long scroll. `/settings` lists the
+  categories with a one-line summary of their current values (e.g. "Miles · USD · Dark",
+  "Two-step on · 8 recovery codes left"): General (units, currency, appearance, dashboard),
+  Vehicles & reminders (tab defaults, reminder windows, custom tasks, costs), Notifications,
+  Sign-in & security (password, two-step sign-in, recovery codes) and Server (time zone, date
+  format, links to app passwords and backups). Each page has a "Settings ›" breadcrumb, and wide
+  screens show all pages in a side list. Saving a card returns to its page. Links to the old
+  anchors (`/settings#reminders`) now point to the new pages, and app.js forwards old bookmarks.
 - "Backups & settings" is now "Backups"; its Display card moved to Settings. The old `units` and
   `currency` settings are migrated (`$` → USD, `€` → EUR, `£` → GBP, ...; unknown → USD).
 - Following the app's defaults, the dashboard's totals row (fleet overview) is off until turned on,
