@@ -15,7 +15,8 @@ import java.util.Locale
  * asks before pushing, so it can reuse the server's uuids) and the Sync page's duplicate list.
  *
  * A fingerprint is built from the fields a person would compare: the VIN (or year/make/model/trim)
- * for vehicles; date (day, UTC), odometer and amount for logs; the title for documents and notes.
+ * for vehicles; date (day, UTC), odometer and amount for logs; the title for documents and notes;
+ * name, category, first payment day and amount for recurring costs (like the app's SyncMerge).
  * Records of different vehicles never match. Tables keyed by vehicle (specs, parts, registration)
  * or by vehicle + name (skipped schedule items, recall states) converge on their own.
  */
@@ -24,6 +25,7 @@ object Dedupe {
     val ENTITIES = listOf(
         "vehicles", "maintenance_records", "fuel_records", "charging_records", "modification_records", "supply_records",
         "trip_records", "custom_documents", "custom_maintenance_rules", "torque_specs", "vehicle_notes",
+        RecurringCosts.ENTITY,
     )
 
     /** Tables whose uuid is derived from the vehicle: `<vehicleUuid>` or `<vehicleUuid>/<column>`. */
@@ -56,6 +58,7 @@ object Dedupe {
             "supply_records" -> listOf(s("description"), s("partNumber"), day("date"), n("cost", 2))
             "trip_records" -> listOf(day("startDate"), n("startOdometer", 0), n("endOdometer", 0))
             "custom_documents" -> listOf(s("title"), s("referenceNumber"))
+            RecurringCosts.ENTITY -> listOf(s("name"), s("category"), day("startDate"), n("amount", 2))
             "custom_maintenance_rules" -> listOf(s("taskName"))
             "torque_specs" -> listOf(s("component"))
             "vehicle_notes" -> listOf(s("title"), s("content").hashCode().toString())

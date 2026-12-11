@@ -8,6 +8,13 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- Recurring costs from the Garage app (issue #79): Garage DB v43's `recurring_costs` table syncs
+  (feature `recurringCosts` in `/api/sync/v1/info`). The Documents tab lists them (amount, interval,
+  per year, paid so far) with add/edit/delete forms, and every payment made so far counts in the
+  Expenses tab (by payment date, so it lands in the By year table) and in the dashboard totals,
+  following the app's schedule (counted from the first payment: Jan 31 -> Feb 28/29, Mar 31...). The
+  first-sync merge matches them by name, category, first payment day and amount. Schemas 43 and 44
+  are bundled (`SchemaSupport.MAX_KNOWN` = 44; 44 is data only).
 - Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
   `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
   delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are

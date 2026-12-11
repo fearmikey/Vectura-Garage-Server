@@ -491,7 +491,7 @@ internal fun FlowContent.addBar(ed: EditCtx?) {
         div("add-buttons") {
             for ((entity, label) in listOf(
                 "maintenance_records" to "Service", "fuel_records" to "Fill-up", "charging_records" to "Charging", "modification_records" to "Mod",
-                "custom_documents" to "Document", "vehicle_notes" to "Note", "trip_records" to "Trip", "supply_records" to "Supply",
+                "custom_documents" to "Document", RecurringCosts.ENTITY to "Recurring cost", "vehicle_notes" to "Note", "trip_records" to "Trip", "supply_records" to "Supply",
                 "torque_specs" to "Torque spec", "custom_maintenance_rules" to "Interval",
             )) a(ed.add(entity), classes = "btn outlined sm") { icon("plus", "icon sm"); +label }
         }
