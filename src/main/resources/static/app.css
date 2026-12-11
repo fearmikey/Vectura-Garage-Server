@@ -921,3 +921,9 @@ body.auth {
 @media (max-width: 640px) {
   .schedule-list .when { padding-left: 1.4rem; }
 }
+
+
+/* ------------------------------------------------------------ expenses time filter, parts estimate */
+.filters.cost-range { margin-bottom: 1rem; }
+.estimate-note { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin-bottom: .75rem; }
+.estimate-note p { margin: 0; color: var(--on-surface-variant); }

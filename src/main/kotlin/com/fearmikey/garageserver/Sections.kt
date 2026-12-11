@@ -90,40 +90,41 @@ internal fun maintenanceStatus(nextMiles: Double?, nextDate: Long?, odometer: Do
 
 // ---------------------------------------------------------------- Expenses
 
-fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, fuel: List<FuelRecord>, charging: List<ChargingRecord>, units: Units) {
-    data class Cost(val dateMs: Long?, val group: String, val amount: Double)
-    val reg = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
-    val costs = buildList {
-        service.forEach { add(Cost(it.dateMs, "Service", it.cost)) }
-        fuel.forEach { add(Cost(it.dateMs, "Fuel", it.totalCost)) }
-        charging.forEach { add(Cost(it.dateMs, "Charging", it.totalCost)) }
-        // Settings › Costs › Include mods (off by default, like the app).
-        if (units.prefs.includeMods) d.rows("modification_records", v.id).forEach { add(Cost(it.date("date"), "Mods", it.num("cost") ?: 0.0)) }
-        d.rows("supply_records", v.id).forEach { add(Cost(it.date("date"), "Supplies", it.num("cost") ?: 0.0)) }
-        d.rows("custom_documents", v.id).forEach { add(Cost(null, "Documents", it.num("cost") ?: 0.0)) }
-        d.rows("trip_records", v.id).forEach { add(Cost(it.date("startDate"), "Tolls & parking", (it.num("tollExpense") ?: 0.0) + (it.num("parkingExpense") ?: 0.0))) }
-        reg?.num("registrationFee")?.let { add(Cost(null, "Registration", it)) }
-        reg?.num("insurancePremium")?.let { add(Cost(null, "Insurance", it)) }
-        // Each recurring cost payment made so far, dated like the app's Cost of Ownership (issue #79).
-        RecurringCosts.payments(d, v, units.zone).forEach { add(Cost(it.dateMs, recurringGroup(it.category), it.amount)) }
-    }.filter { it.amount > 0 }
-    val purchase = reg?.num("purchasePrice")?.takeIf { it > 0 }
+fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceRecord>, fuel: List<FuelRecord>, charging: List<ChargingRecord>, units: Units, range: CostRange = CostRange.ALL_TIME) {
+    // The app's Cost of Ownership time filter (ExpenseReport / CostRange), as links so it works without JavaScript.
+    val sum = ExpenseReport.summary(d, v, service, fuel, charging, units, range)
+    div("filters range cost-range") {
+        attributes["role"] = "group"
+        attributes["aria-label"] = "Time period"
+        for (r in CostRange.entries) a("/vehicles/${v.id}?tab=expenses" + if (r == CostRange.ALL_TIME) "" else "&range=${r.param}", classes = if (r == range) "filter state active" else "filter state") {
+            if (r == range) attributes["aria-current"] = "true"
+            +r.label
+        }
+    }
+    val costs = sum.costs
+    val purchase = sum.purchase
     if (costs.isEmpty() && purchase == null) {
-        section("card") { emptyState("dollar", "No costs recorded yet", "Service, fuel, mods and other costs from Garage add up here.") }
+        section("card") {
+            if (range == CostRange.ALL_TIME) emptyState("dollar", "No costs recorded yet", "Service, fuel, mods and other costs from Garage add up here.")
+            else emptyState("dollar", "No costs in this period", "Try a wider time period.")
+        }
         return
     }
-    val total = costs.sumOf { it.amount }
-    // Settings › Costs › Include purchase price: counted in the total and the breakdown.
-    val countPurchase = purchase != null && units.prefs.includePurchase
+    val total = sum.running
+    // Settings › Costs › Include purchase price: counted in the total and the breakdown when its date is in the period.
+    val countPurchase = sum.purchaseCounted
     div("tiles") {
         tile("dollar", "Running costs", units.money(total))
         purchase?.let { tile("car", "Purchase price", units.money(it)) }
-        if (countPurchase) tile("trend", "Cost of ownership", units.money(purchase!! + total))
+        if (countPurchase) tile("trend", "Cost of ownership", units.money(sum.total))
+        sum.costPerMile?.let { tile("gauge", if (units.metric) "Cost per km" else "Cost per mile", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
     }
-    val mods = if (units.prefs.includeMods) 0.0 else d.rows("modification_records", v.id).sumOf { it.num("cost") ?: 0.0 }
-    if ((purchase != null && !countPurchase) || mods > 0) p("muted small") {
+    sum.distanceMiles?.takeIf { sum.costPerMile != null }?.let { p("muted small") { +"Cost per ${if (units.metric) "km" else "mile"}: running costs (not the purchase price) over the ${units.distance(it)} driven in this period, from the odometer readings in service, fuel and charging records." } }
+    if (purchase != null && units.prefs.includePurchase && !countPurchase) p("muted small") { +"Purchase price not counted in this period (purchase date outside the range or not set)." }
+    val mods = sum.modsNotCounted
+    if ((purchase != null && !units.prefs.includePurchase) || mods > 0) p("muted small") {
         +listOfNotNull(
-            if (purchase != null && !countPurchase) "the purchase price" else null,
+            if (purchase != null && !units.prefs.includePurchase) "the purchase price" else null,
             if (mods > 0) "mods (${units.money(mods)})" else null,
         ).joinToString(" and ").replaceFirstChar { it.uppercase() }
         +" aren't counted in the totals. Change it in "
@@ -132,7 +133,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     }
     val byGroup = (costs.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amount } } + (if (countPurchase) mapOf("Purchase" to purchase!!) else emptyMap()))
         .entries.sortedByDescending { it.value }
-    section("card") {
+    if (byGroup.isNotEmpty()) section("card") {
         div("card-head") { h2 { icon("dollar"); +"Where the money goes" } }
         breakdown(byGroup.map { it.key to it.value }, units)
     }
@@ -153,7 +154,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                 }
             }
         }
-        p("muted small") { +"The registration fee, insurance premium and document costs have no date in Garage, so they're only in the totals above. Recurring costs count by payment date." }
+        p("muted small") { +"The registration fee, insurance premium and document costs have no date in Garage, so they're only in the All Time totals. Recurring costs count by payment date." }
     }
 }
 
@@ -170,12 +171,6 @@ private fun FlowContent.breakdown(items: List<Pair<String, Double>>, units: Unit
             unsafe { raw("""<svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"/><rect class="fill" width="$w" height="8" rx="4"/></svg>""") }
         }
     }
-}
-
-/** Expenses group of a recurring cost category; kept apart from the undated premium/fee fields. */
-internal fun recurringGroup(category: String): String = when (category) {
-    "OTHER" -> "Other recurring"
-    else -> "${RecurringCosts.categoryLabel(category)} (recurring)"
 }
 
 // ---------------------------------------------------------------- Specs
@@ -227,7 +222,7 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
     val torque = d.rows("torque_specs", v.id, "ORDER BY component")
     section("card") {
         div("card-head") { h2 { icon("wrench"); +"Parts cheat sheet" }; oneButton(ed, "vehicle_parts_info") }
-        if (parts == null || PART_LABELS.all { parts.str(it.first) == null }) emptyState("wrench", "No part numbers saved", compact = true) else facts(PART_LABELS.map { (c, l) -> l to parts.str(c) })
+        if (parts == null || PART_LABELS.all { parts.str(it.first) == null }) estimatedParts(d, v, units) else facts(PART_LABELS.map { (c, l) -> l to parts.str(c) })
     }
     if (torque.isNotEmpty() || ed != null) section("card") {
         div("card-head") { h2 { icon("sliders"); +"Torque specs" }; addButton(ed, "torque_specs") }
@@ -271,6 +266,29 @@ fun FlowContent.partsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
             }
         }
     }
+}
+
+/**
+ * Nothing saved yet: like the app's PartsViewModel, show PartsEstimator's estimates from the year,
+ * make, model and decoded specs, with the app's owner's manual notice. Motorcycles skip the cabin
+ * filter and wipers (PartsScreen).
+ */
+private fun FlowContent.estimatedParts(d: GarageData, v: Vehicle, units: Units) {
+    val est = PartsEstimator.estimateParts(v, d.rows("vehicle_specs", v.id).firstOrNull(), units.liters).fields()
+    val car = v.type == null || v.type == "CAR"
+    val shown = PART_LABELS.filter { (c, _) -> car || c !in setOf("cabinAirFilterPartNumber", "wiperBladeSizeDriver", "wiperBladeSizePassenger", "wiperBladeSizeRear") }
+    if (shown.all { est[it.first] == null }) {
+        emptyState("wrench", "No part numbers saved", compact = true)
+        return
+    }
+    div("estimate-note") {
+        span("pill soon") { +"Estimated" }
+        p("small") {
+            strong { +"Owner's Manual Verification. " }
+            +"Nothing is saved for this vehicle yet, so these are estimated from its year, make, model and decoded engine specs, like in the Garage app. Factory options, engine revisions and regional variations can differ: double check them with your vehicle's owner's manual before buying fluids or parts."
+        }
+    }
+    facts(shown.map { (c, l) -> l to est[c] })
 }
 
 // ---------------------------------------------------------------- Mods

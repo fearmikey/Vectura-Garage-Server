@@ -79,7 +79,8 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Fuel & charging**: fill-up list, economy and price charts, cost per distance.
 - **Costs**: totals by category and period, cost of ownership.
 - **Reminders/schedule**: upcoming and overdue items, registration/insurance dates.
-- **Export**: CSV per table and the original backup ZIP.
+- **Export**: CSV per table, the original backup ZIP, and a per-vehicle PDF service report
+  (the app's "Vehicle Service & History Book", written by a small built-in PDF writer).
 - **Status page**: last backup received, its app schema version, snapshot history, rollback.
 - Units, currency and date format follow the user's Garage settings stored in the backup
   (where the backup has them), with an override in server settings.

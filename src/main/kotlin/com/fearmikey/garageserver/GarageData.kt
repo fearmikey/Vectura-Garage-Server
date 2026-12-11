@@ -201,6 +201,19 @@ class GarageData(private val dir: File) : AutoCloseable {
      * sections that are shown field by field (mods, documents, specs, parts, notes, trips...).
      * Missing tables (older backups) give an empty list.
      */
+    /** The `vehicles` row of [id] as column -> value (for fields [Vehicle] doesn't carry), or null. */
+    fun vehicleRow(id: Long): Map<String, Any?>? {
+        if (cols("vehicles").isEmpty()) return null
+        conn.prepareStatement("SELECT * FROM \"vehicles\" WHERE id=?").use { ps ->
+            ps.setLong(1, id)
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) return null
+                val md = rs.metaData
+                return (1..md.columnCount).associate { i -> md.getColumnName(i) to rs.getObject(i) }
+            }
+        }
+    }
+
     fun rows(table: String, vehicleId: Long, order: String = ""): List<Map<String, Any?>> {
         val cols = cols(table)
         if (cols.isEmpty() || "vehicleId" !in cols) return emptyList()

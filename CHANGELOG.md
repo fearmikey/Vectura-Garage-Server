@@ -26,6 +26,21 @@ All notable changes to Garage Server are recorded here. The format follows
   dashboard's "Coming up" list, the vehicle card badge and the vehicle page's attention chips
   include overdue and due-soon service, and due-service notifications include built-in tasks
   (still once per status).
+- Expenses time filter and cost per distance: the Expenses tab has the app's Cost of Ownership
+  periods (All Time, This Year, Last Year, 12 Months, 6 Months) as `?range=` links. Every dated cost
+  is filtered, recurring cost payments by their own date, and the purchase price counts only when
+  "Include purchase price" is on and its date is in the period (an undated one: All Time only, as in
+  the app). A **Cost per mile/km** tile divides the running costs by the distance the odometer moved
+  in the period (service, fuel and charging readings), in the server's units.
+- Parts estimator: with nothing saved in the parts cheat sheet, the Parts tab shows the app's
+  estimated parts and fluids (port of `PartsEstimator`: oil, filters, plugs, tires, wipers by make,
+  model, year and engine; motorcycles and EVs too) with the app's owner's manual notice. The Parts
+  tab is now always listed unless hidden in Garage.
+- PDF service report: `GET /vehicles/{id}/report.pdf` (signed in) downloads the app's "Vehicle
+  Service & History Book" (cover, vehicle overview, care investment summary, recalls marked open,
+  parts & fluids, mods, service history; `?fuel=1` adds the fuel & charging log). Links on the
+  Service tab and next to the dashboard's CSV exports. Written by a small built-in PDF 1.4 writer
+  (Helvetica, WinAnsi), no new dependencies.
 - Recurring costs from the Garage app (issue #79): Garage DB v43's `recurring_costs` table syncs
   (feature `recurringCosts` in `/api/sync/v1/info`). The Documents tab lists them (amount, interval,
   per year, paid so far) with add/edit/delete forms, and every payment made so far counts in the
