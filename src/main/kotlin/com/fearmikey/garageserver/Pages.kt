@@ -347,7 +347,7 @@ fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", nul
 
 // ---------------------------------------------------------------- dashboard
 
-private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: List<EconomyPoint> = emptyList(), val schedule: VehicleSchedule? = null)
+private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null)
 
 fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
@@ -366,7 +366,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList(), VehicleSchedule.of(d, v, units))
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) CardTrend.forVehicle(GarageData.economy(fuel), fuel.size, d.charging(v.id), units) else null, VehicleSchedule.of(d, v, units))
     }.let { list ->
         // Settings › Dashboard › Default vehicle: listed first.
         val default = units.prefs.defaultVehicle
@@ -404,22 +404,25 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         for ((index, sm) in summaries.withIndex()) {
             val v = sm.vehicle
             val worst = ComingUp.worst(sm.dates, sm.schedule, docDays, now)
-            a(garageHref("/vehicles/${v.id}"), classes = "vcard state") {
+            // A card with two links: the vehicle, and its fuel graph (links can't nest).
+            div("vcard") {
                 attributes["data-v"] = v.id.toString()
-                div("vcard-media") {
-                    if (v.imageFile != null) photo(v.imageFile, "", PhotoSlot.CARD, "vcard-img", eager = index < 3) else div("vcard-img placeholder") { icon("car", "icon xl") }
-                    if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Needs attention" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
-                }
-                div("vcard-body") {
-                    h3("vcard-title") { +v.name }
-                    div("vcard-stats") {
-                        span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(sm.odometer) }
-                        sm.economy?.let { span { icon("fuel", "icon sm"); span("sr-only") { +"Average economy: " }; +units.economy(it) } }
-                        span { icon("dollar", "icon sm"); span("sr-only") { +"Spent: " }; +units.money(sm.spent) }
+                a(garageHref("/vehicles/${v.id}"), classes = "vcard-link state") {
+                    div("vcard-media") {
+                        if (v.imageFile != null) photo(v.imageFile, "", PhotoSlot.CARD, "vcard-img", eager = index < 3) else div("vcard-img placeholder") { icon("car", "icon xl") }
+                        if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Needs attention" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
                     }
-                    // Settings › Dashboard › Fuel trend graph, like the app's vehicle cards.
-                    Sparkline.svg(sm.trend)?.let { svg -> div("vcard-spark") { attributes["aria-hidden"] = "true"; unsafe { raw(svg) } } }
+                    div("vcard-body") {
+                        h3("vcard-title") { +v.name }
+                        div("vcard-stats") {
+                            span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(sm.odometer) }
+                            sm.economy?.let { span { icon("fuel", "icon sm"); span("sr-only") { +"Average economy: " }; +units.economy(it) } }
+                            span { icon("dollar", "icon sm"); span("sr-only") { +"Spent: " }; +units.money(sm.spent) }
+                        }
+                    }
                 }
+                // Settings › Dashboard › Fuel trend graph, like the app's vehicle cards (CardTrend.kt).
+                sm.trend?.let { div("vcard-trend") { cardTrend(v, it, units) } }
             }
         }
     }

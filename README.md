@@ -33,6 +33,9 @@ everything in the browser too.
   averages. EV charging log.
 - **Fast photos**: cards and thumbnails load small, upright copies of your phone photos (made once
   and kept on the server, without location data), cached by the browser; tap a photo for the original.
+- **Vehicle cards** with a small fuel graph: the latest economy and how it compares with the
+  vehicle's average ("3% better than average"), the last 10 fill-ups with the average as a dashed
+  line, and a link to the fuel log. Electric vehicles show energy use from their charging log.
 - **Dates**: registration, insurance, inspection and emissions expirations.
 - **CSV export** of the service history and fuel log, and a **PDF service report** per vehicle
   (the app's "Vehicle Service & History Book": overview, care investment, open recalls, parts,
