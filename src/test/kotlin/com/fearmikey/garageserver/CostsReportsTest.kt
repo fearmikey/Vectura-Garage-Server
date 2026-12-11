@@ -259,7 +259,7 @@ class CostsReportsTest {
     @Test
     fun pagesAndPdfRoute() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -267,13 +267,13 @@ class CostsReportsTest {
         assertTrue(r is IngestResult.Accepted, r.toString())
 
         // The PDF needs a session like every page.
-        val anon = client.get("/vehicles/1/report.pdf")
+        val anon = client.get("/g/1/vehicles/1/report.pdf")
         assertEquals(HttpStatusCode.Found, anon.status)
         assertEquals("/login", anon.headers["Location"])
 
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val pdf = browser.get("/vehicles/1/report.pdf?fuel=1")
+        val pdf = browser.get("/g/1/vehicles/1/report.pdf?fuel=1")
         assertEquals(HttpStatusCode.OK, pdf.status)
         assertEquals("application/pdf", pdf.headers["Content-Type"]?.substringBefore(';'))
         assertTrue(pdf.headers["Content-Disposition"]!!.startsWith("attachment; filename=\"garage-service-report-2021-ford-f-150-xlt.pdf\""))
@@ -283,26 +283,26 @@ class CostsReportsTest {
         assertTrue("(Oil change: Synthetic 5W-30 \u00b7 2 attachments) Tj" in text, "service row")
         assertTrue("(FUEL & CHARGING HISTORY LOG) Tj" in text && "(Leveling kit) Tj" in text)
         assertTrue("Campaign #23V-000) Tj" in text)
-        assertEquals(HttpStatusCode.NotFound, browser.get("/vehicles/999/report.pdf").status)
+        assertEquals(HttpStatusCode.NotFound, browser.get("/g/1/vehicles/999/report.pdf").status)
 
         // Links next to the CSV exports and under the Service tab.
-        assertTrue("/vehicles/1/report.pdf" in browser.get("/").bodyAsText())
-        val serviceTab = browser.get("/vehicles/1?tab=service").bodyAsText()
-        assertTrue("/vehicles/1/report.pdf?fuel=1" in serviceTab && "Service report (PDF)" in serviceTab)
+        assertTrue("/g/1/vehicles/1/report.pdf" in browser.get("/g/1/").bodyAsText())
+        val serviceTab = browser.get("/g/1/vehicles/1?tab=service").bodyAsText()
+        assertTrue("/g/1/vehicles/1/report.pdf?fuel=1" in serviceTab && "Service report (PDF)" in serviceTab)
 
         // Expenses: the five periods as links; the fixture's costs are all in 2024, so This Year is empty.
-        val all = browser.get("/vehicles/1?tab=expenses").bodyAsText()
+        val all = browser.get("/g/1/vehicles/1?tab=expenses").bodyAsText()
         for (label in listOf("All Time", "This Year", "Last Year", "12 Months", "6 Months")) assertTrue(label in all, label)
-        assertTrue("href=\"/vehicles/1?tab=expenses&amp;range=last-year\"" in all, all)
+        assertTrue("href=\"/g/1/vehicles/1?tab=expenses&amp;range=last-year\"" in all, all)
         assertTrue(Regex("class=\"filter state active\"[^>]*>All Time").containsMatchIn(all))
         assertTrue("Cost per mile" in all, all) // fuel and service readings from 1,000 mi
         assertFalse("style=" in all)
-        val thisYear = browser.get("/vehicles/1?tab=expenses&range=this-year").bodyAsText()
+        val thisYear = browser.get("/g/1/vehicles/1?tab=expenses&range=this-year").bodyAsText()
         assertTrue("No costs in this period" in thisYear, thisYear)
         assertTrue(Regex("class=\"filter state active\"[^>]*>This Year").containsMatchIn(thisYear))
 
         // Parts: nothing saved for the F-150, so the app's estimates show with the manual notice.
-        val parts = browser.get("/vehicles/1?tab=parts").bodyAsText()
+        val parts = browser.get("/g/1/vehicles/1?tab=parts").bodyAsText()
         assertTrue("Estimated" in parts && "Owner&#39;s Manual Verification" in parts || "Owner's Manual Verification" in parts, parts)
         assertTrue("5W-30" in parts && "Motorcraft FL-500S" in parts, parts)
         assertFalse("style=" in parts)

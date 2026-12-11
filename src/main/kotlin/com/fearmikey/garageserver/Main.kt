@@ -2,11 +2,11 @@ package com.fearmikey.garageserver
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationStopping
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
@@ -20,24 +20,27 @@ import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receiveMultipart
 import io.ktor.server.request.receiveParameters
+import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
+import io.ktor.server.request.queryString
+import io.ktor.server.response.respond
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.IgnoreTrailingSlash
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
+import io.ktor.server.routing.route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import io.ktor.server.sessions.SessionSerializer
 import io.ktor.server.sessions.SessionTransportTransformerMessageAuthentication
 import io.ktor.server.sessions.Sessions
 import io.ktor.server.sessions.clear
 import io.ktor.server.sessions.cookie
-import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
-import io.ktor.server.sessions.set
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,19 +52,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.HexFormat
 
-data class UserSession(val user: String, val csrf: String, val issuedMs: Long)
-
-private object UserSessionSerializer : SessionSerializer<UserSession> {
-    override fun serialize(session: UserSession) = "${session.user}|${session.csrf}|${session.issuedMs}"
-    override fun deserialize(text: String): UserSession {
-        val p = text.split('|')
-        require(p.size == 3)
-        return UserSession(p[0], p[1], p[2].toLong())
-    }
-}
-
 private val log = LoggerFactory.getLogger("GarageServer")
-private const val SESSION_DAYS = 30L
 
 fun main(args: Array<String> = emptyArray()) {
     val config = Config.fromEnv()
@@ -69,10 +60,19 @@ fun main(args: Array<String> = emptyArray()) {
         null -> {}
         // Prints a one-time password reset link (AuthRoutes.kt); safe to run while the server runs.
         "reset-password" -> kotlin.system.exitProcess(resetPasswordCommand(config))
+        // Turns garage 1 back into the layout from before garages (Migration.kt); the server must be stopped.
+        "accounts-rollback" -> kotlin.system.exitProcess(AccountsRollback.run(config, dropOthers = "--drop-others" in args))
         else -> {
-            println("Usage: garage-server [reset-password]")
+            println("Usage: garage-server [reset-password | accounts-rollback [--drop-others]]")
             kotlin.system.exitProcess(2)
         }
+    }
+    // The upgrade to garages runs before anything listens; when it refuses, the previous version keeps working.
+    try {
+        LayoutMigration(config).run()
+    } catch (e: LayoutMigration.Refused) {
+        log.error(e.message)
+        kotlin.system.exitProcess(1)
     }
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { garageServer(config) }.start(wait = true)
 }
@@ -80,29 +80,25 @@ fun main(args: Array<String> = emptyArray()) {
 /** [nhtsaFetcher]: how online NHTSA lookups reach the network (tests pass canned JSON). */
 fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNhtsaFetcher()) {
     config.dataDir.mkdirs()
-    config.snapshotsDir.mkdirs()
     // Native libraries (sqlite-jdbc, jansi) unpack here: the root filesystem and /tmp may be read-only or noexec.
     config.tmpDir.mkdirs()
-    val store = Store(config.serverDb)
-    val settings = AppSettings(store).also { it.migrateLegacy() }
-    fun data(): GarageData? = store.currentSnapshot()?.let { s ->
-        File(config.snapshotsDir, s.dir).takeIf { File(it, Ingestor.DB_NAME).isFile }?.let { GarageData(it) }
-    }
-    // Accent colors from the app (appearance.json) plus each vehicle's own color, served as /theme.css.
-    val theme = ThemeService(store) { data()?.use { d -> d.vehicles().map { it.id to it.themeColor } }.orEmpty() }
-    ThemeService.active = theme
-    val ingestor = Ingestor(config, store) { theme.offer(it) }
-    val sync = SyncStore(config.syncDb)
-    val materializer = SyncMaterializer(config, store, sync)
+    // main() already ran it; tests and embedders start here. Idempotent: nothing to do once done.
+    LayoutMigration(config).run()
+    val instance = InstanceStore(config.serverDb)
+    val registry = GarageRegistry(config, instance)
     val limiter = RateLimiter()
     // Opt-in NHTSA recall lookup and VIN decode (Settings › Server › Online lookups, off by default).
-    val nhtsa = NhtsaService({ store.setting(Nhtsa.SETTING) == "true" }, nhtsaFetcher)
+    val nhtsa = NhtsaService({ instance.setting(Nhtsa.SETTING) == "true" }, nhtsaFetcher)
     // Recovery codes, reset links and two-step sign-in (AuthRoutes.kt).
-    val account = Account(config, store, AuthStore(config.serverDb), limiter)
-    val signKey = HexFormat.of().parseHex(store.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
+    val account = Account(config, instance, AuthStore(config.serverDb), limiter)
+    val web = Web(config, instance, registry, account)
+    attributes.put(Web.KEY, web)
+    val signKey = HexFormat.of().parseHex(instance.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
+    // The sign-in page uses the first account's accent, as before accounts.
+    ThemeService.signIn = { instance.firstUser()?.let { u -> instance.privateGarageOf(u.id)?.let { g -> registry.theme(u.id, g.id).current() } } }
 
-    if (!store.hasUser()) {
-        val token = store.settingOrPut("setup_token") { Passwords.token() }
+    if (!instance.hasUser()) {
+        val token = instance.settingOrPut("setup_token") { Passwords.token() }
         val base = config.baseUrl ?: "http://<this-server>:${config.port}"
         log.warn("No account yet. Finish setup at: {}/setup?token={}", base, token)
     }
@@ -133,168 +129,217 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             cookie.path = "/"
             cookie.httpOnly = true
             cookie.secure = config.secureCookies
-            cookie.maxAgeInSeconds = SESSION_DAYS * 24 * 3600
+            cookie.maxAgeInSeconds = Web.SESSION_DAYS * 24 * 3600
             cookie.extensions["SameSite"] = "Strict"
             transform(SessionTransportTransformerMessageAuthentication(signKey))
         }
     }
 
-    val watcher = watchImportFolder(config, ingestor)
-    // Conflict log entries and unused files older than 7 days: at startup, then every 6 hours.
-    val retention = SyncRetention(config, sync) { materializer.requestRebuild(this) }.start(this)
-    // Reminder notifications (Settings › Notifications; every channel off by default): startup, new snapshots, every few hours.
-    val notifications = NotificationService(store, NotificationStore(config.serverDb), { config.baseUrl }, { data() }, { settings.units() })
-    val notifier = notifications.start(this)
-    monitor.subscribe(ApplicationStopping) { watcher?.cancel(); retention.cancel(); notifier.cancel() }
-
-    // Units, currency, date format and the other display settings (Settings page; partly synced with the app).
-    fun units(): Units = settings.units()
-
-    /** Not expired, the account exists, and not signed out by a password reset since it was issued. */
-    fun sessionValid(s: UserSession?): Boolean = s != null && System.currentTimeMillis() - s.issuedMs <= SESSION_DAYS * 24 * 3600 * 1000 &&
-        store.userHash(s.user) != null && s.issuedMs >= account.auth.sessionsValidAfter()
-
-    /** The signed-in user, or null after redirecting to login/setup. */
-    suspend fun ApplicationCall.user(): UserSession? {
-        if (!store.hasUser()) {
-            respondRedirect("/setup"); return null
+    // Reminder notifications per person (Settings › Notifications; every channel off by default) for their private garage.
+    val notifiers = java.util.concurrent.ConcurrentHashMap<Long, NotificationService>()
+    val notifierJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+    fun notifier(userId: Long): NotificationService? {
+        val g = instance.privateGarageOf(userId) ?: return null
+        return notifiers.getOrPut(userId) {
+            val settings = registry.settings(userId, g.id)
+            NotificationService(settings, NotificationStore(config.serverDb, userId, g.id), { config.baseUrl }, { registry.context(g.id).data() }, { AppSettings(settings).units() }, garageId = g.id)
+                .also { notifierJobs += it.start(this) }
         }
-        val s = sessions.get<UserSession>()
-        if (s == null || !sessionValid(s)) {
-            sessions.clear<UserSession>()
-            respondRedirect("/login"); return null
-        }
-        return s
     }
+    instance.users().filter { it.active }.forEach { notifier(it.id) }
 
-    suspend fun ApplicationCall.checkCsrf(s: UserSession, given: String?): Boolean {
-        if (given != s.csrf) {
-            respondText("The form expired. Go back, reload the page and try again.", status = HttpStatusCode.Forbidden)
-            return false
+    val watcher = watchImportFolder(config, instance, registry)
+    // Conflict log entries and unused files older than 7 days, per garage: at startup, then every 6 hours.
+    val retention = launch(Dispatchers.IO) {
+        while (isActive) {
+            for (id in registry.activeIds()) runCatching {
+                val ctx = registry.context(id)
+                SyncRetention(ctx.paths, ctx.sync) { ctx.materializer.requestRebuild(this@garageServer) }.runOnce()
+            }.onFailure { log.error("Retention run failed for garage {}", id, it) }
+            delay(SyncRetention.INTERVAL_MS)
         }
-        return true
+    }
+    val idleSweep = registry.startIdleSweep(this)
+    monitor.subscribe(ApplicationStopping) {
+        watcher?.cancel(); retention.cancel(); idleSweep.cancel(); notifierJobs.forEach { it.cancel() }
+        registry.close()
     }
 
     routing {
-        staticResources("/static", "static")
+        routeClass(RouteClass.PUBLIC) {
+            staticResources("/static", "static")
 
-        // Public like /static (the sign-in page uses the accent too); vehicle colors only for a signed-in session.
-        get("/theme.css") {
-            val t = theme.current()
-            val signedIn = sessionValid(call.sessions.get<UserSession>())
-            val full = signedIn && call.request.queryParameters["base"] == null
-            // The link carries a hash of the content, so a versioned URL never changes.
-            val versioned = call.request.queryParameters["v"] == (if (full) t.version else t.baseVersion)
-            call.response.header(HttpHeaders.CacheControl, if (versioned) "private, max-age=31536000, immutable" else "no-cache")
-            call.respondText(if (full) t.css else t.baseCss, ContentType.Text.CSS)
-        }
-
-        get("/healthz") { call.respondText("ok") }
-
-        webDav(store, ingestor, config, limiter)
-        syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
-        syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
-        syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) }, nhtsa)
-        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth, { notifications.activeChannels() })
-        customTaskRoutes(sync, materializer, { user() }, { s, given -> checkCsrf(s, given) })
-        accountRoutes(account, { user() }, { s, given -> checkCsrf(s, given) })
-        notificationPages(notifications, config, ::units, { user() }, { s, given -> checkCsrf(s, given) })
-
-        get("/setup") {
-            if (store.hasUser()) return@get call.respondRedirect("/login")
-            call.respondHtml { setupPage(call.request.queryParameters["token"].orEmpty(), null) }
-        }
-        post("/setup") {
-            if (store.hasUser()) return@post call.respondRedirect("/login")
-            val p = call.receiveParameters()
-            val token = p["token"].orEmpty()
-            val user = p["username"].orEmpty().trim()
-            val pass = p["password"].orEmpty()
-            val error = when {
-                token != store.setting("setup_token") -> "The setup link is not valid. Copy it from the server log."
-                !user.matches(Regex("[A-Za-z0-9._-]{3,32}")) -> "Username: 3 to 32 letters, digits, dots, dashes or underscores."
-                pass.length < 12 -> "Use a password of at least 12 characters."
-                pass != p["password2"] -> "The passwords don't match."
-                else -> null
+            // The sign-in pages' accent (signed-in pages link /g/<gid>/theme.css with the person's own and the garage's vehicle colors).
+            get("/theme.css") {
+                val t = ThemeService.signIn?.let { runCatching { it() }.getOrNull() }
+                val versioned = t != null && call.request.queryParameters["v"] == t.baseVersion
+                call.response.header(HttpHeaders.CacheControl, if (versioned) "private, max-age=31536000, immutable" else "no-cache")
+                call.respondText(t?.baseCss ?: ThemeCss.build(EffectiveAccent.resolve(EffectiveAccent.FOLLOW_APP, null)), ContentType.Text.CSS)
             }
-            if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { setupPage(token, error) }
-            store.createUser(user, pass)
-            store.setSetting("setup_token", null)
-            val session = account.newSession(call, user)
-            // Recovery codes are shown once, right after setup.
-            account.shownCodes.put(session.csrf, account.auth.newRecoveryCodes())
-            call.respondRedirect("/account/recovery-codes?next=setup")
+
+            get("/healthz") { call.respondText("ok") }
+
+            get("/login") {
+                if (!instance.hasUser()) return@get call.respondRedirect("/setup")
+                val notice = when (call.request.queryParameters["done"]) {
+                    "reset" -> "New password set. Sign in with it."
+                    else -> null
+                }
+                call.respondHtml { loginPage(null, notice) }
+            }
+            post("/login") {
+                val ip = call.request.local.remoteAddress
+                val wait = limiter.blockedForSeconds("login:$ip")
+                if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { loginPage("Too many attempts. Try again in $wait seconds.") }
+                val p = call.receiveParameters()
+                val user = instance.checkUser(p["username"].orEmpty(), p["password"].orEmpty())
+                if (user == null) {
+                    limiter.failure("login:$ip")
+                    return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.") }
+                }
+                limiter.success("login:$ip")
+                account.passwordAccepted(call, user)
+            }
+            post("/logout") {
+                call.sessions.clear<UserSession>()
+                call.respondRedirect("/login")
+            }
         }
 
-        get("/login") {
-            if (!store.hasUser()) return@get call.respondRedirect("/setup")
-            val notice = when (call.request.queryParameters["done"]) {
-                "reset" -> "New password set. Sign in with it."
-                else -> null
+        routeClass(RouteClass.SECRET_LINK) {
+            get("/setup") {
+                if (instance.hasUser()) return@get call.respondRedirect("/login")
+                call.respondHtml { setupPage(call.request.queryParameters["token"].orEmpty(), null) }
             }
-            call.respondHtml { loginPage(null, notice) }
-        }
-        post("/login") {
-            val ip = call.request.local.remoteAddress
-            val wait = limiter.blockedForSeconds("login:$ip")
-            if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { loginPage("Too many attempts. Try again in $wait seconds.") }
-            val p = call.receiveParameters()
-            val user = p["username"].orEmpty()
-            if (!store.checkUser(user, p["password"].orEmpty())) {
-                limiter.failure("login:$ip")
-                return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.") }
+            post("/setup") {
+                if (instance.hasUser()) return@post call.respondRedirect("/login")
+                val p = call.receiveParameters()
+                val token = p["token"].orEmpty()
+                val user = p["username"].orEmpty().trim()
+                val pass = p["password"].orEmpty()
+                val error = when {
+                    token != instance.setting("setup_token") -> "The setup link is not valid. Copy it from the server log."
+                    !user.matches(Regex("[A-Za-z0-9._-]{3,32}")) -> "Username: 3 to 32 letters, digits, dots, dashes or underscores."
+                    pass.length < 12 -> "Use a password of at least 12 characters."
+                    pass != p["password2"] -> "The passwords don't match."
+                    else -> null
+                }
+                if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { setupPage(token, error) }
+                // Account #1 (admin) and its private garage #1 (docs/MULTI-USER-DESIGN.md section 7).
+                val (uid, gid) = instance.createAccount(user, pass, isAdmin = true)
+                instance.setSetting("setup_token", null)
+                instance.audit("account_created", uid, user, gid, user, "setup")
+                notifier(uid)
+                val session = account.newSession(call, uid)
+                // Recovery codes are shown once, right after setup.
+                account.shownCodes.put(session.csrf, account.auth.forUser(uid).newRecoveryCodes())
+                call.respondRedirect("/account/recovery-codes?next=setup")
             }
-            limiter.success("login:$ip")
-            account.passwordAccepted(call, user)
-        }
-        post("/logout") {
-            call.sessions.clear<UserSession>()
-            call.respondRedirect("/login")
         }
 
+        routeClass(RouteClass.BASIC_AUTH) {
+            webDav(limiter)
+            syncApi(this@garageServer, limiter)
+        }
+
+        routeClass(RouteClass.USER) {
+            // The all-garages home comes with household garages; with one garage it is that garage.
+            get("/") {
+                val s = call.auth() ?: return@get
+                call.respondRedirect(s.g("/") + call.request.queryString().let { if (it.isEmpty()) "" else "?$it" })
+            }
+            oldUrlRedirects()
+        }
+        settingsPages(limiter, nhtsa) { uid -> notifier(uid)?.activeChannels() }
+        accountRoutes(account)
+        notificationPages(::notifier, config)
+
+        route("/g/{gid}") {
+            garagePages(config, nhtsa)
+            syncPages(this@garageServer)
+            syncEditPages(this@garageServer, config, nhtsa)
+            customTaskRoutes()
+        }
+    }
+}
+
+/**
+ * Old URLs (bookmarks, #16's notification links, forms in open tabs) go to the same page in the
+ * user's private garage: GET with 302, other methods with 307 so a form post keeps its body.
+ */
+private fun Route.oldUrlRedirects() {
+    for (prefix in OLD_GARAGE_PATHS) route(prefix) {
+        handle { redirectOld() }
+        route("{rest...}") { handle { redirectOld() } }
+    }
+}
+
+private val OLD_GARAGE_PATHS = listOf("/vehicles", "/files", "/status", "/upload", "/snapshots", "/app-passwords", "/export", "/sync", "/settings/custom-tasks")
+
+private suspend fun RoutingContext.redirectOld() {
+    val s = call.auth() ?: return
+    val q = call.request.queryString().let { if (it.isEmpty()) "" else "?$it" }
+    val target = s.g(call.request.path()) + q
+    if (call.request.httpMethod == HttpMethod.Get || call.request.httpMethod == HttpMethod.Head) {
+        call.respondRedirect(target)
+    } else {
+        call.response.header(HttpHeaders.Location, target)
+        call.respond(HttpStatusCode.TemporaryRedirect)
+    }
+}
+
+/** The garage pages that were in Main.kt: dashboard, vehicle, files, backups, uploads, app passwords, exports, theme. */
+private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
+    routeClass(RouteClass.GARAGE_VIEWER) {
         get("/") {
-            val s = call.user() ?: return@get
-            val d = data()
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val s = g.session
+            val d = g.ctx.data()
             try {
-                call.respondHtml { dashboardPage(s, store.currentSnapshot(), d, units(), store.currentSnapshot()?.source == SyncMaterializer.SOURCE, call.request.queryParameters["msg"]?.take(200)) }
+                val snap = g.ctx.state.currentSnapshot()
+                call.respondHtml { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200)) }
             } finally {
                 d?.close()
             }
         }
 
         get("/vehicles/{id}") {
-            val s = call.user() ?: return@get
-            val d = data() ?: return@get call.respondRedirect("/")
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val s = g.session
+            val d = g.ctx.data() ?: return@get call.respondRedirect(s.g("/"))
             d.use {
                 val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
                     ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
                 val q = call.request.queryParameters
-                val snap = store.currentSnapshot()
-                // Edit buttons only while the dashboard shows synced data (edits go to the sync store).
-                val vehicleUuid = if (snap?.source == SyncMaterializer.SOURCE) sync.idMap("vehicles").entries.firstOrNull { it.value == v.id }?.key else null
+                val snap = g.ctx.state.currentSnapshot()
+                val sync = g.ctx.sync
+                // Edit buttons only while the dashboard shows synced data (edits go to the sync store), and for editors.
+                val vehicleUuid = if (snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR) sync.idMap("vehicles").entries.firstOrNull { it.value == v.id }?.key else null
                 val edit: ((String) -> EditCtx)? = vehicleUuid?.let { u -> { tab: String -> EditCtx(sync, v.id, u, tab) } }
                 val recalls = when {
                     !nhtsa.isEnabled -> RecallLookup.Off
                     q["tab"] == "recalls" -> withContext(Dispatchers.IO) { nhtsa.recalls(v.year, v.make, v.model) }
                     else -> RecallLookup.NotLoaded
                 }
+                val units = g.units()
                 call.respondHtml {
-                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
+                    vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
                 }
             }
         }
 
         get("/files/{name}") {
-            call.user() ?: return@get
+            val g = call.garage(Role.VIEWER) ?: return@get
             val name = call.parameters["name"].orEmpty()
-            val snap = store.currentSnapshot()
+            val snap = g.ctx.state.currentSnapshot()
             val ext = name.substringAfterLast('.', "").lowercase()
             val type = FILE_TYPES[ext]
             if (snap == null || type == null || !name.matches(Regex("[A-Za-z0-9._-]{1,200}")) || name.startsWith(".")) {
                 return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
             }
-            val file = File(File(config.snapshotsDir, snap.dir), "images/$name")
-            if (!file.isFile) return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            // Only from this garage's current snapshot (GaragePaths refuses anything outside the garage).
+            val file = runCatching { g.ctx.paths.resolve("snapshots/${snap.dir}/images/$name") }.getOrNull()
+            if (file == null || !file.isFile) return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
             val disposition = if (call.request.queryParameters["download"] != null) "attachment" else "inline"
             call.response.header(HttpHeaders.ContentDisposition, "$disposition; filename=\"$name\"")
             call.response.header(HttpHeaders.ContentType, type.toString())
@@ -304,65 +349,28 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         }
 
         get("/status") {
-            val s = call.user() ?: return@get
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val s = g.session
             val created = call.request.queryParameters["created"]
             val message = call.request.queryParameters["msg"]
             val davUrl = (config.baseUrl ?: "${call.request.local.scheme}://${call.request.headers[HttpHeaders.Host] ?: "localhost"}") + "/dav/"
+            val appPasswords = call.web.instance.appPasswords(s.userId, g.ctx.id)
+            val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
             call.respondHtml {
-                statusPage(s, store, config, units(), davUrl, created?.let { pendingAppPassword.remove(it) }, message, call.request.queryParameters["kind"] == "error", theme.current())
+                statusPage(s, g.ctx.state, config, g.units(), davUrl, created?.let { pendingAppPassword.remove("${s.userId}:${g.ctx.id}:$it") }, message, call.request.queryParameters["kind"] == "error", theme, appPasswords)
             }
-        }
-
-        post("/upload") {
-            val s = call.user() ?: return@post
-            if (!call.checkCsrf(s, call.request.queryParameters["csrf"])) return@post
-            var result: IngestResult = IngestResult.Rejected("No file was uploaded.")
-            call.receiveMultipart(formFieldLimit = config.maxUploadBytes).forEachPart { part ->
-                if (part is PartData.FileItem && part.name == "backup") {
-                    result = ingestor.ingestStream(part.provider().toInputStream(), "Upload")
-                }
-                part.release()
-            }
-            call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode(result.message(), "UTF-8") + if (result is IngestResult.Rejected) "&kind=error" else "")
-        }
-
-        post("/snapshots/{id}/activate") {
-            val s = call.user() ?: return@post
-            val p = call.receiveParameters()
-            if (!call.checkCsrf(s, p["csrf"])) return@post
-            val id = call.parameters["id"]?.toLongOrNull()
-            if (id != null && store.snapshots().any { it.id == id }) store.setCurrentSnapshot(id)
-            call.respondRedirect("/status?msg=" + java.net.URLEncoder.encode("Now showing the selected backup.", "UTF-8"))
-        }
-
-        post("/app-passwords") {
-            val s = call.user() ?: return@post
-            val p = call.receiveParameters()
-            if (!call.checkCsrf(s, p["csrf"])) return@post
-            val plain = store.createAppPassword(p["label"].orEmpty().trim().ifBlank { "Phone" })
-            val key = Passwords.token(12)
-            pendingAppPassword[key] = plain
-            call.respondRedirect("/status?created=$key#app-passwords")
-        }
-
-        post("/app-passwords/{id}/revoke") {
-            val s = call.user() ?: return@post
-            val p = call.receiveParameters()
-            if (!call.checkCsrf(s, p["csrf"])) return@post
-            call.parameters["id"]?.toLongOrNull()?.let(store::revokeAppPassword)
-            call.respondRedirect("/status#app-passwords")
         }
 
         // The app's "Vehicle Service & History Book" PDF (ServiceReport). Same session rules as the pages.
         get("/vehicles/{id}/report.pdf") {
-            call.user() ?: return@get
-            val d = data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
             d.use {
                 val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
                     ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
                 val q = call.request.queryParameters
                 val options = ServiceReport.Options(includeMods = q["mods"] != "0", includeParts = q["parts"] != "0", includeRecalls = q["recalls"] != "0", includeFuel = q["fuel"] == "1")
-                val pdf = ServiceReport.render(ServiceReport.load(d, v), units(), options)
+                val pdf = ServiceReport.render(ServiceReport.load(d, v), g.units(), options)
                 call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${ServiceReport.fileName(v)}\"")
                 call.response.header(HttpHeaders.CacheControl, "private, no-store")
                 call.respondBytes(pdf, ContentType.Application.Pdf)
@@ -370,8 +378,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         }
 
         get("/export/{kind}.csv") {
-            call.user() ?: return@get
-            val d = data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
             d.use {
                 val vehicles = d.vehicles().associateBy { it.id }
                 val csv = when (call.parameters["kind"]) {
@@ -388,6 +396,72 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"garage-${call.parameters["kind"]}.csv\"")
                 call.respondText(csv, ContentType.Text.CSV)
             }
+        }
+
+        // The person's accent and app colors plus this garage's vehicle colors (docs/MULTI-USER-DESIGN.md section 6.4).
+        get("/theme.css") {
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val t = call.web.registry.theme(g.session.userId, g.ctx.id).current()
+            // The link carries a hash of the content, so a versioned URL never changes.
+            val versioned = call.request.queryParameters["v"] == t.version
+            call.response.header(HttpHeaders.CacheControl, if (versioned) "private, max-age=31536000, immutable" else "no-cache")
+            call.respondText(t.css, ContentType.Text.CSS)
+        }
+    }
+
+    // My own app passwords for this garage (section 9.1: garage:editor).
+    routeClass(RouteClass.GARAGE_EDITOR) {
+        post("/app-passwords") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val label = p["label"].orEmpty().trim().ifBlank { "Phone" }
+            val plain = call.web.instance.createAppPassword(s.userId, g.ctx.id, label)
+            call.web.instance.audit("app_password_created", s.userId, s.user, g.ctx.id, label.take(60))
+            val key = Passwords.token(12)
+            pendingAppPassword["${s.userId}:${g.ctx.id}:$key"] = plain
+            call.respondRedirect(s.g("/status?created=$key#app-passwords"))
+        }
+
+        post("/app-passwords/{id}/revoke") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val revoked = call.parameters["id"]?.toLongOrNull()?.let { call.web.instance.revokeAppPassword(s.userId, g.ctx.id, it) } == true
+            if (revoked) {
+                SyncAuth.clear()
+                call.web.instance.audit("app_password_revoked", s.userId, s.user, g.ctx.id, call.parameters["id"])
+            }
+            call.respondRedirect(s.g("/status#app-passwords"))
+        }
+    }
+
+    routeClass(RouteClass.GARAGE_OWNER) {
+        post("/upload") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            if (!call.checkCsrf(s, call.request.queryParameters["csrf"])) return@post
+            var result: IngestResult = IngestResult.Rejected("No file was uploaded.")
+            call.receiveMultipart(formFieldLimit = config.maxUploadBytes).forEachPart { part ->
+                if (part is PartData.FileItem && part.name == "backup") {
+                    result = g.ctx.ingestor.ingestStream(part.provider().toInputStream(), "Upload")
+                }
+                part.release()
+            }
+            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode(result.message(), "UTF-8") + if (result is IngestResult.Rejected) "&kind=error" else "")
+        }
+
+        post("/snapshots/{id}/activate") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val id = call.parameters["id"]?.toLongOrNull()
+            val store = g.ctx.state
+            if (id != null && store.snapshots().any { it.id == id }) store.setCurrentSnapshot(id)
+            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("Now showing the selected backup.", "UTF-8"))
         }
     }
 }
@@ -419,8 +493,11 @@ private fun csv(header: List<String>, rows: List<List<Any>>): String = buildStri
     rows.forEach { appendLine(it.joinToString(",") { c -> cell(c) }) }
 }
 
-/** Polls the import folder and ingests the backup once it has stopped changing. */
-private fun Application.watchImportFolder(config: Config, ingestor: Ingestor): Job? {
+/**
+ * Polls the import folder and ingests the backup once it has stopped changing, into the garage
+ * the server setting `import_garage` names (default garage 1, as before garages).
+ */
+private fun Application.watchImportFolder(config: Config, instance: InstanceStore, registry: GarageRegistry): Job? {
     val dir = config.importDir ?: return null
     log.info("Watching {} for {}", dir, config.importFileName)
     return launch(Dispatchers.IO) {
@@ -430,8 +507,9 @@ private fun Application.watchImportFolder(config: Config, ingestor: Ingestor): J
             val f = File(dir, config.importFileName)
             if (f.isFile) {
                 val now = f.lastModified() to f.length()
-                if (now == seen && now != lastIngested) {
-                    val r = ingestor.ingestFile(f, "Folder")
+                val gid = instance.setting(IMPORT_GARAGE)?.toLongOrNull() ?: 1L
+                if (now == seen && now != lastIngested && instance.garage(gid)?.active == true) {
+                    val r = registry.context(gid).ingestor.ingestFile(f, "Folder")
                     log.info("Import folder: {}", r.message())
                     lastIngested = now
                 }
@@ -441,3 +519,6 @@ private fun Application.watchImportFolder(config: Config, ingestor: Ingestor): J
         }
     }
 }
+
+/** Server setting: which garage the watched import folder feeds (docs/MULTI-USER-DESIGN.md section 8). */
+const val IMPORT_GARAGE = "import_garage"

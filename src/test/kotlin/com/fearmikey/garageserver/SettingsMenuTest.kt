@@ -75,7 +75,7 @@ class SettingsMenuTest {
     @Test
     fun pagesNeedASessionAndLinksPointToTheNewPages() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val anon = createClient { followRedirects = false }
         val token = run { anon.get("/"); store.setting("setup_token")!! }
         anon.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })

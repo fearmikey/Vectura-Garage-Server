@@ -63,47 +63,55 @@ import java.util.UUID
  * so phones get them on their next sync. Every form carries the CSRF token and works without
  * JavaScript; deletes go through a confirmation page.
  */
-fun Route.syncEditPages(
-    app: Application,
-    config: Config,
-    sync: SyncStore,
-    materializer: SyncMaterializer,
-    units: () -> Units,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-    nhtsa: NhtsaService? = null,
-) {
+fun Route.syncEditPages(app: Application, config: Config, nhtsa: NhtsaService? = null) {
     // The vehicle form's Decode VIN button (NhtsaPages.kt); null for other forms.
-    fun decodeView(form: EditForm, vehicleUuid: String?, p: Parameters? = null): VinDecodeView? =
+    fun decodeView(sync: SyncStore, form: EditForm, vehicleUuid: String?, p: Parameters? = null): VinDecodeView? =
         if (form.entity != "vehicles") null
         else VinDecodeView(nhtsa?.isEnabled == true, specs = p?.let(VinDecodeForm::postedSpecs).orEmpty(), hasSpecs = hasSpecs(sync, vehicleUuid))
 
-    suspend fun rebuild() {
+    suspend fun rebuild(materializer: SyncMaterializer) {
         // Synchronously, so the page the user returns to already shows the change.
         withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }
     }
 
+    routeClass(RouteClass.GARAGE_EDITOR) { editRoutes(config, nhtsa, ::decodeView, ::rebuild) }
+}
+
+private fun Route.editRoutes(
+    config: Config,
+    nhtsa: NhtsaService?,
+    decodeView: (SyncStore, EditForm, String?, Parameters?) -> VinDecodeView?,
+    rebuild: suspend (SyncMaterializer) -> Unit,
+) {
     get("/sync/edit") {
-        val s = call.user() ?: return@get
+        val g = call.garage(Role.EDITOR) ?: return@get
+        val s = g.session
+        val sync = g.ctx.sync
         // Old links (/sync/edit?vehicle=...) open the vehicle page, where the edit buttons are now.
-        call.request.queryParameters["vehicle"]?.let { v -> vehicleHref(sync, v)?.let { return@get call.respondRedirect(it) } }
+        call.request.queryParameters["vehicle"]?.let { v -> vehicleHref(sync, v)?.let { return@get call.respondRedirect(s.g(it)) } }
         call.respondHtml { editHomePage(s, sync, call.request.queryParameters["msg"]) }
     }
 
     get("/sync/edit/{entity}/{uuid}") {
-        val s = call.user() ?: return@get
+        val g = call.garage(Role.EDITOR) ?: return@get
+        val s = g.session
+        val sync = g.ctx.sync
+        val units = { g.units() }
         val form = EDIT_FORMS[call.parameters["entity"]] ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(form, target.existing?.uuid)) }
+        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
-        val s = call.user() ?: return@post
+        val g = call.garage(Role.EDITOR) ?: return@post
+        val s = g.session
+        val sync = g.ctx.sync
+        val units = { g.units() }
         val form = EDIT_FORMS[call.parameters["entity"]] ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val (p, uploads) = if (call.request.contentType().match(ContentType.MultiPart.FormData)) {
-            call.receiveFormWithFiles(s, form, config, sync) ?: return@post call.respondText("The form expired. Go back, reload the page and try again.", status = HttpStatusCode.Forbidden)
+            call.receiveFormWithFiles(s, form, g.ctx.paths, sync) ?: return@post call.respondText("The form expired. Go back, reload the page and try again.", status = HttpStatusCode.Forbidden)
         } else {
             call.receiveParameters() to emptyMap()
         }
@@ -126,7 +134,7 @@ fun Route.syncEditPages(
         val parsed = form.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
         if (parsed.error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form), decodeView(form, target.existing?.uuid, p)) }
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p)) }
         }
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
@@ -136,13 +144,15 @@ fun Route.syncEditPages(
         if (form.entity == "vehicles") VinDecodeForm.specsToSave(VinDecodeForm.postedSpecs(p), sync.get("vehicle_specs", target.uuid))?.let {
             sync.webEdit("vehicle_specs", target.uuid, VinDecodeForm.toJson(it, target.uuid))
         }
-        rebuild()
+        rebuild(g.ctx.materializer)
         val dest = if (form.entity == "vehicles" && target.existing == null) vehicleHref(sync, target.uuid) ?: "/" else back
-        call.respondRedirect(withMsg(dest, "Saved. Phones get it on their next sync."))
+        call.respondRedirect(s.g(withMsg(dest, "Saved. Phones get it on their next sync.")))
     }
 
     get("/sync/edit/{entity}/{uuid}/delete") {
-        val s = call.user() ?: return@get
+        val g = call.garage(Role.EDITOR) ?: return@get
+        val s = g.session
+        val sync = g.ctx.sync
         val form = EDIT_FORMS[call.parameters["entity"]] ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty())?.takeIf { !it.deleted }
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
@@ -151,15 +161,17 @@ fun Route.syncEditPages(
     }
 
     post("/sync/edit/{entity}/{uuid}/delete") {
-        val s = call.user() ?: return@post
+        val g = call.garage(Role.EDITOR) ?: return@post
+        val s = g.session
+        val sync = g.ctx.sync
         val form = EDIT_FORMS[call.parameters["entity"]] ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty()) ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val back = if (form.entity == "vehicles") "/" else backLink(sync, form, Target(existing.uuid, existing, existing.vehicleUuid), p["back"])
         sync.webEdit(form.entity, existing.uuid, JsonObject(emptyMap()), delete = true)
-        rebuild()
-        call.respondRedirect(withMsg(back, "Deleted. Phones get it on their next sync."))
+        rebuild(g.ctx.materializer)
+        call.respondRedirect(s.g(withMsg(back, "Deleted. Phones get it on their next sync.")))
     }
 }
 
@@ -212,7 +224,7 @@ private val UPLOAD_TYPES = setOf("jpg", "jpeg", "png", "webp", "gif", "pdf")
  * a new random name. The CSRF field comes first in the form, so files are only stored once it
  * matched. Returns null when it didn't.
  */
-private suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: EditForm, config: Config, sync: SyncStore): Pair<Parameters, Map<String, List<Upload>>>? {
+private suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: EditForm, paths: GaragePaths, sync: SyncStore): Pair<Parameters, Map<String, List<Upload>>>? {
     val params = ParametersBuilder()
     val uploads = HashMap<String, MutableList<Upload>>()
     val fileColumns = form.fields.filter { it.kind == FieldKind.FILE || it.kind == FieldKind.ATTACHMENTS }.map { it.column }.toSet()
@@ -232,12 +244,12 @@ private suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: E
                     if (!csrfOk) { bad = true; return@forEachPart }
                     val ext = original.substringAfterLast('.', "").lowercase(Locale.US)
                     if (ext !in UPLOAD_TYPES) { params.append("__upload_error", "$original: only JPG, PNG, WebP, GIF and PDF files can be added."); return@forEachPart }
-                    config.tmpDir.mkdirs()
-                    val tmp = File.createTempFile("web-", ".part", config.tmpDir)
+                    paths.tmpDir.mkdirs()
+                    val tmp = File.createTempFile("web-", ".part", paths.tmpDir)
                     try {
                         val (size, sha) = withContext(Dispatchers.IO) { copyHashing(part.provider().toInputStream(), tmp, MAX_FILE_BYTES) }
                             ?: run { params.append("__upload_error", "$original is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB."); return@forEachPart }
-                        val blob = config.blobFile(sha)
+                        val blob = paths.blobFile(sha)
                         if (!blob.isFile) {
                             blob.parentFile.mkdirs()
                             if (!tmp.renameTo(blob)) tmp.copyTo(blob, overwrite = true)
@@ -261,13 +273,13 @@ private suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: E
 // Pages
 
 fun HTML.editHomePage(s: UserSession, sync: SyncStore, msg: String?) = page("Edit data", s, Nav.SYNC) {
-    a("/sync", classes = "crumb state") { icon("arrow-left", "icon sm"); +"Sync" }
+    a(garageHref("/sync"), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Sync" }
     section("hero compact") {
         div("hero-text") {
             h1 { +"Edit data" }
             p { +"Open a vehicle and use the edit and add buttons on its tabs. Changes reach your phones on their next sync." }
         }
-        a("/sync/edit/vehicles/new", classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" }
+        a(garageHref("/sync/edit/vehicles/new"), classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" }
     }
     messageBanner(msg)
     val vehicles = sync.live("vehicles")
@@ -285,7 +297,7 @@ fun HTML.editHomePage(s: UserSession, sync: SyncStore, msg: String?) = page("Edi
                 }
                 div("row-actions") {
                     href?.let { a(it, classes = "btn tonal sm") { +"Open" } }
-                    a("/sync/edit/vehicles/${enc(v.uuid)}", classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit" }
+                    a(garageHref("/sync/edit/vehicles/${enc(v.uuid)}"), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit" }
                 }
             }
         }
@@ -306,7 +318,7 @@ fun HTML.editRecordPage(
     /** The vehicle form's Decode VIN button and result (NhtsaPages.kt). */
     vinDecode: VinDecodeView? = null,
 ) = page(form.title, s, Nav.VEHICLES) {
-    a(back, classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
+    a(garageHref(back), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("hero compact") {
         div("hero-text") {
             h1 { +((if (existing == null) "Add " else "Edit ") + form.title.replaceFirstChar { it.lowercase(Locale.US) }.let { if (form.entity == "vehicle_registration_insurance") "registration & insurance" else it }) }
@@ -316,7 +328,7 @@ fun HTML.editRecordPage(
     errorBanner(error)
     posted?.getAll("__upload_error")?.forEach { errorBanner(it) }
     section("card") {
-        val action = "/sync/edit/${form.entity}/${existing?.let { enc(it.uuid) } ?: "new"}"
+        val action = garageHref("/sync/edit/${form.entity}/${existing?.let { enc(it.uuid) } ?: "new"}")
         form(action = action, method = FormMethod.post, classes = "stack edit-form", encType = if (form.multipart) FormEncType.multipartFormData else FormEncType.applicationXWwwFormUrlEncoded) {
             hiddenInput(name = "csrf") { value = s.csrf } // first, so uploads are only stored after it matched
             vehicleUuid?.let { hiddenInput(name = "vehicle") { value = it } }
@@ -339,9 +351,9 @@ fun HTML.editRecordPage(
             vinDecode?.let { vinDecodeSpecs(it) }
             div("form-actions") {
                 button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
-                a(back, classes = "btn outlined") { +"Cancel" }
+                a(garageHref(back), classes = "btn outlined") { +"Cancel" }
                 if (existing != null) {
-                    a("/sync/edit/${form.entity}/${enc(existing.uuid)}/delete?back=${enc(back)}", classes = "btn text danger push-right") { icon("trash", "icon sm"); +"Delete" }
+                    a(garageHref("/sync/edit/${form.entity}/${enc(existing.uuid)}/delete?back=${enc(back)}"), classes = "btn text danger push-right") { icon("trash", "icon sm"); +"Delete" }
                 }
             }
         }
@@ -437,15 +449,15 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
 private fun FlowContent.filePreview(name: String, label: String?) {
     val isImage = name.substringAfterLast('.', "").lowercase(Locale.US) in setOf("jpg", "jpeg", "png", "webp", "gif")
     if (isImage) {
-        a("/files/$name", classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = label ?: "Current photo", src = "/files/$name") }
+        a(garageHref("/files/$name"), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = label ?: "Current photo", src = garageHref("/files/$name")) }
         label?.let { span("small muted") { +it } }
     } else {
-        a("/files/$name", classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +(label ?: "Document") }
+        a(garageHref("/files/$name"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +(label ?: "Document") }
     }
 }
 
 fun HTML.deleteConfirmPage(s: UserSession, sync: SyncStore, form: EditForm, r: SyncRecord, back: String) = page("Delete", s, Nav.VEHICLES) {
-    a(back, classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
+    a(garageHref(back), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("card confirm") {
         h2 { icon("trash"); +"Delete this ${form.title.replaceFirstChar { it.lowercase(Locale.US) }}?" }
         p { strong { +recordTitle(form.entity, r.fields) } }
@@ -456,11 +468,11 @@ fun HTML.deleteConfirmPage(s: UserSession, sync: SyncStore, form: EditForm, r: S
             p { +"It is deleted on every phone after its next sync." }
         }
         p("muted small") { +"Garage Server keeps the backups it received; a deleted record that another device changes at the same time shows up in the conflict log." }
-        form(action = "/sync/edit/${form.entity}/${enc(r.uuid)}/delete", method = FormMethod.post, classes = "form-actions") {
+        form(action = garageHref("/sync/edit/${form.entity}/${enc(r.uuid)}/delete"), method = FormMethod.post, classes = "form-actions") {
             hiddenInput(name = "csrf") { value = s.csrf }
             hiddenInput(name = "back") { value = back }
             button(classes = "btn filled danger") { type = ButtonType.submit; icon("trash", "icon sm"); +"Delete" }
-            a(back, classes = "btn outlined") { +"Cancel" }
+            a(garageHref(back), classes = "btn outlined") { +"Cancel" }
         }
     }
 }
@@ -479,11 +491,11 @@ class EditCtx(private val sync: SyncStore, val vehicleId: Long, val vehicleUuid:
         else -> id?.let { ids(entity)[it] }
     }
 
-    fun editHref(entity: String, uuid: String) = "/sync/edit/$entity/${enc(uuid)}?back=${enc(back)}"
+    fun editHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${enc(uuid)}?back=${enc(back)}")
     fun edit(entity: String, id: Long?): String? = uuid(entity, id)?.let { editHref(entity, it) }
-    fun deleteHref(entity: String, uuid: String) = "/sync/edit/$entity/${enc(uuid)}/delete?back=${enc(back)}"
+    fun deleteHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${enc(uuid)}/delete?back=${enc(back)}")
     fun delete(entity: String, id: Long?): String? = uuid(entity, id)?.let { deleteHref(entity, it) }
-    fun add(entity: String) = "/sync/edit/$entity/new?vehicle=${enc(vehicleUuid)}&back=${enc(back)}"
+    fun add(entity: String) = garageHref("/sync/edit/$entity/new?vehicle=${enc(vehicleUuid)}&back=${enc(back)}")
     /** 1:1 tables (specs, parts, registration): edit the record, or create it on first save. */
     fun one(entity: String) = if (sync.get(entity, vehicleUuid)?.deleted == false) editHref(entity, vehicleUuid) else add(entity)
 }

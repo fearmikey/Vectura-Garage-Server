@@ -288,12 +288,13 @@ Server-only: accent override, time zone, date format, sign-in password, app pass
   (deleted locally) is skipped and logged.
 - **Attachments**: Garage file names are already random (`ImageStorageManager`), so files are
   addressed by name and verified by SHA-256; blobs are stored once under
-  `/data/blobs/<sha[0..2]>/<sha>`. Files no live record references are deleted after 7 days
+  `/data/garages/<id>/blobs/<sha[0..2]>/<sha>` (each garage has its own; `/data/blobs/` before garages). Files no live record references are deleted after 7 days
   (section 7.1).
 
 ## 7. Server storage
 
-New `/data/sync.db` (SQLite, WAL), separate from `server.db` and the snapshots:
+New `/data/sync.db` (SQLite, WAL), separate from `server.db` and the snapshots (since garages:
+`/data/garages/<id>/sync.db`, one per garage, same schema; the app password picks the garage):
 
 ```sql
 records(entity TEXT, uuid TEXT, updated_at INTEGER, deleted_at INTEGER, device_id TEXT,

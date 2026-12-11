@@ -20,19 +20,17 @@ import java.sql.DriverManager
 import java.sql.PreparedStatement
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Where synced file contents live: `/data/blobs/<sha[0..2]>/<sha>`. */
-fun Config.blobFile(sha256: String): File = File(File(dataDir, "blobs"), "${sha256.take(2)}/$sha256")
-
-val Config.syncDb: File get() = File(dataDir, "sync.db")
-
 /**
  * Builds a normal Garage `garage.db` (plus `images/`) from the sync store and makes it the current
  * snapshot, so every existing page reads synced data unchanged. Integer ids are assigned here;
  * `sync_ids(entity, id, uuid)` maps them back for the browser edit pages.
  */
-class SyncMaterializer(private val config: Config, private val store: Store, private val sync: SyncStore) {
+class SyncMaterializer(private val paths: GaragePaths, private val store: Store, private val sync: SyncStore) {
     private val log = LoggerFactory.getLogger(SyncMaterializer::class.java)
     private val pending = AtomicBoolean(false)
+
+    /** A rebuild is waiting (the registry doesn't close a busy garage). */
+    val busy: Boolean get() = pending.get()
 
     /** Rebuilds about a second after the last change (a push of 500 rows rebuilds once). */
     fun requestRebuild(scope: CoroutineScope) {
@@ -51,7 +49,7 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
         val schema = loadSchema(version) ?: return null
         val received = System.currentTimeMillis()
         val dirName = "sync$received"
-        val target = File(config.snapshotsDir, "$dirName.partial")
+        val target = File(paths.snapshotsDir, "$dirName.partial")
         target.deleteRecursively()
         File(target, "images").mkdirs()
         try {
@@ -70,7 +68,7 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
                     val rows = live[table.name] ?: continue
                     val cols = table.columns
                     val sql = "INSERT INTO `${table.name}` (${cols.joinToString { "`${it.name}`" }}) VALUES (${cols.joinToString { "?" }})"
-                    // Ids stay the same from one build to the next, so /vehicles/3 keeps meaning the same car.
+                    // Ids stay the same from one build to the next, so /g/1/vehicles/3 keeps meaning the same car.
                     val ids = if (table.hasId) sync.localIds(table.name, rows.map { it.uuid }) else emptyMap()
                     c.prepareStatement(sql).use { ps ->
                         var nextId = 1L
@@ -99,12 +97,12 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
                 c.commit()
             }
             for (f in sync.files()) {
-                val blob = config.blobFile(f.sha256)
+                val blob = paths.blobFile(f.sha256)
                 if (!blob.isFile) continue
                 val out = File(target, "images/${f.name}")
                 runCatching { Files.createLink(out.toPath(), blob.toPath()) }.getOrElse { blob.copyTo(out, overwrite = true) }
             }
-            val final = File(config.snapshotsDir, dirName)
+            val final = File(paths.snapshotsDir, dirName)
             require(target.renameTo(final)) { "could not store the sync snapshot" }
             val snap = Snapshot(0, received, SOURCE, version, db.length(), "sync-${sync.lastSeq()}", dirName)
             val id = store.addSnapshot(snap)
@@ -112,7 +110,7 @@ class SyncMaterializer(private val config: Config, private val store: Store, pri
             store.setSetting(LIVE_SETTING, "1")
             // Keep the previous build for pages still reading it; drop older ones.
             store.snapshots().filter { it.source == SOURCE && it.id != id }.drop(1).forEach { s ->
-                File(config.snapshotsDir, s.dir).deleteRecursively()
+                paths.snapshotDir(s.dir).deleteRecursively()
                 store.deleteSnapshot(s.id)
             }
             return snap.copy(id = id)

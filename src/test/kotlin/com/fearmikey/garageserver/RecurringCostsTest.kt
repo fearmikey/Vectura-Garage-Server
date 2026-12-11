@@ -78,7 +78,7 @@ class RecurringCostsTest {
     @Test
     fun schema43BackupShowsRecurringCostsOnDocumentsAndExpenses() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -88,14 +88,14 @@ class RecurringCostsTest {
 
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val docs = browser.get("/vehicles/1?tab=documents").bodyAsText()
+        val docs = browser.get("/g/1/vehicles/1?tab=documents").bodyAsText()
         assertTrue("Recurring costs" in docs && "Car insurance" in docs, docs)
         assertTrue("Six-month policy" in docs && "Monthly" in docs && "Insurance" in docs)
         assertTrue("$1,200.00" in docs, "per year") // 100 x 12
         assertTrue("(3 payments)" in docs && "$300.00" in docs)
         assertFalse("style=" in docs)
 
-        val expenses = browser.get("/vehicles/1?tab=expenses").bodyAsText()
+        val expenses = browser.get("/g/1/vehicles/1?tab=expenses").bodyAsText()
         assertTrue("Insurance (recurring)" in expenses, expenses)
         // By year: the three 2024 payments land in 2024 next to the fuel and service records.
         assertTrue(Regex("<td><strong>2024</strong></td>").containsMatchIn(expenses))
@@ -103,20 +103,20 @@ class RecurringCostsTest {
         // Schema 44 (data-only bump) is known too: no "newer app" banner.
         val r44 = Ingestor(config, store).ingestFile(File(dir, "b44.zip").also { Fixtures.backupZip(it, 44) }, "Test")
         assertTrue(r44 is IngestResult.Accepted, r44.toString())
-        assertFalse("from a newer Garage app" in browser.get("/").bodyAsText())
-        assertTrue("Car insurance" in browser.get("/vehicles/1?tab=documents").bodyAsText())
+        assertFalse("from a newer Garage app" in browser.get("/g/1/").bodyAsText())
+        assertTrue("Car insurance" in browser.get("/g/1/vehicles/1?tab=documents").bodyAsText())
 
         // Older backups (no recurring_costs table) still render.
         val r39 = Ingestor(config, store).ingestFile(File(dir, "b39.zip").also { Fixtures.backupZip(it, 39) }, "Test")
         assertTrue(r39 is IngestResult.Accepted, r39.toString())
-        assertEquals(HttpStatusCode.OK, browser.get("/vehicles/1?tab=expenses").status)
-        assertFalse("Recurring costs" in browser.get("/vehicles/1?tab=documents").bodyAsText())
+        assertEquals(HttpStatusCode.OK, browser.get("/g/1/vehicles/1?tab=expenses").status)
+        assertFalse("Recurring costs" in browser.get("/g/1/vehicles/1?tab=documents").bodyAsText())
     }
 
     @Test
     fun syncedRecurringCostsCanBeEditedInTheBrowser() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -144,25 +144,25 @@ class RecurringCostsTest {
 
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        var home = browser.get("/").bodyAsText()
-        repeat(50) { if ("Honda Civic" !in home) { Thread.sleep(100); home = browser.get("/").bodyAsText() } }
-        val vid = Regex("href=\"/vehicles/(\\d+)\"").find(home)!!.groupValues[1]
-        val docs = browser.get("/vehicles/$vid?tab=documents").bodyAsText()
+        var home = browser.get("/g/1/").bodyAsText()
+        repeat(50) { if ("Honda Civic" !in home) { Thread.sleep(100); home = browser.get("/g/1/").bodyAsText() } }
+        val vid = Regex("href=\"/g/1/vehicles/(\\d+)\"").find(home)!!.groupValues[1]
+        val docs = browser.get("/g/1/vehicles/$vid?tab=documents").bodyAsText()
         assertTrue("Lease" in docs && "Loan / Lease" in docs, docs)
-        assertTrue("/sync/edit/recurring_costs/new?vehicle=v1" in docs, "add button")
-        assertTrue("/sync/edit/recurring_costs/rc1" in docs, "edit button")
+        assertTrue("/g/1/sync/edit/recurring_costs/new?vehicle=v1" in docs, "add button")
+        assertTrue("/g/1/sync/edit/recurring_costs/rc1" in docs, "edit button")
 
-        val form = browser.get("/sync/edit/recurring_costs/rc1").bodyAsText()
+        val form = browser.get("/g/1/sync/edit/recurring_costs/rc1").bodyAsText()
         assertTrue("Amount per payment" in form && "First payment" in form && "Annually" in form, form)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(form)!!.groupValues[1]
         // The last payment can't be before the first one.
-        val bad = browser.submitForm("/sync/edit/recurring_costs/new", parameters {
+        val bad = browser.submitForm("/g/1/sync/edit/recurring_costs/new", parameters {
             append("csrf", csrf); append("vehicle", "v1"); append("name", "Tax"); append("category", "TAX"); append("amount", "120"); append("interval", "ANNUAL")
             append("startDate", "2025-03-01"); append("endDate", "2025-02-01")
         })
         assertEquals(HttpStatusCode.BadRequest, bad.status)
         assertTrue("can&#39;t be before the first one" in bad.bodyAsText() || "can't be before the first one" in bad.bodyAsText())
-        val added = browser.submitForm("/sync/edit/recurring_costs/new", parameters {
+        val added = browser.submitForm("/g/1/sync/edit/recurring_costs/new", parameters {
             append("csrf", csrf); append("vehicle", "v1"); append("name", "Vehicle tax"); append("category", "TAX"); append("amount", "120"); append("interval", "ANNUAL"); append("startDate", "2025-03-01")
         })
         assertEquals(HttpStatusCode.Found, added.status, added.bodyAsText())

@@ -13,10 +13,13 @@ data class Config(
     val secureCookies: Boolean,
     val baseUrl: String?,
 ) {
-    val snapshotsDir: File get() = File(dataDir, "snapshots")
+    /** Native libraries (sqlite-jdbc, jansi) unpack here; uploads use each garage's own tmp/ ([GaragePaths.tmpDir]). */
     val tmpDir: File get() = File(dataDir, "tmp")
-    val latestZip: File get() = File(dataDir, "latest-backup.zip")
+    /** The instance database (accounts, garages, app passwords, server settings); garages live in [garage]. */
     val serverDb: File get() = File(dataDir, "server.db")
+
+    /** Garage [id]'s files: `/data/garages/<id>/`. */
+    fun garage(id: Long): GaragePaths = GaragePaths(dataDir, id)
 
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(

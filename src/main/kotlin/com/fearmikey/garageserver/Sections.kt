@@ -61,9 +61,9 @@ private fun FlowContent.imageStrip(files: List<String?>) {
     div("attachments") {
         for (f in shown) {
             if (f.lowercase().endsWith(".pdf")) {
-                a("/files/$f", classes = "filechip") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +" Document" }
+                a(garageHref("/files/$f"), classes = "filechip") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +" Document" }
             } else {
-                a("/files/$f", classes = "thumb lg") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = "/files/$f") }
+                a(garageHref("/files/$f"), classes = "thumb lg") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = garageHref("/files/$f")) }
             }
         }
     }
@@ -96,7 +96,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     div("filters range cost-range") {
         attributes["role"] = "group"
         attributes["aria-label"] = "Time period"
-        for (r in CostRange.entries) a("/vehicles/${v.id}?tab=expenses" + if (r == CostRange.ALL_TIME) "" else "&range=${r.param}", classes = if (r == range) "filter state active" else "filter state") {
+        for (r in CostRange.entries) a(garageHref("/vehicles/${v.id}?tab=expenses") + if (r == CostRange.ALL_TIME) "" else "&range=${r.param}", classes = if (r == range) "filter state active" else "filter state") {
             if (r == range) attributes["aria-current"] = "true"
             +r.label
         }
@@ -314,7 +314,7 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = 
         for (m in mods) {
             val images = listOf("imageUri", "imageUri2", "imageUri3", "imageUri4", "imageUri5", "imageUri6").mapNotNull { m.str(it) }
             div("card mod") {
-                if (images.isNotEmpty()) a("/files/${images.first()}", classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = "/files/${images.first()}") }
+                if (images.isNotEmpty()) a(garageHref("/files/${images.first()}"), classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = garageHref("/files/${images.first()}")) }
                 div("mod-body") {
                     div("title-row") { h3 { +(m.str("title") ?: "Mod") }; rowEditButtons(ed, "modification_records", m.long("id"), m.str("title") ?: "mod") }
                     div("record-meta") {

@@ -220,8 +220,8 @@ class SettingsTest {
 
     // ------------------------------------------------------------ HTTP
 
-    private suspend fun ApplicationTestBuilder.setUp(): Pair<Store, String> {
-        val store = Store(config.serverDb)
+    private suspend fun ApplicationTestBuilder.setUp(): Pair<TestStore, String> {
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -313,7 +313,7 @@ class SettingsTest {
         assertTrue("Synced with the Garage app" in html)
         assertTrue("data-theme=\"system\"" in html)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(html)!!.groupValues[1]
-        assertTrue("href=\"/settings\"" in browser.get("/status").bodyAsText())
+        assertTrue("href=\"/settings\"" in browser.get("/g/1/status").bodyAsText())
 
         assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/settings", parameters { append("csrf", "nope"); append("section", "units"); append("units_type", "metric") }).status)
         assertNull(store.sharedSetting("units_type"))
@@ -383,13 +383,13 @@ class SettingsTest {
         Ingestor(config, store).ingestFile(backup(), "Upload")
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val before = browser.get("/").bodyAsText()
+        val before = browser.get("/g/1/").bodyAsText()
         assertFalse("Total spent" in before, "fleet overview is off by default like the app")
         val s = AppSettings(store)
         s.setFromWeb(SharedSetting.SHOW_FLEET_OVERVIEW, "true")
-        assertTrue("Total spent" in browser.get("/").bodyAsText())
+        assertTrue("Total spent" in browser.get("/g/1/").bodyAsText())
         // Expenses: mods only with "Include mods".
-        val expenses = browser.get("/vehicles/1?tab=expenses").bodyAsText()
+        val expenses = browser.get("/g/1/vehicles/1?tab=expenses").bodyAsText()
         assertTrue("Settings › Costs" in expenses || "No costs recorded yet" in expenses, expenses)
     }
 
@@ -402,11 +402,11 @@ class SettingsTest {
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/settings/general").bodyAsText())!!.groupValues[1]
-        browser.submitForm("/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("make", "Mazda"); append("model", "MX-5") })
+        browser.submitForm("/g/1/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("make", "Mazda"); append("model", "MX-5") })
         val sync = SyncStore(config.syncDb)
         val vehicle = sync.changes(0, 10).first.single { it.entity == "vehicles" }
         assertEquals("MODS,TRIPS", vehicle.fields["hiddenTabs"]!!.jsonPrimitive.content)
-        val trip = browser.get("/sync/edit/trip_records/new?vehicle=${vehicle.uuid}").bodyAsText()
+        val trip = browser.get("/g/1/sync/edit/trip_records/new?vehicle=${vehicle.uuid}").bodyAsText()
         assertTrue(Regex("name=\"reimbursementRate\"[^>]*value=\"0.5\"|value=\"0.5\"[^>]*name=\"reimbursementRate\"").containsMatchIn(trip), trip)
     }
 

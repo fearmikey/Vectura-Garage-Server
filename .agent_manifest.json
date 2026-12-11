@@ -2,14 +2,24 @@
   "project": "Garage Server",
   "summary": "Self-hosted, read-only web dashboard for the Garage Android app. Reads Garage backup ZIPs (garage.db Room snapshot + images/) received by WebDAV, a watched folder or manual upload. Kotlin/Ktor, server-rendered HTML, SQLite.",
   "phase": "1 (read-only dashboard) + 2 (two-way sync store, sync API) + start of 3 (browser editing)",
-  "entry_point": "src/main/kotlin/com/fearmikey/garageserver/Main.kt (main, Application.garageServer: plugins, sessions, routes, folder watcher)",
+  "entry_point": "src/main/kotlin/com/fearmikey/garageserver/Main.kt (main: subcommands, LayoutMigration before listening; Application.garageServer: plugins, sessions, routes by class, /g/{gid} garage pages, import folder watcher, per-garage retention, per-user notifications)",
   "feature_map": {
     "config": [
       "src/main/kotlin/com/fearmikey/garageserver/Config.kt (env vars, data paths, BACKUP_FILE_NAME)"
     ],
+    "garages_and_access": [
+      "src/main/kotlin/com/fearmikey/garageserver/GaragePaths.kt (garages/<id>/ paths: state.db, sync.db, snapshots/, blobs/, latest-backup.zip, tmp/; resolve() keeps every path inside the garage (canonicalFile); parseId for the {gid} segment, digits only)",
+      "src/main/kotlin/com/fearmikey/garageserver/InstanceStore.kt (server.db, layout 2: InstanceSchema.ensure creates meta/users(+is_admin,status,created,last_login,sessions_valid_after)/user_auth/recovery_codes(+user_id)/user_settings/garages/memberships/app_passwords(+user_id,garage_id,scope)/invites/notify_targets/push_subscriptions(+user_id)/notified_alerts(user,garage,item)/audit/settings; Role; createAccount = user + private garage + owner membership (claims an ownerless garage 1 left by the migration); app passwords bound to (user, garage), checkAppPassword(username, password) -> binding; garage ids never reused (meta garage_id_max); audit())",
+      "src/main/kotlin/com/fearmikey/garageserver/GarageRegistry.kt (GarageContext = one Store(state.db) + SyncStore + SyncMaterializer + Ingestor per garage per process, data(); GarageRegistry opens lazily, closes idle ones after 30 min unless busy, theme(user, garage), settings(user, garage), activeIds for background loops)",
+      "src/main/kotlin/com/fearmikey/garageserver/GarageAccess.kt (UserSession cookie u<id>|csrf|issued, legacy username cookies matched once and reissued (issued before meta.migrated_at); Web in application attributes; call.auth(), call.garage(Role) (404 non-member, 403 low role, 404 owner-only), call.privateGarage() for the /settings pages, call.admin(), checkCsrf; RouteClass + routeClass{} transparent selector, routeClassTable for the route-class test)",
+      "src/main/kotlin/com/fearmikey/garageserver/ScopedSettings.kt (SettingsAccess; SettingScope per key: server / user (user_settings) / garage (state.db), section 13; ScopedSettings routes reads and writes, also for GET/PUT /api/sync/v1/settings)",
+      "src/main/kotlin/com/fearmikey/garageserver/Migration.kt (LayoutMigration: steps 1-8 with journal garages/.migration, free-space check, backup-before-accounts/ (VACUUM INTO + hard links + MANIFEST.txt + README.txt + .complete), instance tables, rename files into garages/1, state.db via ATTACH, #15/#16 keys and tables to user 1, verify rows and hashes, then drop and set layout_version=2/migrated_at; crash hooks for tests; pending() for shell commands. AccountsRollback: garage 1 back to the old layout from current data, --drop-others moves other garages to garages-dropped/)",
+      "Main.kt (routes: public, secret-link, basic-auth, user (/ -> /g/<private>/, old-URL redirects 302/307), /g/{gid} garage pages; main(args): reset-password, accounts-rollback; migration before Ktor listens)"
+    ],
     "auth_and_security": [
       "src/main/kotlin/com/fearmikey/garageserver/Security.kt (Argon2id Passwords, tokens, RateLimiter)",
-      "Main.kt (setup/login/logout routes, UserSession signed cookie, sessionValid (age, account, sessions_valid_after), CSRF check, DefaultHeaders CSP; main(args): `reset-password` subcommand)"
+      "Main.kt (setup (account #1 + private garage #1) / login / logout routes, signed session cookie, DefaultHeaders CSP; main(args): reset-password, accounts-rollback)",
+      "src/main/kotlin/com/fearmikey/garageserver/GarageAccess.kt (session validity: age, active user, users.sessions_valid_after; CSRF check; route classes)"
     ],
     "account_recovery_and_mfa": [
       "src/main/kotlin/com/fearmikey/garageserver/Auth.kt (RecoveryCodes: 10 x 80-bit Crockford base32 codes, SHA-256 hashed (why: high entropy), normalize/textFile; AuthStore: own WAL connection to server.db with busy_timeout, recovery_codes table, settings keys totp_secret/totp_pending_secret/totp_last_step/reset_token (sha256:expiresMs)/sessions_valid_after; ExpiringMap; PendingLogin)",
@@ -20,13 +30,14 @@
       "App passwords (WebDAV, sync API) are not affected by two-step sign-in"
     ],
     "server_state": [
-      "src/main/kotlin/com/fearmikey/garageserver/Store.kt (server.db: settings, users, app_passwords, snapshots)"
+      "src/main/kotlin/com/fearmikey/garageserver/Store.kt (garages/<id>/state.db: garage settings (current_snapshot, sync_live), the garage's shared settings (currency, mileage rate, default hidden tabs), snapshot index, activity list; implements SettingsAccess)",
+      "src/main/kotlin/com/fearmikey/garageserver/InstanceStore.kt (server.db, see garages_and_access)"
     ],
     "ingest": [
       "src/main/kotlin/com/fearmikey/garageserver/Ingest.kt (Ingestor: size limit, ZIP path checks, extract garage.db + images/, quick_check, user_version, snapshot dirs, pruning; SchemaSupport MIN/MAX_KNOWN)"
     ],
     "webdav": [
-      "src/main/kotlin/com/fearmikey/garageserver/WebDav.kt (/dav/: OPTIONS, PROPFIND, PUT/GET garage-backup.zip; Basic auth = admin username + app password)"
+      "src/main/kotlin/com/fearmikey/garageserver/WebDav.kt (/dav/: OPTIONS, PROPFIND, PUT/GET garage-backup.zip of the app password's bound garage; Basic auth = username + one of that user's app passwords, owner/editor of the garage now; PUT only into private garages)"
     ],
     "folder_watch": [
       "Main.kt watchImportFolder (polls GARAGE_IMPORT_DIR every 30 s, ingests once stable)"
@@ -128,7 +139,9 @@
     "custom_tasks": "src/test/kotlin/com/fearmikey/garageserver/CustomTasksTest.kt (store rules, schema-42 materialize + backup ingest, /info feature, settings card add/rename/delete with CSRF, service form datalist)",
     "recurring_costs": "src/test/kotlin/com/fearmikey/garageserver/RecurringCostsTest.kt (payment schedule incl. month ends/leap year/inclusive end, /match fingerprint, schema-43 backup Documents + Expenses tabs, older backups, /info feature + knownSchema, sync push -> documents tab, browser add form with end-before-start refusal, phones pull web edits)",
     "costs_reports": "src/test/kotlin/com/fearmikey/garageserver/CostsReportsTest.kt (range windows and inclusive boundaries, recurring payments per period, purchase rule, mods left out, distance/cost per mile, estimator tables incl. metric/EV/motorcycle, PDF xref/offset/stream-length validation, escaping and WinAnsi fallback, 150-record multi-page report, /report.pdf auth + content type, Expenses/Parts/Service pages)",
-    "nhtsa": "src/test/kotlin/com/fearmikey/garageserver/NhtsaTest.kt (VIN rules, recall/decode parsing of canned NHTSA JSON in src/test/resources/nhtsa/, error handling, states merge, prefill + specs to save, service off = no requests, 24 h cache, short-lived failures, end to end: setting default off, recalls tab + status form syncs, Decode VIN prefill + specs saved, offline page, turning off stops requests)"
+    "nhtsa": "src/test/kotlin/com/fearmikey/garageserver/NhtsaTest.kt (VIN rules, recall/decode parsing of canned NHTSA JSON in src/test/resources/nhtsa/, error handling, states merge, prefill + specs to save, service off = no requests, 24 h cache, short-lived failures, end to end: setting default off, recalls tab + status form syncs, Decode VIN prefill + specs saved, offline page, turning off stops requests)",
+    "migration": "src/test/kotlin/com/fearmikey/garageserver/MigrationTest.kt + LegacyFixture.kt (an install from before garages built with the old DDL: sync data, uploaded backup, WebDAV file, blobs, #15/#16 state; migrate, crash after every step and resume, rollback and re-upgrade, fresh install, data before setup, refusals, read-only parent, upgraded install over HTTP incl. legacy cookie); TestGarage.kt (test access to user 1 / garage 1)",
+    "route_classes": "src/test/kotlin/com/fearmikey/garageserver/RouteClassTest.kt (every route has exactly one class, /g/{gid} routes are garage:*, membership/role matrix subset with a household fixture, app password bindings, revocation at once)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38-44; 42 adds custom_tasks, 43 recurring_costs, 44 is data only)",
   "packaging": {

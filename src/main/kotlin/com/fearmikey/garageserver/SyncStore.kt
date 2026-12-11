@@ -83,11 +83,14 @@ data class SyncFile(val name: String, val sha256: String, val size: Long)
  * Conflict rule (owner decision): last writer wins per record by `updatedAt` (ties: higher device
  * id); the overwritten version of a concurrent edit is kept in the conflict log.
  */
-class SyncStore(file: File, private val now: () -> Long = System::currentTimeMillis) {
+class SyncStore(file: File, private val now: () -> Long = System::currentTimeMillis) : AutoCloseable {
     private val conn: Connection = run {
         file.parentFile?.mkdirs()
         DriverManager.getConnection("jdbc:sqlite:${file.path}")
     }
+
+    @Synchronized
+    override fun close() = conn.close()
 
     init {
         conn.createStatement().use { st ->

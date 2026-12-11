@@ -112,7 +112,8 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Kotlin + Ktor** (same language as Garage, so models and formatting code can be shared and
   the same people can maintain both). JVM 21, built with Gradle like the app.
 - **SQLite** via `sqlite-jdbc` for reading snapshots; the server's own small state (users, app
-  passwords, settings, snapshot index) in a separate `server.db`.
+  passwords, server and personal settings) in a separate `server.db`, and each garage's settings and
+  snapshot index in `garages/<id>/state.db` (docs/MULTI-USER-DESIGN.md section 6).
 - **Server-rendered HTML** (kotlinx.html templates + a little htmx for filters), plain CSS styled
   after Garage's Material look, charts with a small vendored library (no CDN). No SPA, no Node
   build step: fewer moving parts for a self-hosted app.
@@ -207,12 +208,13 @@ outbound connection.
   disagrees with the dashboard.
 - **When:** at startup, after the shown snapshot changes (backup upload, folder import, sync), and
   every 1/3/6/12/24 hours (default 6). One message per check, listing only what is new.
-- **Dedupe:** `notified_alerts(item_key, status)` in `server.db`. An item (vehicle + kind + name)
+- **Dedupe:** `notified_alerts(user_id, garage_id, item_key, status)` in `server.db`. An item (vehicle + kind + name)
   notifies once per status (due soon, then overdue); once it is fine again its row is removed, so
   a later due date notifies again. If every channel fails, the new items stay unmarked and the next
   check retries.
 - **Channels:** browser Web Push (RFC 8030/8291/8292 on JDK crypto: VAPID P-256 key pair created on
-  first enable and stored in `server.db`; subscriptions per browser; 404/410 drops a subscription),
+  first enable and stored in `server.db` as the server setting `webpush_vapid` (the SMTP server is the
+  server setting `smtp`; targets are per user in `notify_targets`); subscriptions per browser and user; 404/410 drops a subscription),
   ntfy (JSON publish, token or basic auth, priority), Gotify (`/message`, `X-Gotify-Key`), generic
   webhook (versioned JSON, optional `X-Garage-Signature: sha256=` HMAC), and SMTP email through a
   reusable `Mailer` (none/STARTTLS/TLS, AUTH PLAIN/LOGIN) that password reset can use later.

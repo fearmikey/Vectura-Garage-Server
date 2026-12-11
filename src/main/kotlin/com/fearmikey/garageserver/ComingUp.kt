@@ -28,10 +28,10 @@ object ComingUp {
         val docDays = units.prefs.documentDays
         return vehicles.flatMap { (v, dates, schedule) ->
             val service = schedule?.due.orEmpty().map { s ->
-                Entry(v, s.rule.taskName, s.status.css, "/vehicles/${v.id}?tab=schedule", "${scheduleStatusLabel(s.status)} · ${dueText(s, units)}".removeSuffix(" · "), s.nextDueDate)
+                Entry(v, s.rule.taskName, s.status.css, garageHref("/vehicles/${v.id}?tab=schedule"), "${scheduleStatusLabel(s.status)} · ${dueText(s, units)}".removeSuffix(" · "), s.nextDueDate)
             }
             val docs = dates.filter { it.dateMs < now + horizon * DAY }.map { e ->
-                Entry(v, e.label, dateClass(e.dateMs, docDays, now), "/vehicles/${v.id}?tab=documents", "${units.date(e.dateMs)} (${dateWord(e.dateMs)})", e.dateMs)
+                Entry(v, e.label, dateClass(e.dateMs, docDays, now), garageHref("/vehicles/${v.id}?tab=documents"), "${units.date(e.dateMs)} (${dateWord(e.dateMs)})", e.dateMs)
             }
             service + docs
         }.sortedWith(compareBy({ rank(it.status) }, { it.dateMs ?: Long.MAX_VALUE }))

@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory
  * blob once no other name shares its contents). Runs at startup and every few hours.
  */
 class SyncRetention(
-    private val config: Config,
+    private val paths: GaragePaths,
     private val sync: SyncStore,
     private val onFilesDeleted: () -> Unit = {},
 ) {
@@ -28,7 +28,7 @@ class SyncRetention(
         var blobs = 0
         for (sha in dropped.map { it.sha256 }.toSet()) {
             if (sync.isBlobUsed(sha)) continue
-            if (config.blobFile(sha).delete()) blobs++
+            if (runCatching { paths.blobFile(sha) }.getOrNull()?.delete() == true) blobs++
         }
         if (dropped.isNotEmpty()) onFilesDeleted()
         if (conflicts > 0 || dropped.isNotEmpty()) {
