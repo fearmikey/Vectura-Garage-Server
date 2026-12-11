@@ -927,3 +927,6 @@ body.auth {
 .filters.cost-range { margin-bottom: 1rem; }
 .estimate-note { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin-bottom: .75rem; }
 .estimate-note p { margin: 0; color: var(--on-surface-variant); }
+
+/* Fast images: the photo carries width/height hints; let the aspect ratio set the hero's height. */
+.vhero-photo { height: auto; }

@@ -37,6 +37,8 @@ kotlin {
 
 application {
     mainClass.set("com.fearmikey.garageserver.MainKt")
+    // Photo thumbnails use java.awt without a display (ImageVariants).
+    applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true")
 }
 
 // Room schema exports, read at runtime to build the dashboard database from the sync store.

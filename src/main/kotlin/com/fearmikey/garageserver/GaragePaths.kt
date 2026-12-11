@@ -24,6 +24,9 @@ class GaragePaths(dataDir: File, val id: Long) {
     /** Uploads in progress: on the same filesystem as snapshots/, so the final rename stays atomic. */
     val tmpDir: File get() = File(dir, "tmp")
 
+    /** Resized photos (ThumbCache): can be deleted at any time, they are made again when needed. */
+    val thumbsDir: File get() = File(dir, "cache/thumbs")
+
     /** Synced file contents by SHA-256: `blobs/<sha[0..2]>/<sha>`. */
     fun blobFile(sha256: String): File {
         require(SHA256.matches(sha256)) { "not a SHA-256" }

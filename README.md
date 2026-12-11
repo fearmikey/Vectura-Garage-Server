@@ -31,6 +31,8 @@ everything in the browser too.
   1 year or everything; evenly spaced points, a smooth line with a 3-fill average, and a tooltip
   on hover, tap or arrow keys. Unusual values such as a missed fill-up are marked and left out of
   averages. EV charging log.
+- **Fast photos**: cards and thumbnails load small, upright copies of your phone photos (made once
+  and kept on the server, without location data), cached by the browser; tap a photo for the original.
 - **Dates**: registration, insurance, inspection and emissions expirations.
 - **CSV export** of the service history and fuel log, and a **PDF service report** per vehicle
   (the app's "Vehicle Service & History Book": overview, care investment, open recalls, parts,
@@ -173,6 +175,8 @@ These names and the `/data` and `/import` paths stay stable: the TrueNAS catalog
   `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
 - Uploaded backups are checked before use (ZIP paths, size limits, SQLite integrity) and opened
   read-only; they are never changed. Browser edits go only to the sync store (`/data/garages/<id>/sync.db`).
+- Resized photo copies (`/data/garages/<id>/cache/thumbs/`) carry no EXIF data, so no GPS position;
+  the original, with its metadata, is only sent when you open or download the photo.
 
 ## Upgrading from a version before garages
 
