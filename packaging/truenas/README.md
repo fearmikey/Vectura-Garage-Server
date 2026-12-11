@@ -2,55 +2,82 @@
 
 `garage-server/` is a draft of the app for the TrueNAS apps catalog, community train
 (<https://github.com/truenas/apps>). It mirrors `ix-dev/community/<app>/` in that repo and follows
-its [CONTRIBUTIONS.md](https://github.com/truenas/apps/blob/master/CONTRIBUTIONS.md). It was modeled
-on the community app `kept` (single container, any non-root user, read-only root filesystem).
+its [CONTRIBUTIONS.md](https://github.com/truenas/apps/blob/master/CONTRIBUTIONS.md) (re-checked
+December 10, 2026: library 2.3.23, port 30659 free). It was modeled on the newest single-container
+community apps (`bookfetch`, `kept`: any non-root user, read-only root filesystem).
 
 It is not used by anything in this repo. At release it is copied into a truenas/apps fork and
-submitted there. Release tracker: issue #13.
+submitted there; the claim issue and PR text are drafted in [SUBMISSION.md](SUBMISSION.md).
+Release tracker: issue #13.
 
 ## What it sets up
 
 - One container, `ghcr.io/fearmikey/garage-server`, running as the chosen user (default `568:568`,
-  the TrueNAS `apps` user), read-only root filesystem, `tmpfs` on `/tmp`, health check on
+  the TrueNAS `apps` user), read-only root filesystem, `tmpfs` on `/tmp`, health check `curl` on
   `/healthz`.
 - A permissions init container (library default) that gives `/data` to that user when it is empty.
 - Questions: time zone, base URL, secure cookies, backups to keep, max upload size, additional env
-  vars, user/group, web port (default `30655`, free in the catalog when this was drafted),
-  data storage (ixVolume or host path), an optional read-only import folder at `/import`
-  (host path; its permissions are never changed), additional storage, labels, resources.
+  vars, user/group, web port (default `30659`), host network (declared as a risk, off by default),
+  data storage (ixVolume or host path), an optional read-only import folder at `/import` (host path;
+  its permissions are never changed), additional storage, labels, resources.
 - `GARAGE_PORT` and `GARAGE_DATA_DIR` are set by the template, not left to the image defaults, as
-  the catalog guidelines ask. **Keep env var names and storage paths stable**: renaming one later
-  needs a migration script in the catalog app.
+  the catalog guidelines ask.
 
-## Submitting it (at release)
+## Frozen at submission
 
-1. Make this repo public and set the GHCR package to public; tag `v1.0.0` and check that
-   `docker pull ghcr.io/fearmikey/garage-server:1.0.0` works without logging in.
-2. Open an issue or draft PR on truenas/apps to claim the app.
-3. In a fork of truenas/apps:
+Renaming any of these after the catalog app is merged needs a migration script in the catalog app,
+so keep them stable:
 
-   ```sh
-   cp -r <Garage-Server>/packaging/truenas/garage-server ix-dev/community/
-   ./.github/scripts/port_validation.py          # the default port must still be free
-   ./.github/scripts/ci.py --app garage-server --train community --test-file basic-values.yaml --wait=true
-   ./.github/scripts/ci.py --app garage-server --train community --test-file import-values.yaml
-   ```
+| Name | Set by | Value in the catalog app |
+|---|---|---|
+| `GARAGE_PORT` | template | the Web Port question (default 30659) |
+| `GARAGE_DATA_DIR` | template | `/data` |
+| `GARAGE_SECURE_COOKIES` | template | Secure Cookies question (`true`/`false`) |
+| `GARAGE_KEEP_SNAPSHOTS` | template | Backups to Keep question (default 7, 1-100) |
+| `GARAGE_MAX_UPLOAD_MB` | template | Max Upload Size question (default 1024) |
+| `GARAGE_BASE_URL` | template, only when set | Base URL question |
+| `GARAGE_IMPORT_DIR` | template, only with the import folder | `/import` |
+| `GARAGE_IMPORT_FILE` | not set (Additional Environment Variables) | image default `garage-backup.zip` |
+| `TZ` | library | Timezone question |
 
-   `ci.py` fills in `capabilities`, `lib_version_hash` and `item.yaml`. `import-values.yaml`
-   needs `/opt/tests/mnt/garage-server/import` to exist (`sudo mkdir -p` it first).
-4. Before opening the PR, update:
-   - `app.yaml`: `app_version` and `ix_values.yaml` `tag` to the released version (optionally
-     pinned with `@sha256:...` like other apps), `date_added`, `lib_version` to the newest
-     `library/2.x.x` in truenas/apps (re-run `ci.py` after changing it), `version` stays `1.0.0`.
-   - `ix_values.yaml`: the `container_utils_image` tag to what current apps use.
-   - Icon and 2-3 screenshots: attach them to the PR; the reviewer uploads them to the TrueNAS CDN
-     and gives the URLs to put in `icon` and `screenshots` (the current ones are placeholders).
-5. Open the PR with their app-addition template.
+Storage paths inside the container: `/data` (everything the app writes: `server.db`, `sync.db`,
+`snapshots/`, `blobs/`, `latest-backup.zip`, `tmp/`), `/import` (optional, read-only) and `/tmp`
+(tmpfs). The question variable names in `questions.yaml` (`garage.*`, `storage.data`,
+`storage.enable_import`, `storage.import_folder`) are user-saved values too: renaming them also needs
+a migration.
 
-After the merge their bot bumps `app_version` on each new SemVer tag.
+## Assets
 
-## Testing here
+`assets/` holds what the reviewer uploads to the TrueNAS CDN:
+
+- `icon.svg` and `icon.png` (256 px): the Garage app's launcher icon (`ic_launcher_background.xml` +
+  `ic_launcher_foreground.xml` in fearmikey/Garage) converted to SVG, with rounded corners. It is
+  the same artwork as `src/main/resources/static/logo.png`.
+- `screenshot1-dashboard.png`, `screenshot2-vehicle.png`, `screenshot3-schedule.png`: 1280×800, light
+  theme, generated demo data (no real user data).
+
+## Testing
 
 `.github/workflows/truenas-catalog.yml` builds the image, runs it as `568:568` with a read-only
 root filesystem, then copies `garage-server/` into a truenas/apps checkout and runs `ci.py` on each
 test values file (render plus a real `docker compose up --wait`, with the locally built image).
+
+Render only, by hand (`ci.py` runs the renderer in truenas' apps_validation container, so it needs
+Docker):
+
+```sh
+git clone --depth 1 https://github.com/truenas/apps && cd apps
+cp -r <Garage-Server>/packaging/truenas/garage-server ix-dev/community/
+./.github/scripts/ci.py --app garage-server --train community --test-file basic-values.yaml --render-only=true
+./.github/scripts/ci.py --app garage-server --train community --test-file import-values.yaml --render-only=true
+./.github/scripts/port_validation.py
+```
+
+`ci.py` fills in `lib_version_hash`, `item.yaml`, the README warning block and `risks`, and bumps
+`version` when it changed metadata; a new app keeps `version: 1.0.0`, so set it back and copy the
+other generated changes into this folder.
+
+## Submitting it
+
+See [SUBMISSION.md](SUBMISSION.md). After the merge their bot bumps `app_version` on each new SemVer
+tag.

@@ -97,7 +97,8 @@ docker build -t garage-server .
 ## Installing on TrueNAS
 
 A Garage Server app in the TrueNAS Community catalog is planned for the first release (a draft lives
-in [`packaging/truenas/`](packaging/truenas/)). Until then, install it as a custom app:
+in [`packaging/truenas/`](packaging/truenas/); once it is in the catalog, install it from
+**Apps › Discover Apps** and pick a dataset for its data). Until then, install it as a custom app:
 
 1. Create a dataset for the data, e.g. `tank/apps/garage-server`, and give the `apps` user
    (uid/gid 568) write access to it (**Datasets › Edit Permissions**, or set owner `apps:apps`).
@@ -110,7 +111,7 @@ in [`packaging/truenas/`](packaging/truenas/)). Until then, install it as a cust
        restart: unless-stopped
        user: "568:568"
        ports:
-         - "30655:8080"
+         - "30659:8080"
        volumes:
          - /mnt/tank/apps/garage-server:/data
          # Optional: a folder that already receives garage-backup.zip.
@@ -147,7 +148,10 @@ up.
 | `GARAGE_IMPORT_DIR` | `/import` | Watched folder (only used if it exists). |
 | `GARAGE_IMPORT_FILE` | `garage-backup.zip` | File name to watch for. |
 | `GARAGE_PORT` | `8080` | Port inside the container. |
+| `GARAGE_DATA_DIR` | `/data` | Where everything is stored (`server.db`, `sync.db`, `snapshots/`, `blobs/`, `tmp/`). The only folder the server writes to. |
 | `TZ` | system | Default time zone for dates (Settings › Server can override it). |
+
+These names and the `/data` and `/import` paths stay stable: the TrueNAS catalog app sets them.
 
 ## Security
 
