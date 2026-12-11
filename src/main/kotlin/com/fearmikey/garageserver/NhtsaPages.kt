@@ -178,7 +178,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
 internal fun FlowContent.onlineLookupsExplainer() = div("wide lookups-info") {
     p("small") { +"Off by default. When on, this server contacts the US National Highway Traffic Safety Administration (NHTSA), as the Garage app does:" }
     ul("small") {
-        li { strong { +"Recalls tab: " }; +"the vehicle's year, make and model are sent to api.nhtsa.gov to list its recall campaigns." }
+        li { strong { +"Recalls tab and service report: " }; +"the vehicle's year, make and model are sent to api.nhtsa.gov to list its recall campaigns." }
         li { strong { +"Decode VIN " }; +"(vehicle form): the VIN is sent to vpic.nhtsa.dot.gov to fill in the year, make, model and specs." }
     }
     p("muted small") { +"Nothing else is sent: no names, odometer readings, costs, notes or account details. Answers are kept in memory for 24 hours. When NHTSA can't be reached, the pages still work and say so." }

@@ -449,7 +449,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     // The app's per-vehicle service report PDF (ServiceReport), next to the CSV exports.
     if (summaries.isNotEmpty()) div("exports") {
         span("label") { +"Service report (PDF)" }
-        for (v in summaries.map { it.vehicle }) a(ServiceReportLinks.href(v), classes = "btn outlined sm") { icon("download", "icon sm"); +v.name }
+        for (v in summaries.map { it.vehicle }) a(ServiceReportLinks.options(v), classes = "btn outlined sm") { icon("download", "icon sm"); +v.name }
     }
 }
 

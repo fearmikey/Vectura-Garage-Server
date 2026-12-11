@@ -32,6 +32,17 @@ All notable changes to Garage Server are recorded here. The format follows
   the trend charts, and it starts the next segment when it filled the tank. The fuel tab shows a
   "Missed fill-up" badge, and an unusually high value gets a one-tap **Mark as missed fill-up**
   (synced vehicles). The fuel form has the checkbox too. Bundles schema 45 (MAX_KNOWN 45).
+- **Service report export options** (parity with the Garage app's seller report): the Service tab
+  and the dashboard now open `GET /g/<gid>/vehicles/{id}/report`, the app's "Seller Report
+  Generator" without JavaScript: summary preview, the four "Included sections" switches with the
+  app's defaults (mods, parts & fluids, safety recalls on; fuel & charging off), and the "Select
+  Open / Active Campaigns" checklist with All Serviced / All Open, pre-ticked from the status saved
+  in Garage. The PDF lists the ticked campaigns with NHTSA's component and summary, and with none
+  open prints the app's "verified via NHTSA" banner when online lookups are on (the Recalls tab's
+  cached lookup; nothing is sent when they're off, and the banner then says the status comes from
+  Garage instead). The overview card shows the vehicle's cover photo like the app (shrunk to a
+  small JPEG). Per-vehicle CSVs (`?vehicle=<id>`) and new charging and mods CSVs. Old
+  `report.pdf?fuel=1` links keep working.
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders

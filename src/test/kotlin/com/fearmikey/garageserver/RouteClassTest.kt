@@ -55,6 +55,7 @@ class RouteClassTest {
                 route.startsWith("/static") || route.startsWith("/healthz") -> assertEquals(RouteClass.PUBLIC, c, route)
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
+                route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
                 route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
             }
         }
@@ -92,6 +93,9 @@ class RouteClassTest {
         assertEquals(HttpStatusCode.NotFound, bert.get("/g/1/vehicles/1").status)
         assertEquals(HttpStatusCode.NotFound, bert.get("/g/1/files/car.jpg").status)
         assertEquals(HttpStatusCode.NotFound, bert.get("/g/1/export/service.csv").status)
+        assertEquals(HttpStatusCode.NotFound, bert.get("/g/1/vehicles/1/report").status)
+        assertEquals(HttpStatusCode.NotFound, bert.get("/g/1/vehicles/1/report.pdf").status)
+        assertEquals(HttpStatusCode.OK, anna.get("/g/1/vehicles/1/report").status)
         assertEquals(HttpStatusCode.NotFound, anna.get("/g/$pb/").status) // admin, not a member
         assertEquals(HttpStatusCode.NotFound, carl.get("/g/$h/").status)
         assertEquals(HttpStatusCode.NotFound, anna.get("/g/99/").status)
