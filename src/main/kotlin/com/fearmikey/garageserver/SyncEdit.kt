@@ -71,7 +71,13 @@ fun Route.syncEditPages(
     units: () -> Units,
     user: suspend ApplicationCall.() -> UserSession?,
     checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
+    nhtsa: NhtsaService? = null,
 ) {
+    // The vehicle form's Decode VIN button (NhtsaPages.kt); null for other forms.
+    fun decodeView(form: EditForm, vehicleUuid: String?, p: Parameters? = null): VinDecodeView? =
+        if (form.entity != "vehicles") null
+        else VinDecodeView(nhtsa?.isEnabled == true, specs = p?.let(VinDecodeForm::postedSpecs).orEmpty(), hasSpecs = hasSpecs(sync, vehicleUuid))
+
     suspend fun rebuild() {
         // Synchronously, so the page the user returns to already shows the change.
         withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }
@@ -90,7 +96,7 @@ fun Route.syncEditPages(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form)) }
+        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(form, target.existing?.uuid)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -103,6 +109,14 @@ fun Route.syncEditPages(
         }
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val u = units()
+        if (form.entity == "vehicles" && p[VinDecodeForm.BUTTON] != null) {
+            // Decode VIN: nothing is saved; the form comes back filled in for the user to check.
+            val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), null, null)
+                ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            val result = withContext(Dispatchers.IO) { nhtsa?.decode(p["vin"].orEmpty()) ?: VinLookup.Off }
+            val (filled, view) = VinDecodeForm.apply(p, result, hasSpecs(sync, target.existing?.uuid))
+            return@post call.respondHtml { editRecordPage(s, form, target.existing, null, u, backLink(sync, form, target, p["back"]), null, filled, editSuggestions(sync, form), view) }
+        }
         val result = form.parse(p, null, u, uploads) // key column check below needs the posted value
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), p["vehicle"], result.fields)
             ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
@@ -112,12 +126,16 @@ fun Route.syncEditPages(
         val parsed = form.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
         if (parsed.error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form)) }
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form), decodeView(form, target.existing?.uuid, p)) }
         }
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
         if (form.entity != "vehicles") fields = JsonObject(fields + ("vehicleUuid" to JsonPrimitive(target.vehicleUuid)))
         sync.webEdit(form.entity, target.uuid, fields)
+        // Specs decoded from the VIN are saved with the vehicle, as the app does.
+        if (form.entity == "vehicles") VinDecodeForm.specsToSave(VinDecodeForm.postedSpecs(p), sync.get("vehicle_specs", target.uuid))?.let {
+            sync.webEdit("vehicle_specs", target.uuid, VinDecodeForm.toJson(it, target.uuid))
+        }
         rebuild()
         val dest = if (form.entity == "vehicles" && target.existing == null) vehicleHref(sync, target.uuid) ?: "/" else back
         call.respondRedirect(withMsg(dest, "Saved. Phones get it on their next sync."))
@@ -167,6 +185,8 @@ private fun resolveTarget(sync: SyncStore, form: EditForm, uuidParam: String, ve
     val existing = if (form.key == KeyKind.RANDOM) null else sync.get(form.entity, uuid)?.takeIf { !it.deleted }
     return Target(uuid, existing, vehicle)
 }
+
+private fun hasSpecs(sync: SyncStore, vehicleUuid: String?): Boolean = vehicleUuid != null && sync.get("vehicle_specs", vehicleUuid)?.deleted == false
 
 internal fun vehicleHref(sync: SyncStore, vehicleUuid: String): String? = sync.idMap("vehicles")[vehicleUuid]?.let { "/vehicles/$it" }
 
@@ -283,6 +303,8 @@ fun HTML.editRecordPage(
     posted: Parameters? = null,
     /** Suggested values per text column (a datalist): custom task names for the service form's Task. */
     suggestions: Map<String, List<Pair<String, String>>> = emptyMap(),
+    /** The vehicle form's Decode VIN button and result (NhtsaPages.kt). */
+    vinDecode: VinDecodeView? = null,
 ) = page(form.title, s, Nav.VEHICLES) {
     a(back, classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("hero compact") {
@@ -299,6 +321,7 @@ fun HTML.editRecordPage(
             hiddenInput(name = "csrf") { value = s.csrf } // first, so uploads are only stored after it matched
             vehicleUuid?.let { hiddenInput(name = "vehicle") { value = it } }
             hiddenInput(name = "back") { value = back }
+            vinDecode?.let { vinDecodeResult(it) }
             // Fields in groups; a field with a section starts a new group.
             val groups = mutableListOf<Pair<String?, MutableList<EditField>>>()
             for (f in form.fields) if (groups.isEmpty() || f.section != null) groups += f.section to mutableListOf(f) else groups.last().second += f
@@ -306,10 +329,14 @@ fun HTML.editRecordPage(
                 fieldSet("form-group") {
                     title?.let { legend { +it } }
                     div("form-grid") {
-                        for (f in fields) editField(form, f, existing, units, posted, suggestions[f.column].orEmpty())
+                        for (f in fields) {
+                            editField(form, f, existing, units, posted, suggestions[f.column].orEmpty())
+                            if (f.column == "vin") vinDecode?.let { vinDecodeControl(it) }
+                        }
                     }
                 }
             }
+            vinDecode?.let { vinDecodeSpecs(it) }
             div("form-actions") {
                 button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
                 a(back, classes = "btn outlined") { +"Cancel" }

@@ -295,7 +295,7 @@ class SettingsTest {
             "general" to (listOf("units", "appearance", "dashboard") to 3),
             "vehicles" to (listOf("vehicles", "reminders", "custom-tasks", "costs") to 3), // custom tasks need sync data for forms
             "security" to (listOf("password", "two-step", "recovery-codes") to 3),
-            "server" to (listOf("server", "server-links") to 1),
+            "server" to (listOf("server", "online-lookups", "server-links") to 2),
         )
         var html = ""
         for ((page, want) in expected) {

@@ -889,3 +889,23 @@ body.auth {
 .notify-facts { margin-bottom: 1rem; }
 .push-controls { display: grid; gap: .75rem; margin-top: 1rem; }
 .push-controls .form-actions { margin-top: 0; }
+/* NHTSA lookups: Recalls tab, Settings › Server › Online lookups, Decode VIN (NhtsaPages.kt) */
+.recalls-sub { margin: 1rem 0 .25rem; font-size: 1rem; }
+.recall-list { list-style: none; margin: .5rem 0; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
+.recall-item { display: flex; flex-direction: column; gap: .4rem; padding: .85rem 1rem; border-radius: var(--shape-md); background: var(--surface-container-lowest); overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .recall-item { background: var(--surface-container-high); } }
+:root[data-theme="dark"] .recall-item { background: var(--surface-container-high); }
+.recall-item p { margin: 0; }
+.recall-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.recall-component { color: var(--on-surface); }
+.recall-state { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .25rem; }
+.recall-state select { min-height: 36px; max-width: 100%; }
+.vin-check p { margin-top: 0; }
+.lookups-info p { margin: 0 0 .5rem; }
+.lookups-info ul { margin: 0 0 .5rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: .25rem; }
+.vin-decode { justify-content: flex-end; }
+.vin-decode .btn { align-self: flex-start; }
+.vin-specs .spec-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 1rem 0 .5rem; font-size: .875rem; overflow-wrap: anywhere; }
+.vin-specs .spec-list dt { color: var(--on-surface-variant); }
+.vin-specs .spec-list dd { margin: 0; }
+.default-submit { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }

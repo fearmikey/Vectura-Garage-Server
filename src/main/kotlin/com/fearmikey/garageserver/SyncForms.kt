@@ -246,7 +246,7 @@ private val FUEL_GRADES = listOf("" to "Not set", "REGULAR" to "Regular", "MIDGR
 private val CHARGER_SPEEDS = listOf("LEVEL_2" to "Level 2 (240V)", "LEVEL_1" to "Level 1 (120V)", "DC_FAST" to "DC Fast Charging")
 private val CHARGER_VENDOR_TYPES = listOf("HOME" to "Home", "PUBLIC" to "Public")
 private val TRIP_CATEGORIES = listOf("BUSINESS" to "Business", "PERSONAL" to "Personal", "COMMUTE" to "Commute", "MEDICAL" to "Medical", "CHARITY" to "Charity", "OTHER" to "Other")
-private val RECALL_STATE_CHOICES = listOf("OPEN" to "Open", "SERVICED" to "Serviced", "DOES_NOT_AFFECT" to "Doesn't affect this vehicle")
+private val RECALL_STATE_CHOICES get() = RECALL_STATE_LONG
 private val VEHICLE_TYPES = listOf("CAR" to "Car / Truck", "MOTORCYCLE" to "Motorcycle")
 private val DRIVETRAINS = listOf("UNKNOWN" to "Unknown", "FWD" to "FWD", "RWD" to "RWD", "AWD" to "AWD", "FOUR_WD" to "4WD")
 

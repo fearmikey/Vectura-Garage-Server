@@ -42,7 +42,7 @@ import kotlinx.html.strong
 
 private val SECTIONS = listOf(
     "units" to "Units & currency", "appearance" to "Appearance", "dashboard" to "Dashboard", "vehicles" to "Vehicles",
-    "reminders" to "Reminders", "costs" to "Costs", "server" to "Server & account",
+    "reminders" to "Reminders", "costs" to "Costs", "server" to "Server & account", "online-lookups" to "Online lookups (NHTSA)",
 )
 
 /** The app's maintenance mileage choices (SettingsComponents.MaintenanceMileageDialog): stored miles -> label. */
@@ -144,6 +144,8 @@ fun Route.settingsPages(
                 store.setSetting(AppSettings.TIME_ZONE, zone.ifEmpty { null })
                 p["date_format"]?.takeIf { f -> DATE_FORMATS.any { it.first == f } }?.let { store.setSetting(AppSettings.DATE_FORMAT, it) }
             }
+            // Server-only, off by default: lets this server contact NHTSA (Nhtsa.kt).
+            "online-lookups" -> store.setSetting(Nhtsa.SETTING, if (bool(Nhtsa.SETTING) == "true") "true" else null)
         }
         call.respondRedirect(back("Settings saved.", section))
     }
@@ -196,7 +198,7 @@ fun HTML.settingsHome(
             "vehicles" -> SettingsMenu.vehiclesSummary(units)
             "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
             "security" -> security?.let { SettingsMenu.securitySummary(it.totpOn, it.codesLeft) } ?: "Sign-in password"
-            "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern)
+            "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern) + if (settings.nhtsaLookups) " · NHTSA lookups on" else ""
             else -> ""
         }
         p to summary
@@ -222,7 +224,7 @@ fun HTML.settingsPage(
         "general" -> "Units, currency, theme and what the dashboard shows."
         "vehicles" -> "Defaults for new vehicles, when service and documents count as due soon, custom tasks and costs."
         "security" -> "Your sign-in password, two-step sign-in and recovery codes."
-        else -> "This server's time zone and date format."
+        else -> "This server's time zone, date format and online lookups."
     }
     section("hero compact") {
         div("hero-text") {
@@ -371,6 +373,11 @@ private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
                 for ((pattern, example) in DATE_FORMATS) option { value = pattern; selected = pattern == settings.datePattern; +example }
             }
         }
+    }
+
+    settingsCard(s, "online-lookups", "globe", "Online lookups (NHTSA)") {
+        toggle(Nhtsa.SETTING, "Look up recalls and decode VINs", "Lists NHTSA recall campaigns on the Recalls tab and adds Decode VIN to the vehicle form.", settings.nhtsaLookups)
+        onlineLookupsExplainer()
     }
 
     section("card") {

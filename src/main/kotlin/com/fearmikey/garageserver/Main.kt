@@ -43,6 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.util.HexFormat
@@ -75,7 +76,8 @@ fun main(args: Array<String> = emptyArray()) {
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { garageServer(config) }.start(wait = true)
 }
 
-fun Application.garageServer(config: Config) {
+/** [nhtsaFetcher]: how online NHTSA lookups reach the network (tests pass canned JSON). */
+fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNhtsaFetcher()) {
     config.dataDir.mkdirs()
     config.snapshotsDir.mkdirs()
     // Native libraries (sqlite-jdbc, jansi) unpack here: the root filesystem and /tmp may be read-only or noexec.
@@ -92,6 +94,8 @@ fun Application.garageServer(config: Config) {
     val sync = SyncStore(config.syncDb)
     val materializer = SyncMaterializer(config, store, sync)
     val limiter = RateLimiter()
+    // Opt-in NHTSA recall lookup and VIN decode (Settings › Server › Online lookups, off by default).
+    val nhtsa = NhtsaService({ store.setting(Nhtsa.SETTING) == "true" }, nhtsaFetcher)
     // Recovery codes, reset links and two-step sign-in (AuthRoutes.kt).
     val account = Account(config, store, AuthStore(config.serverDb), limiter)
     val signKey = HexFormat.of().parseHex(store.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
@@ -189,7 +193,7 @@ fun Application.garageServer(config: Config) {
         webDav(store, ingestor, config, limiter)
         syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
-        syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
+        syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) }, nhtsa)
         settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth, { notifications.activeChannels() })
         customTaskRoutes(sync, materializer, { user() }, { s, given -> checkCsrf(s, given) })
         accountRoutes(account, { user() }, { s, given -> checkCsrf(s, given) })
@@ -268,8 +272,13 @@ fun Application.garageServer(config: Config) {
                 // Edit buttons only while the dashboard shows synced data (edits go to the sync store).
                 val vehicleUuid = if (snap?.source == SyncMaterializer.SOURCE) sync.idMap("vehicles").entries.firstOrNull { it.value == v.id }?.key else null
                 val edit: ((String) -> EditCtx)? = vehicleUuid?.let { u -> { tab: String -> EditCtx(sync, v.id, u, tab) } }
+                val recalls = when {
+                    !nhtsa.isEnabled -> RecallLookup.Off
+                    q["tab"] == "recalls" -> withContext(Dispatchers.IO) { nhtsa.recalls(v.year, v.make, v.model) }
+                    else -> RecallLookup.NotLoaded
+                }
                 call.respondHtml {
-                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]))
+                    vehiclePage(s, snap, d, v, units(), q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls)
                 }
             }
         }

@@ -35,11 +35,11 @@ class SettingsMenuTest {
         assertEquals("/settings/vehicles#reminders", SettingsMenu.cardUrl("reminders"))
         assertEquals("/settings/security#recovery-codes", SettingsMenu.cardUrl("recovery-codes"))
         assertEquals("/settings/notifications", SettingsMenu.cardUrl("notifications"))
-        assertEquals("/settings/server", SettingsMenu.cardUrl("server"))
+        assertEquals("/settings/server#server", SettingsMenu.cardUrl("server"))
         assertEquals("/settings", SettingsMenu.cardUrl("nope"))
         assertNull(SettingsMenu.pageOf("nope"))
         assertEquals("/settings/general?msg=Settings+saved.#units", SettingsMenu.back("units", "Settings saved."))
-        assertEquals("/settings/server?msg=Pick+one.&kind=error", SettingsMenu.back("server", "Pick one.", error = true))
+        assertEquals("/settings/server?msg=Pick+one.&kind=error#server", SettingsMenu.back("server", "Pick one.", error = true))
         assertEquals("/settings?msg=x", SettingsMenu.back("nope", "x"))
         // Every page except notifications is SettingsPage.kt's.
         assertEquals(SettingsMenu.PAGES.map { it.id } - "notifications", SETTINGS_PAGE_IDS)

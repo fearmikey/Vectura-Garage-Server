@@ -227,6 +227,8 @@ class AppSettings(private val store: Store) {
     /** Server-only: IANA time zone (null = the TZ variable or the system's). */
     val timeZoneSetting: String? get() = store.setting(TIME_ZONE)?.takeIf { z -> runCatching { ZoneId.of(z) }.isSuccess }
     val zone: ZoneId get() = timeZoneSetting?.let { ZoneId.of(it) } ?: defaultZone()
+    /** Server-only, off by default: online NHTSA lookups (Nhtsa.kt). */
+    val nhtsaLookups: Boolean get() = store.setting(Nhtsa.SETTING) == "true"
     val datePattern: String get() = store.setting(DATE_FORMAT)?.takeIf { p -> DATE_FORMATS.any { it.first == p } } ?: DATE_FORMATS.first().first
 
     fun prefs() = DisplayPrefs(

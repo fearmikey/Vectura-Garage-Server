@@ -8,6 +8,15 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- **Online lookups (NHTSA)**, off by default (Settings › Server). When on, the Recalls tab lists
+  NHTSA's recall campaigns for the vehicle's year, make and model like the Garage app (campaign,
+  component, summary, consequence, remedy, report date, park-it warnings), merged with the status
+  saved in Garage; the status (Open, Serviced / Completed, Does Not Affect Vehicle) is set with the
+  sync edit form, so it reaches phones, and "Check VIN on NHTSA.gov" links the saved VIN. The
+  vehicle form gets a **Decode VIN** button (no JavaScript) that fills in year, make, model, trim,
+  type, drivetrain and specs the way the app maps NHTSA's vPIC fields, for you to check before
+  saving. Only the year/make/model or the VIN is sent; answers are cached for 24 hours, and the
+  pages still work when NHTSA can't be reached. Recall status labels now use the app's wording.
 - Recurring costs from the Garage app (issue #79): Garage DB v43's `recurring_costs` table syncs
   (feature `recurringCosts` in `/api/sync/v1/info`). The Documents tab lists them (amount, interval,
   per year, paid so far) with add/edit/delete forms, and every payment made so far counts in the
