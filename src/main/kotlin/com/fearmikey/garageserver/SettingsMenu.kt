@@ -30,7 +30,7 @@ object SettingsMenu {
         Page("vehicles", "Vehicles & reminders", "car", listOf("vehicles", "reminders", "custom-tasks", "costs")),
         Page("notifications", "Notifications", "bell", listOf("notifications")),
         Page("security", "Sign-in & security", "shield", listOf("password", "two-step", "recovery-codes")),
-        Page("server", "Server", "globe", listOf("server")),
+        Page("server", "Server", "globe", listOf("server", "online-lookups")),
     )
 
     fun page(id: String): Page? = PAGES.firstOrNull { it.id == id }

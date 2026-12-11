@@ -100,7 +100,7 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   shows when the UI is reached over plain HTTP from a non-private address.
 - Strict Content-Security-Policy, no third-party CDNs or fonts, **no telemetry or analytics, no
   outbound connections** except to the notification and email targets the admin turns on
-  (section 13; all off by default). Fits Garage's F-Droid "no tracking" stance.
+  (section 13) and NHTSA when online lookups are on (section 14); all off by default. Fits Garage's F-Droid "no tracking" stance.
 - Container runs as a non-root user, read-only root filesystem, one writable volume `/data`.
 - Uploaded files are served with `Content-Disposition` and correct MIME types; PDFs and images
   only, never rendered as HTML.
@@ -220,3 +220,31 @@ outbound connection.
   delivers Web Push only to sites added to the Home Screen, hence the web app manifest.
 - Push messages travel through the browser vendor's push service (Google, Mozilla, Apple),
   end-to-end encrypted; the push service sees only timing and size.
+
+## 14. Online NHTSA lookups (owner decision, Dec 2026)
+
+The Garage app looks recalls up and decodes VINs with NHTSA's free APIs. The server can do the same,
+but only when the admin turns on **Settings › Server › Online lookups (NHTSA)** (server-only
+setting `nhtsa_lookups` in `server.db`, off by default). With it off, the server sends nothing.
+
+- **Recalls tab:** `GET https://api.nhtsa.gov/recalls/recallsByVehicle?make=&model=&modelYear=` with
+  the vehicle's year, make and model only, when the Recalls tab is opened. Mapped like the app's
+  `RecallRepository` (HTTP 400 = no campaigns; entries without a campaign number dropped), merged
+  with the saved `recall_campaign_states` (no saved state = Open; open first, like
+  `RecallsViewModel`). The state is changed with a small form per campaign that posts the normal
+  `recall_campaign_states` edit form, so it syncs to phones. The app's "Check VIN on NHTSA.gov"
+  link is shown when a VIN is saved.
+- **Decode VIN:** a second submit button on the vehicle form (no JavaScript) sends only the VIN to
+  `GET https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/<VIN>?format=json`, after the app's
+  normalization and 17-character check (`VinValidator`). Fields are filled like
+  `AddEditVehicleViewModel.decodeVin` (blanks keep the form's values, motorcycles get an unknown
+  drivetrain), errors and warnings use the app's texts (NHTSA's code 1, a wrong check digit, gives
+  the "partially decoded" warning, as in the app). Nothing is saved until Save; the decoded specs
+  are then stored in `vehicle_specs` (all of them for a vehicle without specs, else only the fuel
+  type, as the app does).
+- **HTTP:** `java.net.http.HttpClient`, 5 s connect and 10 s request timeouts, a
+  `GarageServer/<version>` User-Agent, responses capped at 2 MB. Results are cached in memory for
+  24 hours; failures for 2 minutes, so an offline server doesn't wait on every page view. Pages
+  still render with the app's error text when NHTSA can't be reached.
+- **Tests** inject an `NhtsaFetcher` that answers from canned NHTSA responses in
+  `src/test/resources/nhtsa/`; they never reach the network.

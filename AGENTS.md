@@ -14,8 +14,10 @@ Rules for AI agents and contributors working on Garage Server.
 
 - **No outbound network connections** except to notification and email targets the admin explicitly
   configured: push service endpoints registered by the admin's own browsers (Web Push), ntfy, Gotify
-  and webhook URLs, and the SMTP server. All of them are off by default. Still no telemetry,
-  analytics, update checks, CDNs or web fonts.
+  and webhook URLs, and the SMTP server; and NHTSA (api.nhtsa.gov, vpic.nhtsa.dot.gov) when the
+  admin turns on Settings › Server › Online lookups, sending only a year/make/model or a VIN
+  (`Nhtsa.kt`). All of them are off by default. Still no telemetry, analytics, update checks, CDNs
+  or web fonts. Tests never reach the network: outbound HTTP goes through injectable fetchers.
 - **Secure by default:** every page except `/healthz`, `/login`, `/setup`, `/static` and the static
   `/sw.js` and `/manifest.webmanifest` needs a session; WebDAV needs an app password. Never add default credentials. The account recovery
   pages are public too but need a secret: `/login/totp` (pending sign-in cookie), `/recover`

@@ -470,6 +470,8 @@ fun HTML.vehiclePage(
     edit: ((String) -> EditCtx)? = null,
     msg: String? = null,
     trend: TrendQuery = TrendQuery(),
+    /** Online NHTSA lookups (Nhtsa.kt): Off, or the recall lookup for the Recalls tab. */
+    recalls: RecallLookup = RecallLookup.Off,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -525,7 +527,7 @@ fun HTML.vehiclePage(
         if ("PARTS" !in hidden && (has("vehicle_parts_info") || has("supply_records") || has("torque_specs"))) add(Triple("parts", "Parts", null))
         if ("MODS" !in hidden && has("modification_records")) add(Triple("mods", "Mods", d.rows("modification_records", v.id).size))
         if ("DOCUMENTS" !in hidden && hasDocs) add(Triple("documents", "Documents", null))
-        if ("RECALLS" !in hidden && (has("recall_campaign_states") || v.vin.isNotBlank())) add(Triple("recalls", "Recalls", null))
+        if ("RECALLS" !in hidden && (has("recall_campaign_states") || v.vin.isNotBlank() || recalls != RecallLookup.Off)) add(Triple("recalls", "Recalls", null))
         if ("KNOWLEDGE" !in hidden && has("vehicle_notes")) add(Triple("notes", "Notes", d.rows("vehicle_notes", v.id).size))
         if ("TRIPS" !in hidden && has("trip_records")) add(Triple("trips", "Trips", d.rows("trip_records", v.id).size))
     }
@@ -553,7 +555,7 @@ fun HTML.vehiclePage(
         "parts" -> partsTab(d, v, units, ed)
         "mods" -> modsTab(d, v, units, ed)
         "documents" -> documentsTab(d, v, units, ed)
-        "recalls" -> recallsTab(d, v, ed)
+        "recalls" -> recallsTab(d, v, ed, recalls, units, s.csrf)
         "notes" -> notesTab(d, v, units, ed)
         "trips" -> tripsTab(d, v, units, ed)
         else -> {

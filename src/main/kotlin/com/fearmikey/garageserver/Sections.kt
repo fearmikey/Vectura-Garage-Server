@@ -465,40 +465,9 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
 
 // ---------------------------------------------------------------- Recalls
 
-private val RECALL_STATES = mapOf("OPEN" to ("Open" to "bad"), "SERVICED" to ("Serviced" to "ok"), "DOES_NOT_AFFECT" to ("Doesn't affect this vehicle" to "muted-pill"))
-
-fun FlowContent.recallsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
-    val states = d.rows("recall_campaign_states", v.id, "ORDER BY campaignNumber")
-    section("card") {
-        div("card-head") { h2 { icon("alert"); +"Recalls" }; addButton(ed, "recall_campaign_states") }
-        p("muted small") {
-            +"Garage looks recalls up from NHTSA in the app; the backup keeps only what you marked for each campaign. Garage Server doesn't contact NHTSA. "
-            if (v.vin.isNotBlank()) {
-                +"Check the latest at "
-                a("https://www.nhtsa.gov/recalls?vin=${enc(v.vin)}") { attributes["target"] = "_blank"; attributes["rel"] = "noopener noreferrer"; +"nhtsa.gov" }
-                +"."
-            }
-        }
-        if (states.isEmpty()) {
-            emptyState("check", "No recall campaigns marked in Garage", compact = true)
-        } else {
-            ul("rows") {
-                for (s in states) li {
-                    div { strong("mono") { +(s.str("campaignNumber") ?: "–") }; span("muted small") { +" · NHTSA campaign" } }
-                    val (label, cls) = RECALL_STATES[s.str("state")] ?: ((s.str("state") ?: "Unknown") to "muted-pill")
-                    div("row-actions") {
-                        span("pill $cls") { +label }
-                        if (ed != null) s.str("campaignNumber")?.let { n ->
-                            val u = "${ed.vehicleUuid}/$n"
-                            a(ed.editHref("recall_campaign_states", u), classes = "icon-btn state") { attributes["aria-label"] = "Edit status of $n"; attributes["title"] = "Edit"; icon("edit") }
-                            a(ed.deleteHref("recall_campaign_states", u), classes = "icon-btn state danger") { attributes["aria-label"] = "Delete $n"; attributes["title"] = "Delete"; icon("trash") }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+/** The Recalls tab (NhtsaPages.kt): saved campaign states, plus NHTSA's list when online lookups are on. */
+fun FlowContent.recallsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null, lookup: RecallLookup = RecallLookup.Off, units: Units = Units(metric = false, currency = "$"), csrf: String? = null) =
+    recallsTabContent(d, v, ed, lookup, units, csrf)
 
 // ---------------------------------------------------------------- Notes (Knowledge)
 

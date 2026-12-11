@@ -40,7 +40,12 @@ everything in the browser too.
 - **Settings like the app's**: units, currency (the app's list), theme (system/light/dark), dashboard
   cards and default vehicle, tabs hidden by default, reminder windows (what counts as due soon or
   expiring soon), cost options and mileage rate. They sync with the app when it uses Garage Server
-  sync. Server-only: accent override, time zone, date format and your sign-in password.
+  sync. Server-only: accent override, time zone, date format, online lookups and your sign-in password.
+- **Recall lookup and VIN decode (optional, off by default)**, like the app: with Settings ›
+  Server › Online lookups on, the Recalls tab lists NHTSA's campaigns for the vehicle's year, make
+  and model with the status you set (Open, Serviced / Completed, Does Not Affect Vehicle; it syncs
+  to the app), and the vehicle form gets a **Decode VIN** button that fills in year, make, model,
+  trim and specs.
 - **Notifications (optional, off by default)** when service is due or overdue and when a document
   is about to expire: browser push, ntfy, Gotify, a webhook or email. See [Notifications](#notifications).
 - Works on phones; light and dark mode follow the system unless you pick one; can be added to the
@@ -148,7 +153,8 @@ up.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
   (Settings › Sign-in & security). The Garage app keeps using its app password either way.
 - The server makes **no outbound connections** unless you turn on a notification channel, and then
-  only to the targets you entered (and your browsers' push services). No telemetry, no analytics,
+  only to the targets you entered (and your browsers' push services), or turn on online lookups
+  (then only the year, make and model for recalls, or the VIN you decode, go to NHTSA). No telemetry, no analytics,
   no update checks, no CDNs.
 - It speaks plain HTTP inside the container. **Put it behind HTTPS** (Nginx Proxy Manager, Caddy,
   Traefik) or reach it over a private network such as Tailscale, and set
