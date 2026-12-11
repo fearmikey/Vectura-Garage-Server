@@ -69,7 +69,8 @@ Open the setup link, create your account, then create an **app password** for yo
 **Backups & settings** page.
 
 The container stores everything in `/data` (the `./data` folder next to the compose file). It runs
-as uid 10001; if that folder must belong to another user, set `user:` in the compose file.
+as uid 10001 by default but works as any uid/gid that can write `/data`; if that folder must belong
+to another user, set `user:` in the compose file.
 
 ### Building from source
 
@@ -78,6 +79,48 @@ docker build -t garage-server .
 # or, with JDK 21:
 ./gradlew installDist && GARAGE_DATA_DIR=./data build/install/garage-server/bin/garage-server
 ```
+
+## Installing on TrueNAS
+
+A Garage Server app in the TrueNAS Community catalog is planned for the first release (a draft lives
+in [`packaging/truenas/`](packaging/truenas/)). Until then, install it as a custom app:
+
+1. Create a dataset for the data, e.g. `tank/apps/garage-server`, and give the `apps` user
+   (uid/gid 568) write access to it (**Datasets › Edit Permissions**, or set owner `apps:apps`).
+2. **Apps › Discover Apps › ⋮ › Install via YAML**, name it `garage-server`, and paste:
+
+   ```yaml
+   services:
+     garage-server:
+       image: ghcr.io/fearmikey/garage-server:latest
+       restart: unless-stopped
+       user: "568:568"
+       ports:
+         - "30655:8080"
+       volumes:
+         - /mnt/tank/apps/garage-server:/data
+         # Optional: a folder that already receives garage-backup.zip.
+         # - /mnt/tank/nextcloud/garage-backups:/import:ro
+       environment:
+         TZ: America/Chicago
+         # GARAGE_BASE_URL: https://garage.example.com
+         # GARAGE_SECURE_COOKIES: "true"
+       read_only: true
+       tmpfs:
+         - /tmp
+       security_opt:
+         - no-new-privileges:true
+   ```
+
+   Change the paths, port and time zone to yours. Use an existing host path; TrueNAS ixVolumes are
+   only available to catalog apps.
+3. Open the app's logs (**Apps › garage-server › Logs**) and follow the one-time setup link
+   (`Finish setup at: ...`). Set `GARAGE_BASE_URL` to the address you use so the link and the
+   WebDAV URL in the UI are right, and `GARAGE_SECURE_COOKIES` to `"true"` when it is reached only
+   over HTTPS (for example through Nginx Proxy Manager).
+
+The image has a built-in health check on `/healthz`, so TrueNAS shows the app as healthy once it is
+up.
 
 ## Configuration
 

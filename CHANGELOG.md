@@ -23,6 +23,10 @@ All notable changes to Garage Server are recorded here. The format follows
   with an authenticator app (TOTP, QR code in Settings); a recovery code works instead of the
   authenticator code. Password resets and recoveries sign out every session. App passwords
   (WebDAV, sync) are not affected.
+- TrueNAS packaging (issue #13): a Docker `HEALTHCHECK` on `/healthz`, an "Installing on TrueNAS"
+  README section (custom app until the catalog app exists), and a draft TrueNAS community catalog
+  app in `packaging/truenas/garage-server/`. A new CI workflow runs the image as `568:568` with a
+  read-only root filesystem and test-deploys the draft app with the truenas/apps CI script.
 - Custom tasks from the Garage app (issue #75): Garage DB v42's `custom_tasks` table syncs (feature
   `customTasks` in `/api/sync/v1/info`). Settings has a **Custom tasks** card to add, rename and
   delete them, and the service record form suggests them for its Task field. Schemas 41 and 42 are
