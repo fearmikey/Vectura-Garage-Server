@@ -170,7 +170,6 @@ All notable changes to Garage Server are recorded here. The format follows
   current data, so nothing synced since the upgrade is lost), then start the older image. Starting
   an older image on upgraded data without it shows an empty server, and a phone syncing with it
   would start over.
-
 - **Settings is split into pages** so it is no longer one long scroll. `/settings` lists the
   categories with a one-line summary of their current values (e.g. "Miles · USD · Dark",
   "Two-step on · 8 recovery codes left"): General (units, currency, appearance, dashboard),
