@@ -22,6 +22,9 @@ Rules for AI agents and contributors working on Garage Server.
   `/sw.js` and `/manifest.webmanifest` needs a session; WebDAV needs an app password. Never add default credentials. The account recovery
   pages are public too but need a secret: `/login/totp` (pending sign-in cookie), `/recover`
   (a recovery code) and `/reset` (a one-time token from `garage-server reset-password`).
+- **Garage isolation:** every route is declared in exactly one route class (`RouteClassTest` fails
+  otherwise), and garage data is reached only through `call.garage(role)`, which checks membership
+  and role. Never open a garage's files, `sync.db` or `state.db` from a route any other way.
 - Every state-changing form carries the session's CSRF token.
 - Keep the Content-Security-Policy strict: no inline scripts or styles, no `unsafe-*` on pages.
   The only script is `static/app.js` (progressive enhancement; every page must work without it).

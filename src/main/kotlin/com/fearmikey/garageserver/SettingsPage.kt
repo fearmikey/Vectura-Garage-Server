@@ -56,41 +56,35 @@ internal fun maintenanceMileOptions(metric: Boolean): List<Pair<Int, String>> = 
 /** The app's document window choices (SettingsComponents.DocumentDaysDialog). */
 internal val DOCUMENT_DAY_OPTIONS = listOf(7, 14, 30, 60, 90)
 
-fun Route.settingsPages(
-    store: Store,
-    theme: ThemeService,
-    limiter: RateLimiter,
-    vehicles: () -> List<Vehicle>,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-    sync: SyncStore? = null,
-    auth: AuthStore? = null,
-    notifyChannels: (() -> List<String>)? = null,
-) {
-    val settings = AppSettings(store)
+fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notifyChannels: ((Long) -> List<String>?)? = null) {
     fun back(msg: String, section: String, error: Boolean = false) = SettingsMenu.back(section, msg, error)
+    fun security(call: io.ktor.server.application.ApplicationCall, userId: Long) = call.web.account.auth.forUser(userId).let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
 
-    get("/settings") {
-        val s = call.user() ?: return@get
-        val q = call.request.queryParameters
-        val security = auth?.let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
-        call.respondHtml { settingsHome(s, settings, q["msg"]?.take(200), q["kind"] == "error", security, notifyChannels?.invoke()) }
-    }
+    // Until garage settings move to /g/<gid>/settings (household garages), these pages show the
+    // person's own settings and their private garage's (currency, mileage rate, hidden tabs, custom tasks).
+    routeClass(RouteClass.USER) {
+        get("/settings") {
+            val g = call.privateGarage() ?: return@get
+            val s = g.session
+            val q = call.request.queryParameters
+            call.respondHtml { settingsHome(s, g.app, q["msg"]?.take(200), q["kind"] == "error", security(call, s.userId), notifyChannels?.invoke(s.userId)) }
+        }
 
-    // The category pages; /settings/notifications is notificationPages' (NotificationsPage.kt).
-    for (pageId in SETTINGS_PAGE_IDS) get("/settings/$pageId") {
-        val s = call.user() ?: return@get
-        val q = call.request.queryParameters
-        val tasks = if (pageId == "vehicles") sync?.let { CustomTasks.list(it) }.orEmpty() else emptyList()
-        val live = sync?.isEmpty() == false
-        val security = auth?.let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
-        call.respondHtml { settingsPage(pageId, s, settings, theme.current(), vehicles(), q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
-    }
+        // The category pages; /settings/notifications is notificationPages' (NotificationsPage.kt), /settings/server is admin-only (below).
+        for (pageId in SETTINGS_PAGE_IDS - "server") get("/settings/$pageId") {
+            val g = call.privateGarage() ?: return@get
+            categoryPage(call, g, pageId, security(call, g.session.userId))
+        }
 
-    post("/settings") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
+        post("/settings") {
+            val g = call.privateGarage() ?: return@post
+            val s = g.session
+            val settings = g.app
+            val store = g.settings
+            val theme = call.web.registry.theme(s.userId, g.ctx.id)
+            fun vehicles() = g.ctx.data()?.use { it.vehicles() }.orEmpty()
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
         val section = p["section"]?.takeIf { sec -> SECTIONS.any { it.first == sec } }
             ?: return@post call.respondText("Unknown settings section.", status = HttpStatusCode.BadRequest)
         fun set(k: SharedSetting, v: String?) = v?.let { settings.setFromWeb(k, it) }
@@ -145,13 +139,17 @@ fun Route.settingsPages(
                 p["date_format"]?.takeIf { f -> DATE_FORMATS.any { it.first == f } }?.let { store.setSetting(AppSettings.DATE_FORMAT, it) }
             }
             // Server-only, off by default: lets this server contact NHTSA (Nhtsa.kt).
-            "online-lookups" -> store.setSetting(Nhtsa.SETTING, if (bool(Nhtsa.SETTING) == "true") "true" else null)
+            "online-lookups" -> {
+                if (!s.isAdmin) return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+                store.setSetting(Nhtsa.SETTING, if (bool(Nhtsa.SETTING) == "true") "true" else null)
+            }
         }
         call.respondRedirect(back("Settings saved.", section))
     }
 
     post("/settings/password") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val store = call.web.instance
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val key = "password:${s.user}"
@@ -160,16 +158,37 @@ fun Route.settingsPages(
         val current = p["current_password"].orEmpty()
         val new = p["new_password"].orEmpty()
         val error = when {
-            !store.checkUser(s.user, current) -> { limiter.failure(key); "The current password is wrong." }
+            store.checkUser(s.user, current) == null -> { limiter.failure(key); "The current password is wrong." }
             new.length < 12 -> "Use a new password of at least 12 characters."
             new != p["new_password2"] -> "The new passwords don't match."
             else -> null
         }
         if (error != null) return@post call.respondRedirect(back(error, "password", true))
         limiter.success(key)
-        store.setUserPassword(s.user, new)
+        store.setUserPassword(s.userId, new)
+        store.audit("password_changed", s.userId, s.user)
         call.respondRedirect(back("Sign-in password changed. App passwords keep working.", "password"))
     }
+    }
+
+    // Server settings (section 9.1: admin only; 404 for everyone else).
+    routeClass(RouteClass.ADMIN) {
+        get("/settings/server") {
+            call.admin() ?: return@get
+            val g = call.privateGarage() ?: return@get
+            categoryPage(call, g, "server", security(call, g.session.userId))
+        }
+    }
+}
+
+private suspend fun categoryPage(call: io.ktor.server.application.ApplicationCall, g: GarageCall, pageId: String, security: SecurityState) {
+    val s = g.session
+    val q = call.request.queryParameters
+    val tasks = if (pageId == "vehicles") CustomTasks.list(g.ctx.sync) else emptyList()
+    val live = !g.ctx.sync.isEmpty()
+    val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
+    val vehicles = g.ctx.data()?.use { it.vehicles() }.orEmpty()
+    call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
 }
 
 /** The category pages this file renders (SettingsMenu.PAGES minus notifications). */
@@ -385,8 +404,8 @@ private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
         div("card-head") { h2 { icon("phone"); +"App passwords & backups" } }
         p("muted small") { +"The Garage app signs in with app passwords. They and the uploaded backups are on the Backups page." }
         div("form-actions") {
-            a("/status#app-passwords", classes = "btn tonal") { icon("key", "icon sm"); +"Manage app passwords" }
-            a("/status", classes = "btn outlined") { icon("history", "icon sm"); +"Backups" }
+            a(garageHref("/status#app-passwords"), classes = "btn tonal") { icon("key", "icon sm"); +"Manage app passwords" }
+            a(garageHref("/status"), classes = "btn outlined") { icon("history", "icon sm"); +"Backups" }
         }
     }
 }
@@ -407,9 +426,9 @@ private fun FlowContent.securityPageCards(s: UserSession, security: SecurityStat
         }
         p("muted small") {
             +"The Garage app signs in with an app password, not this one. "
-            a("/status#app-passwords") { +"Manage app passwords" }
+            a(garageHref("/status#app-passwords")) { +"Manage app passwords" }
             +" · "
-            a("/status") { +"Backups" }
+            a(garageHref("/status")) { +"Backups" }
         }
     }
 

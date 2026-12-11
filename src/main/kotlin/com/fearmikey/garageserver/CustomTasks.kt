@@ -92,40 +92,37 @@ object CustomTasks {
     }
 }
 
-/** POST routes behind the Settings page's Custom tasks card. Each form carries the CSRF token. */
-fun Route.customTaskRoutes(
-    sync: SyncStore,
-    materializer: SyncMaterializer,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-) {
+/** POST routes behind the Settings page's Custom tasks card (garage:editor; custom tasks are per garage). Each form carries the CSRF token. */
+fun Route.customTaskRoutes() {
     fun back(msg: String, error: Boolean) = SettingsMenu.back("custom-tasks", msg, error)
 
-    suspend fun ApplicationCall.done(error: String?, ok: String) {
+    suspend fun ApplicationCall.done(materializer: SyncMaterializer, error: String?, ok: String) {
         if (error == null) withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }
         respondRedirect(back(error ?: ok, error != null))
     }
 
-    post("/settings/custom-tasks") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        if (sync.isEmpty()) return@post call.respondText("Custom tasks need Garage Server sync.", status = HttpStatusCode.Conflict)
-        call.done(CustomTasks.add(sync, p["category"], p["name"]), "Task added. Phones get it on their next sync.")
-    }
+    routeClass(RouteClass.GARAGE_EDITOR) {
+        post("/settings/custom-tasks") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(g.session, p["csrf"])) return@post
+            if (g.ctx.sync.isEmpty()) return@post call.respondText("Custom tasks need Garage Server sync.", status = HttpStatusCode.Conflict)
+            call.done(g.ctx.materializer, CustomTasks.add(g.ctx.sync, p["category"], p["name"]), "Task added. Phones get it on their next sync.")
+        }
 
-    post("/settings/custom-tasks/{uuid}") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        call.done(CustomTasks.rename(sync, call.parameters["uuid"].orEmpty(), p["name"]), "Task renamed. Records keep the name they were saved with.")
-    }
+        post("/settings/custom-tasks/{uuid}") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(g.session, p["csrf"])) return@post
+            call.done(g.ctx.materializer, CustomTasks.rename(g.ctx.sync, call.parameters["uuid"].orEmpty(), p["name"]), "Task renamed. Records keep the name they were saved with.")
+        }
 
-    post("/settings/custom-tasks/{uuid}/delete") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        call.done(CustomTasks.delete(sync, call.parameters["uuid"].orEmpty()), "Task removed from the list. Records keep the name.")
+        post("/settings/custom-tasks/{uuid}/delete") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(g.session, p["csrf"])) return@post
+            call.done(g.ctx.materializer, CustomTasks.delete(g.ctx.sync, call.parameters["uuid"].orEmpty()), "Task removed from the list. Records keep the name.")
+        }
     }
 }
 
@@ -150,7 +147,7 @@ internal fun FlowContent.customTasksCard(s: UserSession, tasks: List<CustomTasks
             h3("task-group") { +CustomTasks.categoryLabel(category) }
             ul("rows task-rows") {
                 for (t in group) li {
-                    form(action = "/settings/custom-tasks/${enc(t.uuid)}", method = FormMethod.post, classes = "inline-form task-rename") {
+                    form(action = garageHref("/settings/custom-tasks/${enc(t.uuid)}"), method = FormMethod.post, classes = "inline-form task-rename") {
                         hiddenInput(name = "csrf") { value = s.csrf }
                         input(InputType.text, name = "name") {
                             value = t.name; required = true; maxLength = CustomTasks.MAX_LENGTH.toString()
@@ -158,14 +155,14 @@ internal fun FlowContent.customTasksCard(s: UserSession, tasks: List<CustomTasks
                         }
                         button(classes = "btn text sm") { +"Rename" }
                     }
-                    form(action = "/settings/custom-tasks/${enc(t.uuid)}/delete", method = FormMethod.post, classes = "inline") {
+                    form(action = garageHref("/settings/custom-tasks/${enc(t.uuid)}/delete"), method = FormMethod.post, classes = "inline") {
                         hiddenInput(name = "csrf") { value = s.csrf }
                         button(classes = "btn text danger sm") { attributes["aria-label"] = "Delete ${t.name}"; +"Delete" }
                     }
                 }
             }
         }
-        form(action = "/settings/custom-tasks", method = FormMethod.post, classes = "inline-form") {
+        form(action = garageHref("/settings/custom-tasks"), method = FormMethod.post, classes = "inline-form") {
             hiddenInput(name = "csrf") { value = s.csrf }
             select {
                 name = "category"; attributes["aria-label"] = "Category of the new task"

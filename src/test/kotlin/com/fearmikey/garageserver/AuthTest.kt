@@ -125,7 +125,7 @@ class AuthTest {
 
     @Test
     fun recoveryCodesWorkOnceAndRegeneratingInvalidatesOld() {
-        Store(config.serverDb)
+        TestStore(config)
         AuthStore(config.serverDb).use { auth ->
             val codes = auth.newRecoveryCodes()
             assertEquals(10, codes.size)
@@ -148,7 +148,7 @@ class AuthTest {
 
     @Test
     fun resetTokenExpiresAndWorksOnce() {
-        Store(config.serverDb)
+        TestStore(config)
         AuthStore(config.serverDb).use { auth ->
             val t0 = 1_000_000_000_000L
             val token = auth.createResetToken(t0)
@@ -175,7 +175,7 @@ class AuthTest {
             return code to buf.toString()
         }
         assertEquals(1, run(config).first) // no server.db yet
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         assertEquals(1, run(config).first) // no account yet
         store.createUser("mike", pw)
         val (code, out) = run(config)
@@ -194,7 +194,7 @@ class AuthTest {
 
     /** Runs setup in [b] (signed in afterwards) and returns the recovery codes shown once. */
     private suspend fun ApplicationTestBuilder.setUp(b: HttpClient): List<String> {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val token = run { b.get("/"); store.setting("setup_token")!! }
         val res = b.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", pw); append("password2", pw) })
         assertEquals("/account/recovery-codes?next=setup", res.headers["Location"])
@@ -224,7 +224,7 @@ class AuthTest {
         // CSRF is checked; "I saved them" forgets the codes and continues to Backups.
         assertEquals(HttpStatusCode.Forbidden, b.submitForm("/account/recovery-codes/done", parameters { append("csrf", "nope"); append("next", "setup") }).status)
         val done = b.submitForm("/account/recovery-codes/done", parameters { append("csrf", csrfOf(html)); append("next", "setup") })
-        assertEquals("/status", done.headers["Location"])
+        assertEquals("/g/1/status", done.headers["Location"])
         assertTrue("already shown" in b.get("/account/recovery-codes").bodyAsText())
         assertEquals(HttpStatusCode.NotFound, b.get("/account/recovery-codes.txt").status)
         val settings = b.get("/settings/security").bodyAsText()

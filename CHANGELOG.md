@@ -152,6 +152,24 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Changed
 
+- **Garages foundation (multi-user step 1).** The data now lives in garages: `/data/garages/1/`
+  holds what was in `/data` (`sync.db`, `snapshots/`, `blobs/`, `latest-backup.zip`) plus a
+  `state.db` with the garage's settings and backup history; `server.db` keeps the account, app
+  passwords and server settings. The first start of this version **upgrades an existing install
+  once**: it makes a full backup in `/data/backup-before-accounts/` (hard links, so it takes almost
+  no space; `MANIFEST.txt` lists every file with its SHA-256, `README.txt` says how to restore),
+  then moves the files by renaming them, checks row counts and file hashes and only then removes the
+  old tables. A crash in between resumes where it stopped. Nothing else changes for you: one account,
+  one garage, same sign-in, same recovery codes and two-step sign-in, same notification channels,
+  and the phone keeps its URL, username and app password for WebDAV and sync.
+- Pages moved under `/g/1/…` (`/g/1/vehicles/3`, `/g/1/status`, `/g/1/sync`); the old URLs
+  (bookmarks, links in notifications sent before) redirect there. Notification links point at the
+  new URLs.
+- **Going back to the previous version:** stop the server and run
+  `garage-server accounts-rollback` first (it turns garage 1 back into the old layout from the
+  current data, so nothing synced since the upgrade is lost), then start the older image. Starting
+  an older image on upgraded data without it shows an empty server, and a phone syncing with it
+  would start over.
 - **Settings is split into pages** so it is no longer one long scroll. `/settings` lists the
   categories with a one-line summary of their current values (e.g. "Miles · USD · Dark",
   "Two-step on · 8 recovery codes left"): General (units, currency, appearance, dashboard),

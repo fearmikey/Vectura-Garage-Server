@@ -82,7 +82,9 @@ docker compose logs garage-server   # shows the one-time setup link
 Open the setup link, create your account, then create an **app password** for your phone on the
 **Backups & settings** page.
 
-The container stores everything in `/data` (the `./data` folder next to the compose file). It runs
+The container stores everything in `/data` (the `./data` folder next to the compose file): `server.db`
+(account, app passwords, server settings) and one folder per garage, `garages/<id>/` (that garage's
+sync store, backups and files; today there is one, `garages/1/`). It runs
 as uid 10001 by default but works as any uid/gid that can write `/data`; if that folder must belong
 to another user, set `user:` in the compose file.
 
@@ -170,7 +172,28 @@ These names and the `/data` and `/import` paths stay stable: the TrueNAS catalog
   Traefik) or reach it over a private network such as Tailscale, and set
   `GARAGE_SECURE_COOKIES=true` when it's HTTPS only.
 - Uploaded backups are checked before use (ZIP paths, size limits, SQLite integrity) and opened
-  read-only; they are never changed. Browser edits go only to the sync store (`/data/sync.db`).
+  read-only; they are never changed. Browser edits go only to the sync store (`/data/garages/<id>/sync.db`).
+
+## Upgrading from a version before garages
+
+The first start of a version with garages moves the data in `/data` into `/data/garages/1/` once,
+before the web server starts (the log shows each step and a summary line). It first makes a full
+backup in `/data/backup-before-accounts/`: hard links, so it needs almost no extra space when `/data`
+is one filesystem (it checks the free space first and refuses to start, saying how much is missing,
+when there isn't enough). Nothing is deleted from the old tables until every row count and file hash
+matched. If the server stops in the middle, the next start finishes the job. Keep the backup folder
+until you are happy with the upgrade, then delete it by hand.
+
+To go back to the previous version, stop the server and run the rollback **before** starting the
+older image (it keeps everything synced since the upgrade):
+
+```sh
+docker compose stop garage-server
+docker compose run --rm garage-server /app/bin/garage-server accounts-rollback
+# TrueNAS: stop the app, then run the same command in a one-off container with the same /data volume.
+```
+
+`/data/backup-before-accounts/README.txt` explains how to restore that backup by hand as a last resort.
 
 ## Recovering access
 
@@ -245,7 +268,7 @@ secret is set, `X-Garage-Signature: sha256=<hex HMAC-SHA256 of the raw body with
   "sentAt": "2026-12-08T15:00:00Z",
   "title": "2 Garage reminders",
   "message": "2021 Ford F-150: Oil change overdue (due at 10,000 mi; now 10,250 mi)\n2021 Ford F-150: Registration expires on Dec 20, 2026 (in 12 days)",
-  "url": "https://garage.example.com/vehicles/1",
+  "url": "https://garage.example.com/g/1/vehicles/1",
   "alerts": [
     {
       "vehicle": { "id": 1, "key": "8c1f…", "name": "2021 Ford F-150" },
@@ -257,7 +280,7 @@ secret is set, `X-Garage-Signature: sha256=<hex HMAC-SHA256 of the raw body with
       "odometer": 10250,
       "distanceUnit": "mi",
       "text": "2021 Ford F-150: Oil change overdue (due at 10,000 mi; now 10,250 mi)",
-      "url": "https://garage.example.com/vehicles/1?tab=schedule"
+      "url": "https://garage.example.com/g/1/vehicles/1?tab=schedule"
     }
   ]
 }

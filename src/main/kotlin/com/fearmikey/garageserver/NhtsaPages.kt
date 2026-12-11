@@ -68,7 +68,7 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
             }
             RecallLookup.MissingInfo -> p("muted small") {
                 +"Add this vehicle's year, make and model"
-                if (ed != null) { +" ("; a("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}") { +"Edit vehicle" }; +")" }
+                if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
                 +" to check for recalls."
             }
             is RecallLookup.Failed -> {
@@ -140,7 +140,7 @@ private fun UL.recallItem(m: Nhtsa.Merged, ed: EditCtx?, units: Units, csrf: Str
         if (r.remedy.isNotBlank()) p("muted small") { +"Remedy: ${r.remedy}" }
         // The state is a recall_campaign_states record keyed by vehicle + campaign: posting the
         // edit form creates it or updates it in place, and phones get it on their next sync.
-        if (ed != null && csrf != null) form(action = "/sync/edit/recall_campaign_states/new", method = FormMethod.post, classes = "recall-state") {
+        if (ed != null && csrf != null) form(action = garageHref("/sync/edit/recall_campaign_states/new"), method = FormMethod.post, classes = "recall-state") {
             hiddenInput(name = "csrf") { value = csrf }
             hiddenInput(name = "vehicle") { value = ed.vehicleUuid }
             hiddenInput(name = "back") { value = ed.back }
@@ -168,7 +168,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
     } else {
         p {
             +"No VIN saved for this vehicle. Add a VIN"
-            if (ed != null) { +" ("; a("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}") { +"Edit vehicle" }; +")" }
+            if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
             +" to verify exact VIN recall status directly on NHTSA.gov."
         }
     }

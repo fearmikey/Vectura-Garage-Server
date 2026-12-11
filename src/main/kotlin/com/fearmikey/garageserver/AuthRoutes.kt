@@ -28,33 +28,36 @@ import java.io.PrintStream
 
 private val log = LoggerFactory.getLogger("GarageServer")
 
-/** Server-side state for sign-in: the auth store plus the short-lived in-memory parts. */
-class Account(val config: Config, val store: Store, val auth: AuthStore, val limiter: RateLimiter) {
+/** Server-side state for sign-in: the auth store (per user: [AuthStore.forUser]) plus the short-lived in-memory parts. */
+class Account(val config: Config, val instance: InstanceStore, val auth: AuthStore, val limiter: RateLimiter) {
     /** Sign-ins that passed the password and wait for the authenticator code (5 minutes). */
     val pendingLogins = ExpiringMap<PendingLogin>(5 * 60_000L)
 
     /** New recovery codes waiting to be shown/downloaded, keyed by the session's CSRF token (30 minutes). */
     val shownCodes = ExpiringMap<List<String>>(30 * 60_000L)
 
-    fun newSession(call: ApplicationCall, user: String): UserSession =
-        UserSession(user, Passwords.token(), System.currentTimeMillis()).also { call.sessions.set(it) }
+    /** A new session for [userId] (new CSRF token); the cookie holds only the user id. */
+    fun newSession(call: ApplicationCall, userId: Long): UserSession {
+        instance.recordLogin(userId)
+        return UserSession(instance.user(userId)?.username.orEmpty(), Passwords.token(), System.currentTimeMillis(), userId).also { call.sessions.set(it) }
+    }
 
     /** After the password step: either a full session, or the second step when two-step sign-in is on. */
-    suspend fun passwordAccepted(call: ApplicationCall, user: String) {
-        if (!auth.totpEnabled()) {
-            newSession(call, user)
+    suspend fun passwordAccepted(call: ApplicationCall, user: User) {
+        if (!auth.forUser(user.id).totpEnabled()) {
+            newSession(call, user.id)
             call.respondRedirect("/")
             return
         }
         val token = Passwords.token()
-        pendingLogins.put(token, PendingLogin(user))
+        pendingLogins.put(token, PendingLogin(user.id, user.username))
         call.response.cookies.append(mfaCookie(token, 300))
         call.respondRedirect("/login/totp")
     }
 
-    /** Signs out every session (and pending second steps): after a password reset or recovery. */
-    fun signOutEverywhere() {
-        auth.invalidateSessions()
+    /** Signs out every session of [userId] (and pending second steps): after a password reset or recovery. */
+    fun signOutEverywhere(userId: Long) {
+        auth.forUser(userId).invalidateSessions()
         pendingLogins.clear()
         shownCodes.clear()
     }
@@ -78,13 +81,16 @@ private fun pwError(pass: String, again: String?): String? = when {
 
 private fun settingsBack(msg: String, anchor: String, error: Boolean = false) = SettingsMenu.back(anchor, msg, error)
 
-fun Route.accountRoutes(
-    acc: Account,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-) {
-    val auth = acc.auth
-    val store = acc.store
+fun Route.accountRoutes(acc: Account) {
+    val instance = acc.instance
+    val limiter = acc.limiter
+    routeClass(RouteClass.SECRET_LINK) { secretLinkRoutes(acc) }
+    routeClass(RouteClass.USER) { securityRoutes(acc, instance, limiter) }
+}
+
+/** Public pages that need a secret: the pending sign-in cookie, a recovery code or a reset token. */
+private fun Route.secretLinkRoutes(acc: Account) {
+    val instance = acc.instance
     val limiter = acc.limiter
 
     // ------------------------------------------------------------ second sign-in step
@@ -101,6 +107,7 @@ fun Route.accountRoutes(
         val wait = keys.maxOf { limiter.blockedForSeconds(it) }
         if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { totpLoginPage("Too many attempts. Try again in $wait seconds.") }
         val code = call.receiveParameters()["code"].orEmpty().trim()
+        val auth = acc.auth.forUser(pending.userId)
         val factor = auth.acceptSecondFactor(code)
         if (factor == null) {
             keys.forEach(limiter::failure)
@@ -115,7 +122,7 @@ fun Route.accountRoutes(
         keys.forEach(limiter::success)
         acc.pendingLogins.remove(token)
         call.response.cookies.append(acc.mfaCookie("", 0))
-        acc.newSession(call, pending.user)
+        acc.newSession(call, pending.userId)
         if (factor == SecondFactor.RECOVERY_CODE) {
             log.info("Signed in with a recovery code ({} left)", auth.recoveryCodesLeft())
             return@post call.respondRedirect(settingsBack("You signed in with a recovery code. ${auth.recoveryCodesLeft()} of ${RecoveryCodes.COUNT} left.", "recovery-codes"))
@@ -126,7 +133,7 @@ fun Route.accountRoutes(
     // ------------------------------------------------------------ forgot password: recovery code
 
     get("/recover") {
-        if (!store.hasUser()) return@get call.respondRedirect("/setup")
+        if (!instance.hasUser()) return@get call.respondRedirect("/setup")
         call.respondHtml { recoverPage(null) }
     }
     post("/recover") {
@@ -139,15 +146,18 @@ fun Route.accountRoutes(
         val pass = p["password"].orEmpty()
         pwError(pass, p["password2"])?.let { return@post call.respondHtml(HttpStatusCode.BadRequest) { recoverPage(it) } }
         // Check the username first so a typo doesn't use up a code.
-        if (store.userHash(username) == null || !auth.consumeRecoveryCode(p["code"].orEmpty())) {
+        val user = instance.userByName(username)?.takeIf { it.active }
+        val auth = user?.let { acc.auth.forUser(it.id) }
+        if (user == null || auth == null || !auth.consumeRecoveryCode(p["code"].orEmpty())) {
             limiter.failure("login:$ip")
             return@post call.respondHtml(HttpStatusCode.Unauthorized) { recoverPage("Wrong username or recovery code.") }
         }
         limiter.success("login:$ip")
-        store.setUserPassword(username, pass)
-        acc.signOutEverywhere()
+        instance.setUserPassword(user.id, pass)
+        acc.signOutEverywhere(user.id)
+        instance.audit("password_recovered", user.id, user.username, ip = ip)
         log.warn("Password changed with a recovery code from {} ({} codes left); all sessions signed out", ip, auth.recoveryCodesLeft())
-        acc.newSession(call, username)
+        acc.newSession(call, user.id)
         call.respondRedirect(settingsBack("New password set. ${auth.recoveryCodesLeft()} of ${RecoveryCodes.COUNT} recovery codes left.", "recovery-codes"))
     }
 
@@ -155,8 +165,8 @@ fun Route.accountRoutes(
 
     get("/reset") {
         val token = call.request.queryParameters["token"].orEmpty()
-        val valid = auth.resetTokenValid(token)
-        call.respondHtml(if (valid) HttpStatusCode.OK else HttpStatusCode.NotFound) { resetPage(token, valid, auth.totpEnabled(), null) }
+        val auth = acc.auth.userForResetToken(token)
+        call.respondHtml(if (auth != null) HttpStatusCode.OK else HttpStatusCode.NotFound) { resetPage(token, auth != null, auth?.totpEnabled() == true, null) }
     }
     post("/reset") {
         val ip = call.request.local.remoteAddress
@@ -164,53 +174,61 @@ fun Route.accountRoutes(
         if (wait > 0) return@post call.respondText("Too many attempts. Try again in $wait seconds.", status = HttpStatusCode.TooManyRequests)
         val p = call.receiveParameters()
         val token = p["token"].orEmpty()
-        if (!auth.resetTokenValid(token)) {
+        val auth = acc.auth.userForResetToken(token)
+        if (auth == null) {
             limiter.failure("login:$ip")
             return@post call.respondHtml(HttpStatusCode.NotFound) { resetPage("", false, false, null) }
         }
         val pass = p["password"].orEmpty()
         pwError(pass, p["password2"])?.let { return@post call.respondHtml(HttpStatusCode.BadRequest) { resetPage(token, true, auth.totpEnabled(), it) } }
-        val username = store.adminUsername()
+        val username = auth.username()
         if (username == null || !auth.consumeResetToken(token)) return@post call.respondHtml(HttpStatusCode.NotFound) { resetPage("", false, false, null) }
-        store.setUserPassword(username, pass)
+        instance.setUserPassword(auth.userId, pass)
         val disableMfa = p["disable_mfa"] == "on" && auth.totpEnabled()
         if (disableMfa) auth.disableTotp()
-        acc.signOutEverywhere()
+        acc.signOutEverywhere(auth.userId)
+        instance.audit("password_reset", auth.userId, username, detail = if (disableMfa) "two-step turned off" else null, ip = ip)
         log.warn("Password reset link used from {}; two-step sign-in {}; all sessions signed out", ip, if (disableMfa) "turned off" else if (auth.totpEnabled()) "kept on" else "is off")
         call.respondRedirect("/login?done=reset")
     }
+}
 
+/** Signed-in pages: recovery codes shown once, new codes, two-step sign-in setup. */
+private fun Route.securityRoutes(acc: Account, instance: InstanceStore, limiter: RateLimiter) {
     // ------------------------------------------------------------ recovery codes, shown once
 
     get("/account/recovery-codes") {
-        val s = call.user() ?: return@get
+        val s = call.auth() ?: return@get
+        val auth = acc.auth.forUser(s.userId)
         val next = if (call.request.queryParameters["next"] == "setup") "setup" else "settings"
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondHtml { recoveryCodesPage(s, acc.shownCodes.get(s.csrf), auth.recoveryCodesLeft(), next) }
     }
     get("/account/recovery-codes.txt") {
-        val s = call.user() ?: return@get
+        val s = call.auth() ?: return@get
         val codes = acc.shownCodes.get(s.csrf) ?: return@get call.respondText("These codes were already shown. Create new ones in Settings.", status = HttpStatusCode.NotFound)
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"garage-server-recovery-codes.txt\"")
-        val created = java.time.ZonedDateTime.now(AppSettings(store).zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z"))
+        val zone = instance.userSetting(s.userId, AppSettings.TIME_ZONE)?.value?.let { runCatching { java.time.ZoneId.of(it) }.getOrNull() } ?: AppSettings.defaultZone()
+        val created = java.time.ZonedDateTime.now(zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z"))
         call.respondText(RecoveryCodes.textFile(codes, s.user, created), ContentType.Text.Plain)
     }
     post("/account/recovery-codes/done") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         acc.shownCodes.remove(s.csrf)
-        call.respondRedirect(if (p["next"] == "setup") "/status" else settingsBack("Recovery codes saved.", "recovery-codes"))
+        call.respondRedirect(if (p["next"] == "setup") s.g("/status") else settingsBack("Recovery codes saved.", "recovery-codes"))
     }
     post("/settings/recovery-codes") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val auth = acc.auth.forUser(s.userId)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val key = "password:${s.user}"
         val wait = limiter.blockedForSeconds(key)
         if (wait > 0) return@post call.respondRedirect(settingsBack("Too many attempts. Try again in $wait seconds.", "recovery-codes", true))
-        if (!store.checkUser(s.user, p["rc_password"].orEmpty())) {
+        if (instance.checkUser(s.user, p["rc_password"].orEmpty()) == null) {
             limiter.failure(key)
             return@post call.respondRedirect(settingsBack("The current password is wrong.", "recovery-codes", true))
         }
@@ -223,27 +241,30 @@ fun Route.accountRoutes(
     // ------------------------------------------------------------ two-step sign-in setup
 
     post("/settings/two-step/start") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val auth = acc.auth.forUser(s.userId)
         if (!call.checkCsrf(s, call.receiveParameters()["csrf"])) return@post
         if (auth.totpEnabled()) return@post call.respondRedirect(settingsBack("Two-step sign-in is already on.", "two-step"))
         auth.startTotpSetup()
         call.respondRedirect("/settings/two-step")
     }
     get("/settings/two-step") {
-        val s = call.user() ?: return@get
+        val s = call.auth() ?: return@get
+        val auth = acc.auth.forUser(s.userId)
         val secret = auth.pendingTotpSecret()
         if (auth.totpEnabled() || secret == null) return@get call.respondRedirect(SettingsMenu.cardUrl("two-step"))
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondHtml { totpSetupPage(s, secret, Totp.uri(secret, s.user), call.request.queryParameters["error"]?.let(::setupError)) }
     }
     post("/settings/two-step/confirm") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val auth = acc.auth.forUser(s.userId)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         if (auth.pendingTotpSecret() == null) return@post call.respondRedirect(SettingsMenu.cardUrl("two-step"))
         val key = "password:${s.user}"
         if (limiter.blockedForSeconds(key) > 0) return@post call.respondRedirect("/settings/two-step?error=wait")
-        if (!store.checkUser(s.user, p["current_password"].orEmpty())) {
+        if (instance.checkUser(s.user, p["current_password"].orEmpty()) == null) {
             limiter.failure(key)
             return@post call.respondRedirect("/settings/two-step?error=password")
         }
@@ -256,19 +277,21 @@ fun Route.accountRoutes(
         call.respondRedirect(settingsBack("Two-step sign-in is on. Keep your recovery codes in case you lose your phone.", "two-step"))
     }
     post("/settings/two-step/cancel") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val auth = acc.auth.forUser(s.userId)
         if (!call.checkCsrf(s, call.receiveParameters()["csrf"])) return@post
         auth.cancelTotpSetup()
         call.respondRedirect(SettingsMenu.cardUrl("two-step"))
     }
     post("/settings/two-step/disable") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val auth = acc.auth.forUser(s.userId)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val key = "password:${s.user}"
         val wait = limiter.blockedForSeconds(key)
         if (wait > 0) return@post call.respondRedirect(settingsBack("Too many attempts. Try again in $wait seconds.", "two-step", true))
-        if (!store.checkUser(s.user, p["off_password"].orEmpty())) {
+        if (instance.checkUser(s.user, p["off_password"].orEmpty()) == null) {
             limiter.failure(key)
             return@post call.respondRedirect(settingsBack("The current password is wrong.", "two-step", true))
         }
@@ -299,8 +322,14 @@ fun resetPasswordCommand(config: Config, out: PrintStream = System.out, nowMs: L
         out.println("No server.db in ${config.dataDir.absolutePath}. Set GARAGE_DATA_DIR to the server's data folder.")
         return 1
     }
-    AuthStore(config.serverDb).use { auth ->
-        val user = runCatching { auth.adminUsername() }.getOrNull()
+    // Before the first start of this version the data folder is still in the old layout (Migration.kt).
+    if (LayoutMigration.pending(config)) {
+        out.println("Start the server once so it can finish its upgrade, then run this again.")
+        return 1
+    }
+    val first = InstanceStore(config.serverDb).use { it.firstUser() }
+    AuthStore(config.serverDb, first?.id ?: 1).use { auth ->
+        val user = first?.username
         if (user == null) {
             out.println("There is no account yet. Finish setup with the link in the server log.")
             return 1

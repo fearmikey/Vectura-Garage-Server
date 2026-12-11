@@ -259,7 +259,7 @@ class NhtsaTest {
     fun recallsTabAndVinDecodeEndToEnd() = testApplication {
         val fake = FakeNhtsa()
         application { garageServer(config, fake) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val token = run { createClient { followRedirects = false }.get("/"); store.setting("setup_token")!! }
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
         browser.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -272,20 +272,20 @@ class NhtsaTest {
         ))
         SyncMaterializer(config, store, s).rebuildNow()
         val vid = s.idMap("vehicles").getValue("v1")
-        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/sync").bodyAsText())!!.groupValues[1]
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/g/1/sync").bodyAsText())!!.groupValues[1]
 
         // Off by default: the setting is unchecked, and no page contacts NHTSA.
         val server = browser.get("/settings/server").bodyAsText()
         assertTrue("id=\"online-lookups\"" in server && "Online lookups (NHTSA)" in server, server)
         assertFalse(Regex("name=\"nhtsa_lookups\"[^>]*checked").containsMatchIn(server))
         assertTrue("year, make and model are sent to api.nhtsa.gov" in server)
-        val offTab = browser.get("/vehicles/$vid?tab=recalls").bodyAsText()
+        val offTab = browser.get("/g/1/vehicles/$vid?tab=recalls").bodyAsText()
         assertTrue("14V054000" in offTab && "Settings › Server › Online lookups" in offTab, offTab)
         assertFalse("17V425000" in offTab)
-        val offForm = browser.get("/sync/edit/vehicles/v1").bodyAsText()
+        val offForm = browser.get("/g/1/sync/edit/vehicles/v1").bodyAsText()
         assertFalse("name=\"decode_vin\"" in offForm)
         assertTrue("VIN decoding is off." in offForm)
-        val refused = browser.submitForm("/sync/edit/vehicles/v1", parameters { append("csrf", csrf); append("vin", "1HGCM82633A004352"); append("decode_vin", "1") }).bodyAsText()
+        val refused = browser.submitForm("/g/1/sync/edit/vehicles/v1", parameters { append("csrf", csrf); append("vin", "1HGCM82633A004352"); append("decode_vin", "1") }).bodyAsText()
         assertTrue("Online lookups are off." in refused)
         assertEquals(0, fake.calls.get())
 
@@ -295,40 +295,40 @@ class NhtsaTest {
         assertEquals("true", store.setting(Nhtsa.SETTING))
         assertTrue("NHTSA lookups on" in browser.get("/settings").bodyAsText())
         // Other tabs still don't look anything up.
-        browser.get("/vehicles/$vid")
+        browser.get("/g/1/vehicles/$vid")
         assertEquals(0, fake.calls.get())
 
         // Recalls tab: NHTSA's campaigns with the saved states, a status form per campaign, the VIN link.
-        val tab = browser.get("/vehicles/$vid?tab=recalls").bodyAsText()
+        val tab = browser.get("/g/1/vehicles/$vid?tab=recalls").bodyAsText()
         assertEquals(1, fake.calls.get())
         assertTrue("Campaign #17V425000" in tab && "STRUCTURE:BODY:HOOD:HINGE AND ATTACHMENTS" in tab, tab)
         assertTrue("Consequence: If the hood scoop detaches" in tab && "Remedy: SET will notify owners" in tab)
         assertTrue("General safety recalls applicable to 2012 Toyota Tacoma:" in tab)
         assertTrue("Not Affected" in tab) // 14V054000's saved state
-        assertTrue("action=\"/sync/edit/recall_campaign_states/new\"" in tab && "Serviced / Completed" in tab)
+        assertTrue("action=\"/g/1/sync/edit/recall_campaign_states/new\"" in tab && "Serviced / Completed" in tab)
         assertTrue("https://www.nhtsa.gov/recalls?vin=5TFJX4GN1CX000001" in tab && "Check VIN on NHTSA.gov" in tab)
         assertFalse("style=" in tab)
-        browser.get("/vehicles/$vid?tab=recalls")
+        browser.get("/g/1/vehicles/$vid?tab=recalls")
         assertEquals(1, fake.calls.get()) // cached
 
         // Setting a state goes through the sync edit form, so it syncs to the phone.
-        val set = browser.submitForm("/sync/edit/recall_campaign_states/new", parameters {
+        val set = browser.submitForm("/g/1/sync/edit/recall_campaign_states/new", parameters {
             append("csrf", csrf); append("vehicle", "v1"); append("back", "/vehicles/$vid?tab=recalls"); append("campaignNumber", "17V425000"); append("state", "SERVICED")
         })
         assertEquals(HttpStatusCode.Found, set.status, set.bodyAsText())
         assertEquals("SERVICED", SyncStore(config.syncDb).get("recall_campaign_states", "v1/17V425000")!!.fields["state"]!!.jsonPrimitive.content)
-        browser.submitForm("/sync/edit/recall_campaign_states/new", parameters {
+        browser.submitForm("/g/1/sync/edit/recall_campaign_states/new", parameters {
             append("csrf", csrf); append("vehicle", "v1"); append("campaignNumber", "17V425000"); append("state", "OPEN")
         })
         assertEquals("OPEN", SyncStore(config.syncDb).get("recall_campaign_states", "v1/17V425000")!!.fields["state"]!!.jsonPrimitive.content)
         assertEquals(1, SyncStore(config.syncDb).live("recall_campaign_states").count { it.uuid == "v1/17V425000" })
 
         // Decode VIN on the vehicle form: fills the values and specs, saves nothing until Save.
-        val newForm = browser.get("/sync/edit/vehicles/new").bodyAsText()
+        val newForm = browser.get("/g/1/sync/edit/vehicles/new").bodyAsText()
         assertTrue("name=\"decode_vin\"" in newForm)
         // Enter in a field still saves: the first submit button in the form is a Save.
         assertTrue(newForm.indexOf("class=\"default-submit\"") in 0 until newForm.indexOf("name=\"decode_vin\""))
-        val decoded = browser.submitForm("/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("vin", "1hgcm82633a004352"); append("make", ""); append("model", ""); append("decode_vin", "1") })
+        val decoded = browser.submitForm("/g/1/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("vin", "1hgcm82633a004352"); append("make", ""); append("model", ""); append("decode_vin", "1") })
         assertEquals(HttpStatusCode.OK, decoded.status)
         val form = decoded.bodyAsText()
         assertTrue("value=\"HONDA\"" in form && "value=\"Accord\"" in form && "value=\"EX-V6\"" in form && "value=\"2003\"" in form, form)
@@ -339,7 +339,7 @@ class NhtsaTest {
         assertEquals(1, SyncStore(config.syncDb).live("vehicles").size)
         // Save: the vehicle and its specs from the VIN.
         val specFields = Regex("name=\"(spec_[A-Za-z]+)\" value=\"([^\"]*)\"").findAll(form).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        val created = browser.submitForm("/sync/edit/vehicles/new", parameters {
+        val created = browser.submitForm("/g/1/sync/edit/vehicles/new", parameters {
             append("csrf", csrf); append("vin", "1HGCM82633A004352"); append("year", "2003"); append("make", "HONDA"); append("model", "Accord"); append("trim", "EX-V6")
             append("vehicleType", "CAR"); append("drivetrain", "UNKNOWN"); append("spec_fuelType", "Gasoline")
             for ((k, v) in specFields) if (k != "spec_fuelType") append(k, v)
@@ -353,17 +353,17 @@ class NhtsaTest {
         assertEquals(honda.uuid, specs.vehicleUuid)
         // An invalid VIN is refused without a request.
         val before = fake.calls.get()
-        assertTrue("A VIN must be 17 characters (currently 5)." in browser.submitForm("/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("vin", "12345"); append("decode_vin", "1") }).bodyAsText())
+        assertTrue("A VIN must be 17 characters (currently 5)." in browser.submitForm("/g/1/sync/edit/vehicles/new", parameters { append("csrf", csrf); append("vin", "12345"); append("decode_vin", "1") }).bodyAsText())
         assertEquals(before, fake.calls.get())
         // The decode needs the CSRF token like any form.
-        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/sync/edit/vehicles/new", parameters { append("csrf", "bad"); append("vin", "1HGCM82633A004352"); append("decode_vin", "1") }).status)
+        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/g/1/sync/edit/vehicles/new", parameters { append("csrf", "bad"); append("vin", "1HGCM82633A004352"); append("decode_vin", "1") }).status)
 
         // Offline: the page still renders and says why.
         fake.offline = true
         s.push("phone-aaaa", "batch-0002", listOf(IncomingRecord("vehicles", "v2", 900, null, 0, f("year" to 2015, "make" to "Ford", "model" to "Focus", "trim" to "", "vin" to ""))))
         SyncMaterializer(config, store, s).rebuildNow()
         val v2 = SyncStore(config.syncDb).idMap("vehicles").getValue("v2")
-        val offline = browser.get("/vehicles/$v2?tab=recalls")
+        val offline = browser.get("/g/1/vehicles/$v2?tab=recalls")
         assertEquals(HttpStatusCode.OK, offline.status)
         val offlineHtml = offline.bodyAsText()
         assertTrue("Check your internet connection." in offlineHtml && "No VIN saved for this vehicle." in offlineHtml, offlineHtml)
@@ -372,7 +372,7 @@ class NhtsaTest {
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "online-lookups") })
         assertNull(store.setting(Nhtsa.SETTING))
         val calls = fake.calls.get()
-        browser.get("/vehicles/$vid?tab=recalls")
+        browser.get("/g/1/vehicles/$vid?tab=recalls")
         assertEquals(calls, fake.calls.get())
     }
 }

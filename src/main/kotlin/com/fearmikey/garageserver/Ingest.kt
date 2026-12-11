@@ -25,14 +25,17 @@ sealed interface IngestResult {
  * Validates a Garage backup ZIP (garage.db + images/) and keeps it as a read-only snapshot.
  * All ingests (WebDAV, watched folder, manual upload) go through [ingest], one at a time.
  */
-class Ingestor(private val config: Config, private val store: Store, private val onAppearance: (AppAppearance) -> Unit = {}) {
+class Ingestor(private val config: Config, private val paths: GaragePaths, private val store: Store, private val onAppearance: (AppAppearance) -> Unit = {}) {
     private val log = LoggerFactory.getLogger(Ingestor::class.java)
     private val mutex = Mutex()
 
+    /** An ingest is running (the registry doesn't close a busy garage). */
+    val busy: Boolean get() = mutex.isLocked
+
     /** Copies [input] to a temp file (enforcing the size limit), then ingests it. */
     suspend fun ingestStream(input: InputStream, source: String): IngestResult {
-        config.tmpDir.mkdirs()
-        val tmp = File.createTempFile("upload-", ".zip", config.tmpDir)
+        paths.tmpDir.mkdirs()
+        val tmp = File.createTempFile("upload-", ".zip", paths.tmpDir)
         try {
             tmp.outputStream().use { out ->
                 val buf = ByteArray(64 * 1024)
@@ -66,7 +69,7 @@ class Ingestor(private val config: Config, private val store: Store, private val
 
         val received = System.currentTimeMillis()
         val dirName = "s$received"
-        val target = File(config.snapshotsDir, "$dirName.partial")
+        val target = File(paths.snapshotsDir, "$dirName.partial")
         target.deleteRecursively()
         target.mkdirs()
         try {
@@ -82,9 +85,9 @@ class Ingestor(private val config: Config, private val store: Store, private val
             // The app's colors (optional, newer apps): the web pages follow them (Theme.kt).
             val appearance = File(target, APPEARANCE_NAME).takeIf { it.isFile && it.length() <= AppAppearance.MAX_BYTES }
                 ?.let { AppAppearance.parse(it.readText(), received, source) }
-            val final = File(config.snapshotsDir, dirName)
+            val final = File(paths.snapshotsDir, dirName)
             require(target.renameTo(final)) { "could not store the snapshot" }
-            zipFile.copyTo(config.latestZip, overwrite = true)
+            zipFile.copyTo(paths.latestZip, overwrite = true)
             val snap = Snapshot(0, received, source, version, zipFile.length(), sha, dirName)
             val id = store.addSnapshot(snap)
             // Once two-way sync is live, the dashboard shows the sync store; backups stay as history.
@@ -147,7 +150,7 @@ class Ingestor(private val config: Config, private val store: Store, private val
     private fun prune() {
         val current = store.currentSnapshotId()
         store.snapshots().drop(config.keepSnapshots).filter { it.id != current }.forEach { s ->
-            File(config.snapshotsDir, s.dir).deleteRecursively()
+            paths.snapshotDir(s.dir).deleteRecursively()
             store.deleteSnapshot(s.id)
         }
     }

@@ -33,7 +33,7 @@ class GarageServerTest {
 
     @Test
     fun acceptsBackupAndReadsIt() = runBlocking {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val r = Ingestor(config, store).ingestFile(zip(), "Test")
         assertIs<IngestResult.Accepted>(r)
         assertEquals(39, r.snapshot.schemaVersion)
@@ -51,7 +51,7 @@ class GarageServerTest {
 
     @Test
     fun readsOlderSchemaWithSingleReceipt() = runBlocking {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val r = Ingestor(config, store).ingestFile(zip(version = 38), "Test")
         assertIs<IngestResult.Accepted>(r)
         GarageData(File(config.snapshotsDir, r.snapshot.dir)).use { d ->
@@ -74,7 +74,7 @@ class GarageServerTest {
 
     @Test
     fun rejectsUnsafeAndInvalidZips() = runBlocking {
-        val ing = Ingestor(config, Store(config.serverDb))
+        val ing = Ingestor(config, TestStore(config))
         assertIs<IngestResult.Rejected>(ing.ingestFile(zip("evil.zip", extra = mapOf("../evil.txt" to byteArrayOf(1))), "Test"))
         assertIs<IngestResult.Rejected>(ing.ingestFile(zip("nodb.zip", includeDb = false), "Test"))
         val notZip = File(dir, "x.zip").apply { writeText("hello") }
@@ -84,7 +84,7 @@ class GarageServerTest {
 
     @Test
     fun sameBackupTwiceIsUnchangedAndOldSnapshotsArePruned() = runBlocking {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val ing = Ingestor(config, store)
         val b = zip()
         assertIs<IngestResult.Accepted>(ing.ingestFile(b, "Test"))
@@ -149,7 +149,7 @@ class GarageServerTest {
     @Test
     fun setupLoginAndWebDavFlow() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
 
         // Everything redirects to setup until an account exists; a wrong token is refused.
@@ -170,35 +170,35 @@ class GarageServerTest {
         assertEquals(1, store.snapshots().size)
 
         // Pages need a session.
-        assertEquals("/login", client.get("/vehicles/1").headers["Location"])
-        assertEquals("/login", client.get("/files/car.jpg").headers["Location"])
+        assertEquals("/login", client.get("/g/1/vehicles/1").headers["Location"])
+        assertEquals("/login", client.get("/g/1/files/car.jpg").headers["Location"])
 
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val home = browser.get("/").bodyAsText()
+        val home = browser.get("/g/1/").bodyAsText()
         assertTrue("2021 Ford F-150 XLT" in home, home)
-        val vehicle = browser.get("/vehicles/1").bodyAsText()
+        val vehicle = browser.get("/g/1/vehicles/1").bodyAsText()
         assertTrue("Oil change" in vehicle && "invoice.pdf" in vehicle && "20.0 mpg" in vehicle, vehicle)
-        val serviceTab = browser.get("/vehicles/1?tab=service&q=synthetic").bodyAsText()
+        val serviceTab = browser.get("/g/1/vehicles/1?tab=service&q=synthetic").bodyAsText()
         assertTrue("Oil change" in serviceTab && "Fluids" in serviceTab, serviceTab)
-        assertTrue("Nothing matches" in browser.get("/vehicles/1?tab=service&q=brakes").bodyAsText())
-        assertTrue("Fill-ups" in browser.get("/vehicles/1?tab=fuel").bodyAsText())
+        assertTrue("Nothing matches" in browser.get("/g/1/vehicles/1?tab=service&q=brakes").bodyAsText())
+        assertTrue("Fill-ups" in browser.get("/g/1/vehicles/1?tab=fuel").bodyAsText())
         val tabs = mapOf(
             "schedule" to "Custom intervals", "expenses" to "Where the money goes", "specs" to "Specifications",
             "mods" to "Leveling kit", "documents" to "Extended warranty", "recalls" to "23V-000", "notes" to "Jack points",
         )
         for ((tab, text) in tabs) {
-            val page = browser.get("/vehicles/1?tab=$tab").bodyAsText()
+            val page = browser.get("/g/1/vehicles/1?tab=$tab").bodyAsText()
             assertTrue(text in page, "tab $tab: $text missing")
         }
         // Old links to the dates tab land on documents.
-        assertTrue("Extended warranty" in browser.get("/vehicles/1?tab=dates").bodyAsText())
+        assertTrue("Extended warranty" in browser.get("/g/1/vehicles/1?tab=dates").bodyAsText())
         assertEquals(HttpStatusCode.OK, browser.get("/static/app.css").status)
         assertEquals(HttpStatusCode.OK, browser.get("/static/app.js").status)
         val login = client.get("/login").bodyAsText()
         assertTrue("class=\"eye\"" in login && "data-target=\"pw-password\"" in login, login)
-        assertEquals(HttpStatusCode.OK, browser.get("/files/r1.pdf").status)
-        assertEquals(HttpStatusCode.NotFound, browser.get("/files/..%2Fserver.db").status)
-        assertTrue("Oil change" in browser.get("/export/service.csv").bodyAsText())
+        assertEquals(HttpStatusCode.OK, browser.get("/g/1/files/r1.pdf").status)
+        assertEquals(HttpStatusCode.NotFound, browser.get("/g/1/files/..%2Fserver.db").status)
+        assertTrue("Oil change" in browser.get("/g/1/export/service.csv").bodyAsText())
     }
 }

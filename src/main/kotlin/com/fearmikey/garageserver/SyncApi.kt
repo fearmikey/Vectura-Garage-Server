@@ -44,14 +44,16 @@ internal val FILE_NAME_RE = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 private val SHA_RE = Regex("[0-9a-f]{64}")
 
 /**
- * `/api/sync/v1`: the Garage app's two-way sync. HTTP Basic with the server username and an app
- * password (as `/dav/`); every call names its device in `X-Garage-Device`.
+ * `/api/sync/v1`: the Garage app's two-way sync. HTTP Basic with the username and an app password
+ * (as `/dav/`); the request works on the garage the app password is bound to. Every call names its
+ * device in `X-Garage-Device`.
  */
-fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer: SyncMaterializer, config: Config, limiter: RateLimiter, theme: ThemeService? = null) {
-    val auth = SyncAuth(store)
+fun Route.syncApi(app: Application, limiter: RateLimiter) {
+    val auth = SyncAuth(app.web)
     route("/api/sync/v1") {
         get("/info") {
-            if (!call.syncAuthorized(auth, limiter)) return@get
+            val t = call.syncAuthorized(auth, limiter) ?: return@get
+            val sync = t.ctx.sync
             call.respondJson(
                 buildJsonObject {
                     put("apiVersion", SYNC_API_VERSION)
@@ -71,28 +73,32 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
 
         // The app's colors (appearance.json, docs/SYNC-DESIGN.md "Appearance"): the web pages follow them.
         put("/appearance") {
-            if (!call.syncAuthorized(auth, limiter)) return@put
+            val t = call.syncAuthorized(auth, limiter) ?: return@put
+            val sync = t.ctx.sync
             call.device(sync) ?: return@put
             val text = readLimited(call.receiveStream(), AppAppearance.MAX_BYTES.toLong())
                 ?: return@put call.respondText("appearance.json is larger than ${AppAppearance.MAX_BYTES / 1024} KB.", status = HttpStatusCode.PayloadTooLarge)
             val a = AppAppearance.parse(text, System.currentTimeMillis(), "Sync")
                 ?: return@put call.respondText("Not a valid appearance.json (both schemes need every accent role as #RRGGBB).", status = HttpStatusCode.BadRequest)
-            val stored = theme?.offer(a) ?: false
+            val stored = app.web.registry.theme(t.binding.userId, t.ctx.id).offer(a)
             call.respondJson(buildJsonObject { put("stored", stored) })
         }
 
         // Settings shared with the app, per key last writer wins (docs/SYNC-DESIGN.md "Settings").
         get("/settings") {
-            if (!call.syncAuthorized(auth, limiter)) return@get
+            val t = call.syncAuthorized(auth, limiter) ?: return@get
+            val store = t.settings
             call.respondJson(SettingsSync.response(store.sharedSettings()))
         }
         put("/settings") {
-            if (!call.syncAuthorized(auth, limiter)) return@put
+            val t = call.syncAuthorized(auth, limiter) ?: return@put
+            val sync = t.ctx.sync
+            val store = t.settings
             val body = call.readJson() ?: return@put
             val incoming = body["settings"] as? JsonObject
                 ?: return@put call.respondText("Expected {\"settings\": {...}}.", status = HttpStatusCode.BadRequest)
             if (incoming.size > MAX_SETTINGS) return@put call.respondText("At most $MAX_SETTINGS settings per request.", status = HttpStatusCode.PayloadTooLarge)
-            val merged = synchronized(store) {
+            val merged = synchronized(t.ctx) {
                 val m = SettingsSync.merge(store.sharedSettings(), incoming, System.currentTimeMillis())
                 store.putSharedSettings(m.changes)
                 m
@@ -102,7 +108,9 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         }
 
         post("/push") {
-            if (!call.syncAuthorized(auth, limiter)) return@post
+            val t = call.syncAuthorized(auth, limiter) ?: return@post
+            val sync = t.ctx.sync
+            val materializer = t.ctx.materializer
             val device = call.device(sync) ?: return@post
             val body = call.readJson() ?: return@post
             val batchId = (body["batchId"] as? JsonPrimitive)?.content?.takeIf { it.length in 8..64 }
@@ -147,7 +155,8 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         }
 
         get("/changes") {
-            if (!call.syncAuthorized(auth, limiter)) return@get
+            val t = call.syncAuthorized(auth, limiter) ?: return@get
+            val sync = t.ctx.sync
             val device = call.device(sync) ?: return@get
             val since = call.request.queryParameters["since"]?.toLongOrNull() ?: 0
             val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 500).coerceIn(1, 1000)
@@ -165,7 +174,8 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         // First-sync merge help: which of the device's own records already exist on the server
         // under another uuid. The app reuses the server's uuid instead of pushing a duplicate.
         post("/match") {
-            if (!call.syncAuthorized(auth, limiter)) return@post
+            val t = call.syncAuthorized(auth, limiter) ?: return@post
+            val sync = t.ctx.sync
             call.device(sync) ?: return@post
             val body = call.readJson() ?: return@post
             val raw = (body["records"] as? JsonArray).orEmpty()
@@ -188,7 +198,8 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         }
 
         get("/conflicts") {
-            if (!call.syncAuthorized(auth, limiter)) return@get
+            val t = call.syncAuthorized(auth, limiter) ?: return@get
+            val sync = t.ctx.sync
             val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 100).coerceIn(1, 500)
             val names = sync.devices().associate { it.id to it.name }
             call.respondJson(
@@ -218,32 +229,37 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         }
 
         post("/files/missing") {
-            if (!call.syncAuthorized(auth, limiter)) return@post
+            val t = call.syncAuthorized(auth, limiter) ?: return@post
+            val sync = t.ctx.sync
+            val paths = t.ctx.paths
             val body = call.readJson() ?: return@post
             val wanted = (body["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             val missing = wanted.mapNotNull { f ->
                 val name = f.str("name")?.takeIf { FILE_NAME_RE.matches(it) } ?: return@mapNotNull null
                 val sha = f.str("sha256")?.lowercase()?.takeIf { SHA_RE.matches(it) } ?: return@mapNotNull null
                 val known = sync.file(name)
-                name.takeIf { known == null || known.sha256 != sha || !config.blobFile(sha).isFile }
+                name.takeIf { known == null || known.sha256 != sha || !paths.blobFile(sha).isFile }
             }
             call.respondJson(buildJsonObject { put("missing", buildJsonArray { missing.forEach { add(JsonPrimitive(it)) } }) })
         }
 
         put("/files/{name}") {
-            if (!call.syncAuthorized(auth, limiter)) return@put
+            val t = call.syncAuthorized(auth, limiter) ?: return@put
+            val sync = t.ctx.sync
+            val materializer = t.ctx.materializer
+            val paths = t.ctx.paths
             val name = call.parameters["name"].orEmpty()
             val sha = call.request.header("X-Content-SHA256")?.lowercase()
             if (!FILE_NAME_RE.matches(name) || sha == null || !SHA_RE.matches(sha)) {
                 return@put call.respondText("A valid file name and X-Content-SHA256 header are required.", status = HttpStatusCode.BadRequest)
             }
-            config.tmpDir.mkdirs()
-            val tmp = File.createTempFile("blob-", ".part", config.tmpDir)
+            paths.tmpDir.mkdirs()
+            val tmp = File.createTempFile("blob-", ".part", paths.tmpDir)
             try {
                 val (size, actual) = copyHashing(call.receiveStream(), tmp, MAX_FILE_BYTES)
                     ?: return@put call.respondText("Files are limited to ${MAX_FILE_BYTES / 1024 / 1024} MB.", status = HttpStatusCode.PayloadTooLarge)
                 if (actual != sha) return@put call.respondText("The file's SHA-256 doesn't match.", status = HttpStatusCode.UnprocessableEntity)
-                val blob = config.blobFile(sha)
+                val blob = paths.blobFile(sha)
                 if (!blob.isFile) {
                     blob.parentFile.mkdirs()
                     if (!tmp.renameTo(blob)) tmp.copyTo(blob, overwrite = true)
@@ -257,9 +273,11 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
         }
 
         get("/files/{name}") {
-            if (!call.syncAuthorized(auth, limiter)) return@get
+            val t = call.syncAuthorized(auth, limiter) ?: return@get
+            val sync = t.ctx.sync
+            val paths = t.ctx.paths
             val f = sync.file(call.parameters["name"].orEmpty())
-            val blob = f?.let { config.blobFile(it.sha256) }
+            val blob = f?.let { runCatching { paths.blobFile(it.sha256) }.getOrNull() }
             if (blob == null || !blob.isFile) return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
             call.response.header("X-Content-SHA256", f.sha256)
             call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${f.name}\"")
@@ -268,43 +286,59 @@ fun Route.syncApi(app: Application, store: Store, sync: SyncStore, materializer:
     }
 }
 
-/** App-password check for the sync API, with a short cache so one sync doesn't run Argon2 ten times. */
-class SyncAuth(private val store: Store, private val ttlMs: Long = 120_000) {
-    private val cache = ConcurrentHashMap<String, Long>()
+/** What a sync request may touch: the app password's user and its bound garage. */
+class SyncTarget(val binding: AppPasswordBinding, val ctx: GarageContext, val settings: ScopedSettings)
 
-    fun check(header: String?): Boolean {
-        if (header == null || !header.startsWith("Basic ", ignoreCase = true)) return false
+/**
+ * App-password check for the sync API, with a short cache (header hash -> user and garage) so one
+ * sync doesn't run Argon2 ten times. The membership is checked on every request, and revoking an
+ * app password clears the cache ([clear]), so a revoked password stops working at once.
+ */
+class SyncAuth(private val web: Web, private val ttlMs: Long = 120_000) {
+    fun check(header: String?): AppPasswordBinding? {
+        if (header == null || !header.startsWith("Basic ", ignoreCase = true)) return null
         val key = sha256Hex(header.toByteArray())
         val now = System.currentTimeMillis()
-        cache[key]?.let { if (it > now) return true else cache.remove(key) }
-        val decoded = runCatching { String(Base64.getDecoder().decode(header.substring(6).trim()), Charsets.UTF_8) }.getOrNull() ?: return false
-        val user = decoded.substringBefore(':')
-        val pass = decoded.substringAfter(':', "")
-        val ok = user == store.adminUsername() && pass.isNotEmpty() && store.checkAppPassword(pass)
-        if (ok) {
+        val binding = cache[key]?.takeIf { it.second > now }?.first ?: run {
+            cache.remove(key)
+            val decoded = runCatching { String(Base64.getDecoder().decode(header.substring(6).trim()), Charsets.UTF_8) }.getOrNull() ?: return null
+            val b = web.instance.checkAppPassword(decoded.substringBefore(':'), decoded.substringAfter(':', "")) ?: return null
             if (cache.size > 1000) cache.clear()
-            cache[key] = now + ttlMs
+            cache[key] = b to now + ttlMs
+            b
         }
-        return ok
+        // Owner or editor of the bound garage, right now (section 8).
+        val m = web.instance.membership(binding.garageId, binding.userId)
+        if (m == null || !m.active || m.role < Role.EDITOR || web.instance.garage(binding.garageId)?.active != true || web.instance.user(binding.userId)?.active != true) return null
+        return binding
+    }
+
+    companion object {
+        private val cache = ConcurrentHashMap<String, Pair<AppPasswordBinding, Long>>()
+
+        /** Forget cached sign-ins (an app password was revoked). */
+        fun clear() = cache.clear()
     }
 }
 
-private suspend fun ApplicationCall.syncAuthorized(auth: SyncAuth, limiter: RateLimiter): Boolean {
+private suspend fun ApplicationCall.syncAuthorized(auth: SyncAuth, limiter: RateLimiter): SyncTarget? {
     val ip = request.local.remoteAddress
     val wait = limiter.blockedForSeconds("sync:$ip")
     if (wait > 0) {
         response.header(HttpHeaders.RetryAfter, wait.toString())
         respondText("Too many failed attempts. Try again later.", status = HttpStatusCode.TooManyRequests)
-        return false
+        return null
     }
-    if (!auth.check(request.header(HttpHeaders.Authorization))) {
+    val binding = auth.check(request.header(HttpHeaders.Authorization))
+    if (binding == null) {
         limiter.failure("sync:$ip")
         response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Garage Server\", charset=\"UTF-8\"")
         respondText("Sign in with your Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
-        return false
+        return null
     }
     limiter.success("sync:$ip")
-    return true
+    val w = application.web
+    return SyncTarget(binding, w.registry.context(binding.garageId), w.registry.settings(binding.userId, binding.garageId))
 }
 
 private suspend fun ApplicationCall.device(sync: SyncStore): String? {

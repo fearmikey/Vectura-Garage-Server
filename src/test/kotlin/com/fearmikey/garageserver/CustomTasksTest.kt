@@ -73,7 +73,7 @@ class CustomTasksTest {
 
     @Test
     fun schema42SnapshotHasTheCustomTasksTable() {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val s = SyncStore(config.syncDb)
         s.touchDevice("phone-aaaa", "Pixel", "1.7.0", 42)
         s.push(
@@ -98,7 +98,7 @@ class CustomTasksTest {
 
     @Test
     fun schema42BackupIsAccepted() {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val zip = File(dir, "b42.zip").also { Fixtures.backupZip(it, 42) }
         val r = kotlinx.coroutines.runBlocking { Ingestor(config, store).ingestFile(zip, "Test") }
         assertTrue(r is IngestResult.Accepted, r.toString())
@@ -108,7 +108,7 @@ class CustomTasksTest {
     @Test
     fun infoSettingsCardAndServiceFormOfferCustomTasks() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -120,9 +120,9 @@ class CustomTasksTest {
         // Before any sync: the card explains, no forms.
         val before = browser.get("/settings/vehicles").bodyAsText()
         assertTrue("id=\"custom-tasks\"" in before)
-        assertFalse("/settings/custom-tasks\"" in before)
+        assertFalse("/g/1/settings/custom-tasks\"" in before)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(before)!!.groupValues[1]
-        assertEquals(HttpStatusCode.Conflict, browser.submitForm("/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "x") }).status)
+        assertEquals(HttpStatusCode.Conflict, browser.submitForm("/g/1/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "x") }).status)
 
         // A phone syncs a vehicle, a service record and a custom task.
         val body = buildJsonObject {
@@ -140,33 +140,33 @@ class CustomTasksTest {
 
         val html = browser.get("/settings/vehicles").bodyAsText()
         assertTrue("Manual transmission flush" in html)
-        assertTrue("action=\"/settings/custom-tasks/t1\"" in html && "action=\"/settings/custom-tasks/t1/delete\"" in html)
+        assertTrue("action=\"/g/1/settings/custom-tasks/t1\"" in html && "action=\"/g/1/settings/custom-tasks/t1/delete\"" in html)
         assertFalse("style=" in html)
         assertTrue("href=\"/settings/vehicles\" class=\"side-link state active\" aria-current=\"page\"" in html, html)
 
         // CSRF is required.
-        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/settings/custom-tasks", parameters { append("csrf", "nope"); append("category", "FLUIDS"); append("name", "Clutch fluid") }).status)
-        val added = browser.submitForm("/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "Clutch fluid") })
+        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/g/1/settings/custom-tasks", parameters { append("csrf", "nope"); append("category", "FLUIDS"); append("name", "Clutch fluid") }).status)
+        val added = browser.submitForm("/g/1/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "Clutch fluid") })
         assertEquals(HttpStatusCode.Found, added.status)
         assertFalse("kind=error" in added.headers["Location"]!!)
         assertTrue(added.headers["Location"]!!.startsWith("/settings/vehicles?msg=") && added.headers["Location"]!!.endsWith("#custom-tasks"))
-        val dup = browser.submitForm("/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "clutch FLUID") })
+        val dup = browser.submitForm("/g/1/settings/custom-tasks", parameters { append("csrf", csrf); append("category", "FLUIDS"); append("name", "clutch FLUID") })
         assertTrue("kind=error" in dup.headers["Location"]!!)
 
-        assertFalse("kind=error" in browser.submitForm("/settings/custom-tasks/t1", parameters { append("csrf", csrf); append("name", "Manual gearbox oil") }).headers["Location"]!!)
+        assertFalse("kind=error" in browser.submitForm("/g/1/settings/custom-tasks/t1", parameters { append("csrf", csrf); append("name", "Manual gearbox oil") }).headers["Location"]!!)
         // Phones pull the rename as an edit of the same record.
         val changes = client.get("/api/sync/v1/changes?since=0") { basicAuth("mike", appPw); header("X-Garage-Device", "phone-aaaa-1111") }.bodyAsText()
         assertTrue("Manual gearbox oil" in changes && "Clutch fluid" in changes, changes)
 
         // The service form's Task field suggests them.
-        val form = browser.get("/sync/edit/maintenance_records/new?vehicle=v1").bodyAsText()
+        val form = browser.get("/g/1/sync/edit/maintenance_records/new?vehicle=v1").bodyAsText()
         assertTrue("<datalist id=\"f-taskName-list\">" in form, form)
         assertTrue("list=\"f-taskName-list\"" in form)
         assertTrue("value=\"Manual gearbox oil\"" in form && "Clutch fluid (Fluids)" in form)
         // Other forms don't.
-        assertFalse("<datalist" in browser.get("/sync/edit/fuel_records/new?vehicle=v1").bodyAsText())
+        assertFalse("<datalist" in browser.get("/g/1/sync/edit/fuel_records/new?vehicle=v1").bodyAsText())
 
-        assertFalse("kind=error" in browser.submitForm("/settings/custom-tasks/t1/delete", parameters { append("csrf", csrf) }).headers["Location"]!!)
+        assertFalse("kind=error" in browser.submitForm("/g/1/settings/custom-tasks/t1/delete", parameters { append("csrf", csrf) }).headers["Location"]!!)
         assertFalse("Manual gearbox oil" in browser.get("/settings/vehicles").bodyAsText())
     }
 }

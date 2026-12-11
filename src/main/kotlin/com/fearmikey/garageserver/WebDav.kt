@@ -17,18 +17,20 @@ import java.util.Base64
 /**
  * The smallest WebDAV endpoint the Garage app needs (WebDavBackupRepository):
  * `PROPFIND /dav/` to test the connection and `PUT /dav/garage-backup.zip` to upload.
- * Basic auth with the admin username and an app password. Nothing else is writable.
+ * Basic auth with the username and an app password; the request uses the garage the app password
+ * is bound to. Backups go into private garages only (docs/MULTI-USER-DESIGN.md section 8).
+ * Nothing else is writable.
  */
-fun Route.webDav(store: Store, ingestor: Ingestor, config: Config, limiter: RateLimiter) {
+fun Route.webDav(limiter: RateLimiter) {
     route("/dav") {
-        handle { call.handleDav(null, store, ingestor, config, limiter) }
+        handle { call.handleDav(null, limiter) }
         route("{name}") {
-            handle { call.handleDav(call.parameters["name"], store, ingestor, config, limiter) }
+            handle { call.handleDav(call.parameters["name"], limiter) }
         }
     }
 }
 
-private suspend fun ApplicationCall.handleDav(name: String?, store: Store, ingestor: Ingestor, config: Config, limiter: RateLimiter) {
+private suspend fun ApplicationCall.handleDav(name: String?, limiter: RateLimiter) {
     val method = request.httpMethod
     if (method == HttpMethod.Options) {
         response.header("DAV", "1")
@@ -42,13 +44,16 @@ private suspend fun ApplicationCall.handleDav(name: String?, store: Store, inges
         respondText("Too many failed attempts. Try again later.", status = HttpStatusCode.TooManyRequests)
         return
     }
-    if (!authorized(store)) {
+    val binding = authorized()
+    if (binding == null) {
         limiter.failure("dav:$ip")
         response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Garage Server\", charset=\"UTF-8\"")
         respondText("Sign in with your Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
         return
     }
     limiter.success("dav:$ip")
+    val ctx = web.registry.context(binding.garageId)
+    val latestZip = ctx.paths.latestZip
 
     val isBackup = name == BACKUP_FILE_NAME
     if (name != null && !isBackup) {
@@ -59,7 +64,7 @@ private suspend fun ApplicationCall.handleDav(name: String?, store: Store, inges
     when (method.value) {
         "PROPFIND" -> {
             val depth = request.headers["Depth"] ?: "1"
-            val latest = config.latestZip
+            val latest = latestZip
             val body = buildString {
                 append("""<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">""")
                 if (!isBackup) append(collectionResponse())
@@ -77,17 +82,21 @@ private suspend fun ApplicationCall.handleDav(name: String?, store: Store, inges
                 respondText("Upload to /dav/$BACKUP_FILE_NAME.", status = HttpStatusCode.MethodNotAllowed)
                 return
             }
-            val existed = config.latestZip.isFile
-            when (val r = ingestor.ingestStream(receiveStream(), "WebDAV")) {
+            if (web.instance.garage(ctx.id)?.kind != "private") {
+                respondText("Backups go to your private garage. Use Garage Server sync for household garages.", status = HttpStatusCode.Forbidden)
+                return
+            }
+            val existed = latestZip.isFile
+            when (val r = ctx.ingestor.ingestStream(receiveStream(), "WebDAV")) {
                 is IngestResult.Accepted, IngestResult.Unchanged ->
                     respondText("", status = if (existed) HttpStatusCode.NoContent else HttpStatusCode.Created)
                 is IngestResult.Rejected -> respondText(r.reason, status = HttpStatusCode.UnprocessableEntity)
             }
         }
         "GET", "HEAD" -> {
-            if (isBackup && config.latestZip.isFile) {
+            if (isBackup && latestZip.isFile) {
                 response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$BACKUP_FILE_NAME\"")
-                respondFile(config.latestZip)
+                respondFile(latestZip)
             } else {
                 respondText("Garage Server WebDAV endpoint. Point the Garage app's WebDAV setting here.", status = HttpStatusCode.OK)
             }
@@ -96,13 +105,16 @@ private suspend fun ApplicationCall.handleDav(name: String?, store: Store, inges
     }
 }
 
-private fun ApplicationCall.authorized(store: Store): Boolean {
-    val header = request.headers[HttpHeaders.Authorization] ?: return false
-    if (!header.startsWith("Basic ", ignoreCase = true)) return false
-    val decoded = runCatching { String(Base64.getDecoder().decode(header.substring(6).trim()), Charsets.UTF_8) }.getOrNull() ?: return false
-    val user = decoded.substringBefore(':')
-    val pass = decoded.substringAfter(':', "")
-    return user == store.adminUsername() && pass.isNotEmpty() && store.checkAppPassword(pass)
+/** The app password's user and bound garage, when that user is an active owner or editor of it now. */
+private fun ApplicationCall.authorized(): AppPasswordBinding? {
+    val header = request.headers[HttpHeaders.Authorization] ?: return null
+    if (!header.startsWith("Basic ", ignoreCase = true)) return null
+    val decoded = runCatching { String(Base64.getDecoder().decode(header.substring(6).trim()), Charsets.UTF_8) }.getOrNull() ?: return null
+    val instance = web.instance
+    val b = instance.checkAppPassword(decoded.substringBefore(':'), decoded.substringAfter(':', "")) ?: return null
+    val m = instance.membership(b.garageId, b.userId)
+    if (m == null || !m.active || m.role < Role.EDITOR || instance.garage(b.garageId)?.active != true) return null
+    return b
 }
 
 private fun collectionResponse() =

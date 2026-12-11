@@ -185,7 +185,7 @@ class NotificationsTest {
     @Test
     fun dedupeNotifiesEachStatusOnce() {
         val notes = NotificationStore(config.serverDb)
-        val service = NotificationService(Store(config.serverDb), notes, { null }, { null }, { units })
+        val service = NotificationService(TestStore(config), notes, { null }, { null }, { units })
         val a = Alert(1, "u1", "Car", Alert.Kind.MAINTENANCE, "Oil change", Alert.Status.DUE_SOON)
         val b = Alert(1, "u1", "Car", Alert.Kind.DOCUMENT, "Registration", Alert.Status.EXPIRING)
         assertEquals(listOf(a, b), service.fresh(listOf(a, b), notes.notified()))
@@ -219,7 +219,7 @@ class NotificationsTest {
 
     @Test
     fun checkSendsOnlyNewAlertsAndRetriesAfterFailure() {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val notes = NotificationStore(config.serverDb)
         var code = 200
         val (url, got) = capture { code }
@@ -398,7 +398,7 @@ class NotificationsTest {
     // ------------------------------------------------------------ routes
 
     private suspend fun ApplicationTestBuilder.signedIn(): Pair<io.ktor.client.HttpClient, String> {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         val token = run { client.get("/"); store.setting("setup_token")!! }
         client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -463,7 +463,7 @@ class NotificationsTest {
         assertTrue("https://ha.example.com/…" in p2)
 
         browser.submitForm("/settings/notifications/general", parameters { append("csrf", csrf); append("interval_hours", "12") })
-        assertEquals("12", Store(config.serverDb).setting(NotificationService.INTERVAL))
+        assertEquals("12", TestStore(config).setting(NotificationService.INTERVAL))
         assertTrue("kind=error" in browser.submitForm("/settings/notifications/general", parameters { append("csrf", csrf); append("interval_hours", "5") }).headers["Location"]!!)
         val checked = browser.submitForm("/settings/notifications/check", parameters { append("csrf", csrf) })
         assertTrue("No+channel+is+on" in checked.headers["Location"]!!, checked.headers["Location"])

@@ -131,7 +131,7 @@ class ThemeTest {
 
     @Test
     fun backupsCarryTheAppearanceAndOlderOnesDontOverrideNewer() = runBlocking {
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val theme = ThemeService(store) { emptyList() }
         val ingestor = Ingestor(config, store) { theme.offer(it) }
         assertIs<IngestResult.Accepted>(ingestor.ingestFile(zip("a.zip", appearanceJson(generatedAt = 2000)), "Upload"))
@@ -150,7 +150,7 @@ class ThemeTest {
     @Test
     fun syncEndpointThemeCssAndSettings() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         client.get("/") // starts the application
         val token = store.setting("setup_token")!!
@@ -194,7 +194,7 @@ class ThemeTest {
     @Test
     fun vehicleColorsFromTheSnapshotOnlyForSignedInPages() = testApplication {
         application { garageServer(config) }
-        val store = Store(config.serverDb)
+        val store = TestStore(config)
         val client = createClient { followRedirects = false }
         client.get("/")
         client.submitForm("/setup", parameters { append("token", store.setting("setup_token")!!); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
@@ -204,11 +204,11 @@ class ThemeTest {
         assertFalse("data-v" in client.get("/theme.css").bodyAsText())
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
-        val home = browser.get("/").bodyAsText()
+        val home = browser.get("/g/1/").bodyAsText()
         assertTrue("data-v=\"1\"" in home, home)
-        val href = Regex("""href="(/theme\.css\?v=[0-9a-f]+)"""").find(home)!!.groupValues[1]
+        val href = Regex("""href="(/g/1/theme\.css\?v=[0-9a-f]+)"""").find(home)!!.groupValues[1]
         assertTrue("[data-v=\"1\"]" in browser.get(href).bodyAsText())
-        assertTrue("data-v=\"1\"" in browser.get("/vehicles/1").bodyAsText())
+        assertTrue("data-v=\"1\"" in browser.get("/g/1/vehicles/1").bodyAsText())
     }
 
     /** A v40 backup (themeColor exists) with an optional appearance.json and a color on vehicle 1. */

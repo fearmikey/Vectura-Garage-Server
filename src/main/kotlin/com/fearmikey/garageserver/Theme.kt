@@ -287,7 +287,7 @@ internal object ThemeCss {
  * The current theme, rebuilt only when the accent setting, the app's appearance or the shown
  * snapshot (vehicle colors) changes. [vehicles] reads (id, themeColor) from the current snapshot.
  */
-class ThemeService(private val store: Store, private val vehicles: () -> List<Pair<Long, Int?>>) {
+class ThemeService(private val store: SettingsAccess, private val vehicles: () -> List<Pair<Long, Int?>>) {
     data class Theme(
         val accent: EffectiveAccent,
         val app: AppAppearance?,
@@ -343,7 +343,11 @@ class ThemeService(private val store: Store, private val vehicles: () -> List<Pa
         const val APPEARANCE_SETTING = "app_appearance"
         const val ACCENT_SETTING = "accent"
 
-        /** Set by the running server so the page shell can link the current `/theme.css`. */
-        @Volatile var active: ThemeService? = null
+        /**
+         * The accent of the pages nobody is signed in to yet (sign-in, setup, recovery): the
+         * first account's, as before accounts. Set by the running server; pages of a garage use
+         * the person's own theme ([GarageView.theme]).
+         */
+        @Volatile var signIn: (() -> Theme?)? = null
     }
 }

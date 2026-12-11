@@ -118,18 +118,12 @@ internal fun channelConfigFrom(kind: String, p: Parameters, old: ChannelRow): Pa
     return cfg to error
 }
 
-fun Route.notificationPages(
-    service: NotificationService,
-    config: Config,
-    units: () -> Units,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-) {
-    val notes = service.notes
+fun Route.notificationPages(serviceFor: (Long) -> NotificationService?, config: Config) {
     fun back(msg: String, anchor: String?, error: Boolean = false) =
         "/settings/notifications?msg=" + enc(msg) + (if (error) "&kind=error" else "") + (anchor?.let { "#$it" } ?: "")
 
     // Public like /static: browsers fetch the worker script and the manifest without the session cookie.
+    routeClass(RouteClass.PUBLIC) {
     get("/sw.js") {
         val js = NotificationService::class.java.getResource("/static/sw.js")!!.readText()
         call.response.header(HttpHeaders.CacheControl, "no-cache")
@@ -137,22 +131,30 @@ fun Route.notificationPages(
         call.respondText(js, ContentType.parse("text/javascript; charset=utf-8"))
     }
     get("/manifest.webmanifest") {
-        val t = runCatching { ThemeService.active?.current() }.getOrNull()
+        val t = runCatching { ThemeService.signIn?.invoke() }.getOrNull()
         val m = """{"name":"Garage Server","short_name":"Garage","id":"/","start_url":"/","scope":"/","display":"standalone",""" +
             """"background_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},"theme_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},""" +
             """"icons":[{"src":"/static/logo.png","sizes":"192x192","type":"image/png","purpose":"any"}]}"""
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respondText(m, ContentType.parse("application/manifest+json"))
     }
+    }
+
+    // Per person: their targets, browsers and check interval, for their private garage (docs/MULTI-USER-DESIGN.md section 11).
+    routeClass(RouteClass.USER) {
 
     get("/settings/notifications") {
-        val s = call.user() ?: return@get
+        val s = call.auth() ?: return@get
+        val service = serviceFor(s.userId) ?: return@get call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val q = call.request.queryParameters
-        call.respondHtml { notificationsPage(s, service, config, units(), q["msg"]?.take(300), q["kind"] == "error") }
+        call.respondHtml { notificationsPage(s, service, config, service.units(), q["msg"]?.take(300), q["kind"] == "error") }
     }
 
     post("/settings/notifications/general") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val h = p["interval_hours"]?.toIntOrNull()?.takeIf { it in NotificationService.INTERVALS }
@@ -162,7 +164,9 @@ fun Route.notificationPages(
     }
 
     post("/settings/notifications/check") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val r = withContext(Dispatchers.IO) { service.check() }
@@ -170,7 +174,9 @@ fun Route.notificationPages(
     }
 
     post("/settings/notifications/forget") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         notes.clearNotified()
@@ -179,12 +185,18 @@ fun Route.notificationPages(
 
     // Save one channel, or save and send a test (the form's second button posts to .../test).
     for (test in listOf(false, true)) post("/settings/notifications/{kind}" + if (test) "/test" else "") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val kind = call.parameters["kind"]?.takeIf { it in Channels.ALL } ?: return@post call.respondText("Unknown channel.", status = HttpStatusCode.NotFound)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
-        val (cfg, error) = channelConfigFrom(kind, p, notes.channel(kind))
+        val old = notes.channel(kind)
+        val (cfg, error) = channelConfigFrom(kind, p, old)
         if (error != null) return@post call.respondRedirect(back(error, kind, true))
+        // The mail server and the Web Push keys are the server's (docs/MULTI-USER-DESIGN.md section 11): admins only.
+        val serverKeys = NotificationStore.SERVER_KEYS[kind].orEmpty()
+        if (!s.isAdmin && serverKeys.any { cfg[it].orEmpty() != old.get(it) }) return@post call.respondRedirect(back("Only the server admin can change the mail server.", kind, true))
         val on = p["enabled"] == "on"
         notes.saveChannel(kind, on, cfg)
         if (kind == Channels.WEBPUSH && on) service.ensureVapidKeys()
@@ -195,7 +207,9 @@ fun Route.notificationPages(
 
     // Called by app.js after PushManager.subscribe(); form-encoded, with the CSRF token.
     post("/settings/notifications/webpush/subscribe") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val endpoint = p["endpoint"].orEmpty().trim()
@@ -210,11 +224,14 @@ fun Route.notificationPages(
     }
 
     post("/settings/notifications/webpush/{id}/delete") {
-        val s = call.user() ?: return@post
+        val s = call.auth() ?: return@post
+        val service = serviceFor(s.userId) ?: return@post call.respondText("Your account has no garage.", status = HttpStatusCode.NotFound)
+        val notes = service.notes
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         call.parameters["id"]?.toLongOrNull()?.let(notes::removeSubscription)
         call.respondRedirect(back("Browser removed.", Channels.WEBPUSH))
+    }
     }
 }
 

@@ -56,9 +56,9 @@ object NoticeText {
         } else "${sorted.size} Garage reminders"
         val vehicles = sorted.map { it.vehicleId }.distinct()
         val path = when {
-            vehicles.size != 1 -> "/"
+            vehicles.size != 1 -> sorted.firstOrNull()?.garageBase.orEmpty() + "/"
             sorted.map { it.kind }.distinct().size == 1 -> sorted.first().path
-            else -> "/vehicles/${vehicles.single()}"
+            else -> sorted.first().garageBase + "/vehicles/${vehicles.single()}"
         }
         return Notice(title, sorted.joinToString("\n") { line(it, units, now) }, sorted, path)
     }

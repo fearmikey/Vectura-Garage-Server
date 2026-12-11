@@ -199,7 +199,7 @@ val DATE_FORMATS: List<Pair<String, String>> = listOf(
 )
 
 /** Typed view of every setting, with the Garage app's defaults for anything not set. */
-class AppSettings(private val store: Store) {
+class AppSettings(private val store: SettingsAccess) {
     fun shared(s: SharedSetting): String = store.sharedSetting(s.key)?.value?.let(s::normalize) ?: s.default
     fun stamp(s: SharedSetting): Stamped? = store.sharedSetting(s.key)
 

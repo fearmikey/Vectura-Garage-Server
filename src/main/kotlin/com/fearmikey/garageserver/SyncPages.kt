@@ -53,53 +53,55 @@ import java.util.UUID
  * vehicles, service and fuel records (`/sync/edit`). Browser edits go into the sync store as the
  * `web` device and reach the phones on their next sync.
  */
-fun Route.syncPages(
-    app: Application,
-    store: Store,
-    sync: SyncStore,
-    materializer: SyncMaterializer,
-    units: () -> Units,
-    user: suspend ApplicationCall.() -> UserSession?,
-    checkCsrf: suspend ApplicationCall.(UserSession, String?) -> Boolean,
-) {
-    get("/sync") {
-        val s = call.user() ?: return@get
-        call.respondHtml { syncStatusPage(s, store, sync, units(), call.request.queryParameters["msg"]) }
+fun Route.syncPages(app: Application) {
+    routeClass(RouteClass.GARAGE_VIEWER) {
+        get("/sync") {
+            val g = call.garage(Role.VIEWER) ?: return@get
+            call.respondHtml { syncStatusPage(g.session, g.ctx.state, g.ctx.sync, g.units(), call.request.queryParameters["msg"]) }
+        }
     }
-    post("/sync/conflicts/{id}/restore") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        val r = call.parameters["id"]?.toLongOrNull()?.let(sync::restoreConflict)
-        if (r != null) materializer.requestRebuild(app)
-        call.respondRedirect("/sync?msg=" + enc(if (r != null) "Restored. Phones get it on their next sync." else "That entry no longer exists."))
+    routeClass(RouteClass.GARAGE_EDITOR) {
+        post("/sync/conflicts/{id}/restore") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val r = call.parameters["id"]?.toLongOrNull()?.let(g.ctx.sync::restoreConflict)
+            if (r != null) g.ctx.materializer.requestRebuild(app)
+            call.respondRedirect(s.g("/sync?msg=") + enc(if (r != null) "Restored. Phones get it on their next sync." else "That entry no longer exists."))
+        }
+        post("/sync/blocked/dismiss") {
+            val g = call.garage(Role.EDITOR) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            g.ctx.sync.dismissBlockedDelete()
+            call.respondRedirect(s.g("/sync"))
+        }
     }
-    post("/sync/devices/{id}/forget") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        call.parameters["id"]?.let(sync::forgetDevice)
-        call.respondRedirect("/sync?msg=" + enc("Device removed from the list. Revoke its app password to block it."))
-    }
-
-    post("/sync/blocked/dismiss") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        sync.dismissBlockedDelete()
-        call.respondRedirect("/sync")
-    }
-    post("/sync/duplicates/merge") {
-        val s = call.user() ?: return@post
-        val p = call.receiveParameters()
-        if (!call.checkCsrf(s, p["csrf"])) return@post
-        val entity = p["entity"].orEmpty()
-        val keep = p["keep"].orEmpty()
-        // Only a group the server itself sees as duplicates can be merged.
-        val group = Dedupe.groups(sync.allLive()).firstOrNull { it.entity == entity && it.keep.uuid == keep }
-        val n = group?.let { sync.mergeDuplicates(entity, keep, it.copies.map { c -> c.uuid }) } ?: 0
-        if (n > 0) withContext(Dispatchers.IO) { materializer.rebuildNow() }
-        call.respondRedirect("/sync?msg=" + enc(if (n > 0) "Removed $n duplicate${if (n == 1) "" else "s"}. Phones get it on their next sync." else "Those duplicates are already gone.") + "#duplicates")
+    routeClass(RouteClass.GARAGE_OWNER) {
+        post("/sync/devices/{id}/forget") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            call.parameters["id"]?.let(g.ctx.sync::forgetDevice)
+            call.respondRedirect(s.g("/sync?msg=") + enc("Device removed from the list. Revoke its app password to block it."))
+        }
+        post("/sync/duplicates/merge") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            val sync = g.ctx.sync
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val entity = p["entity"].orEmpty()
+            val keep = p["keep"].orEmpty()
+            // Only a group the server itself sees as duplicates can be merged.
+            val group = Dedupe.groups(sync.allLive()).firstOrNull { it.entity == entity && it.keep.uuid == keep }
+            val n = group?.let { sync.mergeDuplicates(entity, keep, it.copies.map { c -> c.uuid }) } ?: 0
+            if (n > 0) withContext(Dispatchers.IO) { g.ctx.materializer.rebuildNow() }
+            call.respondRedirect(s.g("/sync?msg=") + enc(if (n > 0) "Removed $n duplicate${if (n == 1) "" else "s"}. Phones get it on their next sync." else "Those duplicates are already gone.") + "#duplicates")
+        }
     }
 }
 
@@ -133,7 +135,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                 +("${deviceLabel(b.deviceId, devices.associate { it.id to it.name })} tried to delete ${b.deletes} of ${b.liveRecords} records ${ageWord(b.atMs)}. " +
                     "Nothing was deleted. If that was intended (for example you cleared the phone on purpose), confirm it in Garage's sync settings.")
             }
-            form(action = "/sync/blocked/dismiss", method = FormMethod.post, classes = "inline") {
+            form(action = garageHref("/sync/blocked/dismiss"), method = FormMethod.post, classes = "inline") {
                 hiddenInput(name = "csrf") { value = s.csrf }
                 button(classes = "btn text sm") { +"Dismiss" }
             }
@@ -160,7 +162,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                         +("${phones.size} device${if (phones.size == 1) "" else "s"} · ${units.dateTime(lastChange)}")
                     }
                 }
-                a("/sync/edit", classes = "btn tonal") { icon("edit", "icon sm"); +"Edit in the browser" }
+                a(garageHref("/sync/edit"), classes = "btn tonal") { icon("edit", "icon sm"); +"Edit in the browser" }
             }
             div("facts sync-facts") {
                 syncFact("Records", counts.values.sum().toString())
@@ -195,13 +197,13 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                                 +("Last push " + (d.lastPushMs?.let { ageWord(it) } ?: "never") + " · last pull " + (d.lastPullMs?.let { ageWord(it) } ?: "never"))
                             }
                         }
-                        form(action = "/sync/devices/${enc(d.id)}/forget", method = FormMethod.post, classes = "inline") {
+                        form(action = garageHref("/sync/devices/${enc(d.id)}/forget"), method = FormMethod.post, classes = "inline") {
                             hiddenInput(name = "csrf") { value = s.csrf }
                             button(classes = "btn text sm") { attributes["aria-label"] = "Forget ${deviceLabel(d.id, mapOf(d.id to d.name))}"; +"Forget" }
                         }
                     }
                 }
-                p("muted small") { +"Forgetting only clears the list entry. To block a phone, revoke its app password on "; a("/status#app-passwords") { +"Backups & settings" }; +"." }
+                p("muted small") { +"Forgetting only clears the list entry. To block a phone, revoke its app password on "; a(garageHref("/status#app-passwords")) { +"Backups & settings" }; +"." }
             }
             section("card") {
                 attributes["id"] = "records"
@@ -218,7 +220,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                 ol("steps") {
                     li {
                         strong { +"Create an app password" }
-                        p { +"On "; a("/status#app-passwords") { +"Backups & settings" }; +", one per phone. It can be revoked any time." }
+                        p { +"On "; a(garageHref("/status#app-passwords")) { +"Backups & settings" }; +", one per phone. It can be revoked any time." }
                     }
                     li {
                         strong { +"Turn on sync in Garage" }
@@ -247,7 +249,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                         +(listOfNotNull(g.vehicleUuid?.let { vehicles[it] }?.let { recordTitle("vehicles", it.fields) }, "${g.records.size} copies").joinToString(" · "))
                     }
                 }
-                form(action = "/sync/duplicates/merge", method = FormMethod.post, classes = "inline") {
+                form(action = garageHref("/sync/duplicates/merge"), method = FormMethod.post, classes = "inline") {
                     hiddenInput(name = "csrf") { value = s.csrf }
                     hiddenInput(name = "entity") { value = g.entity }
                     hiddenInput(name = "keep") { value = g.keep.uuid }
@@ -292,7 +294,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                         if (c.restoredMs != null) {
                             span("pill ok") { icon("check", "icon sm"); +"Restored ${units.dateTime(c.restoredMs)}" }
                         } else {
-                            form(action = "/sync/conflicts/${c.id}/restore", method = FormMethod.post, classes = "inline") {
+                            form(action = garageHref("/sync/conflicts/${c.id}/restore"), method = FormMethod.post, classes = "inline") {
                                 hiddenInput(name = "csrf") { value = s.csrf }
                                 button(classes = "btn tonal sm") { icon("history", "icon sm"); +"Restore the overwritten version" }
                             }

@@ -19,6 +19,8 @@ data class Alert(
     /** Due odometer in miles (how Garage stores distances). */
     val dueMiles: Double? = null,
     val odometerMiles: Double? = null,
+    /** The garage the vehicle is in; links then point into it (`/g/<id>/...`). */
+    val garageId: Long? = null,
 ) {
     enum class Kind(val wire: String) { MAINTENANCE("maintenance"), DOCUMENT("document") }
     enum class Status(val wire: String) { OVERDUE("overdue"), DUE_SOON("due_soon"), EXPIRED("expired"), EXPIRING("expiring") }
@@ -26,13 +28,16 @@ data class Alert(
     /** Identity for de-duplication: one notification per (item, status). */
     val key: String get() = "$vehicleKey|${kind.wire}|${item.lowercase()}"
 
+    /** `/g/<id>` for the garage, or "" (a path from before garages, redirected to the private garage). */
+    val garageBase: String get() = garageId?.let { "/g/$it" }.orEmpty()
+
     /** The vehicle tab that shows this item. */
-    val path: String get() = "/vehicles/$vehicleId?tab=" + if (kind == Kind.MAINTENANCE) "schedule" else "documents"
+    val path: String get() = "$garageBase/vehicles/$vehicleId?tab=" + if (kind == Kind.MAINTENANCE) "schedule" else "documents"
 }
 
 object Alerts {
     /** Every item that is overdue/due soon or expired/expiring in [d], using the Settings › Reminders windows. */
-    fun build(d: GarageData, units: Units, now: Long = System.currentTimeMillis()): List<Alert> = d.vehicles().flatMap { v ->
+    fun build(d: GarageData, units: Units, now: Long = System.currentTimeMillis(), garageId: Long? = null): List<Alert> = d.vehicles().flatMap { v ->
         val key = v.uuid ?: "id:${v.id}"
         // The app's built-in schedule plus custom intervals, minus ignored tasks (ScheduleData.kt),
         // like the app's ReminderCheckWorker.
@@ -48,6 +53,6 @@ object Alerts {
                 else -> null
             }
         }
-        maintenance + documents
+        (maintenance + documents).map { it.copy(garageId = garageId) }
     }.distinctBy { it.key }
 }
