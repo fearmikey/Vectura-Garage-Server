@@ -198,10 +198,11 @@ Reminders for service that is due or overdue and documents that expire, sent by 
 Every channel is **opt-in and off by default**; with all of them off the server still makes no
 outbound connection.
 
-- **What:** custom service intervals (overdue / due soon by distance or days) and document dates
-  (expired / expiring), computed by the same helpers as the pages (`Reminders.kt`:
-  `scheduleItems()` + `maintenanceStatus`, `dateClass`) with the Settings › Reminders windows, so a
-  message never disagrees with the dashboard.
+- **What:** service from the maintenance schedule (the app's built-in rules plus custom intervals,
+  minus ignored tasks; overdue / due soon by distance or days) and document dates (expired /
+  expiring), computed by the same helpers as the pages (`Reminders.kt` with `VehicleSchedule` from
+  `ScheduleData.kt`, `dateClass`) with the Settings › Reminders windows, so a message never
+  disagrees with the dashboard.
 - **When:** at startup, after the shown snapshot changes (backup upload, folder import, sync), and
   every 1/3/6/12/24 hours (default 6). One message per check, listing only what is new.
 - **Dedupe:** `notified_alerts(item_key, status)` in `server.db`. An item (vehicle + kind + name)

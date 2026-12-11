@@ -134,7 +134,7 @@ class NotificationsTest {
                 // Due soon by distance: last at 4,800 mi, every 600 mi -> 5,400; odometer 5,000 (within 500 mi).
                 st.executeUpdate("INSERT INTO custom_maintenance_rules(vehicleId,taskName,category,intervalMiles,isDeferrable) VALUES(1,'Air filter','FILTERS',600,0)")
                 st.executeUpdate("INSERT INTO maintenance_records(vehicleId,date,mileage,description,cost,category,taskName) VALUES(1,${now - 30 * day},4800,'',0,'FILTERS','Air filter')")
-                // Never done: no due point.
+                // Never done: next due at the first 30,000 mi multiple, far away.
                 st.executeUpdate("INSERT INTO custom_maintenance_rules(vehicleId,taskName,category,intervalMiles,isDeferrable) VALUES(1,'Coolant','FLUIDS',30000,0)")
                 st.executeUpdate("INSERT INTO vehicle_registration_insurance(vehicleId,registrationExpiration,insuranceExpiration,inspectionExpiration) VALUES(1,${now + 10 * day},${now - 2 * day},${now + 100 * day})")
                 st.executeUpdate("INSERT INTO custom_documents(vehicleId,title,expiration) VALUES(1,'Roadside plan',${now + 5 * day})")
@@ -147,19 +147,22 @@ class NotificationsTest {
     fun alertsMatchTheDashboardRules() {
         val alerts = GarageData(snapshotDir()).use { d -> Alerts.build(d, units, now) }
         val byItem = alerts.associate { it.item to it.status }
+        val mine = setOf("Tire rotation", "Air filter", "Coolant", "Oil change", "Registration", "Insurance", "Inspection", "Roadside plan")
         assertEquals(
             mapOf("Tire rotation" to Alert.Status.OVERDUE, "Air filter" to Alert.Status.DUE_SOON, "Registration" to Alert.Status.EXPIRING, "Insurance" to Alert.Status.EXPIRED, "Roadside plan" to Alert.Status.EXPIRING),
-            byItem,
+            byItem.filterKeys { it in mine },
         )
+        // Built-in schedule items notify too: the "Tire rotation" record also counts for "Rotation and Balance" (done in 2024).
+        assertEquals(Alert.Status.OVERDUE, byItem["Rotation and Balance"])
         // The same helpers the pages use give the same answer.
         GarageData(snapshotDir()).use { d ->
             val v = d.vehicle(1)!!
-            val items = scheduleItems(d.rows("custom_maintenance_rules", 1), d.service(1), d.odometer(v), units, now).associateBy { it.task }
-            assertEquals("bad", items["Tire rotation"]!!.status)
-            assertEquals("soon", items["Air filter"]!!.status)
-            assertEquals("ok", items["Oil change"]!!.status)
-            assertEquals("ok", items["Coolant"]!!.status)
-            assertEquals(maintenanceStatus(items["Air filter"]!!.nextMiles, null, d.odometer(v), units.prefs, now), items["Air filter"]!!.status)
+            val items = VehicleSchedule.of(d, v, units, now).suggestions.associateBy { it.rule.taskName }
+            assertEquals(ScheduleStatus.OVERDUE, items["Tire rotation"]!!.status)
+            assertEquals(ScheduleStatus.UPCOMING, items["Air filter"]!!.status)
+            assertEquals(ScheduleStatus.OK, items["Oil change"]!!.status)
+            assertEquals(ScheduleStatus.OK, items["Coolant"]!!.status)
+            assertEquals(maintenanceStatus(items["Air filter"]!!.nextDueMileage, null, 5_000.0, units.prefs, now), items["Air filter"]!!.status.css)
             for (e in d.expirations(1)) {
                 val a = alerts.firstOrNull { it.item == e.label }
                 when (dateClass(e.dateMs, units.prefs.documentDays, now)) {
@@ -222,31 +225,34 @@ class NotificationsTest {
         val (url, got) = capture { code }
         val snap = snapshotDir()
         val service = NotificationService(store, notes, { "https://garage.example.com" }, { GarageData(snap) }, { units })
+        // The 5 custom-interval and document items plus what the built-in schedule finds due.
+        val n = GarageData(snap).use { Alerts.build(it, units, now).size }
+        assertTrue(n > 5, "built-in schedule items are included")
         assertEquals("No channel is on.", service.check(now).message)
         notes.saveChannel(Channels.WEBHOOK, true, mapOf("url" to "$url/hook", "secret" to "s3cret"))
 
         code = 500
         val failed = service.check(now)
-        assertEquals(5, failed.fresh)
+        assertEquals(n, failed.fresh)
         assertTrue(notes.notified().isEmpty())
         assertEquals(false, notes.channel(Channels.WEBHOOK).lastOk)
         assertTrue(notes.channel(Channels.WEBHOOK).lastMessage!!.startsWith("HTTP 500"))
 
         code = 200
         val first = service.check(now)
-        assertEquals("Sent 5 new reminders.", first.message)
+        assertEquals("Sent $n new reminders.", first.message)
         assertEquals(2, got.size)
         val (path, headers, body) = got.last()
         assertEquals("/hook", path)
         assertEquals(Channels.signature("s3cret", body), headers["x-garage-signature"])
         val json = Json.parseToJsonElement(String(body)).jsonObject
         assertEquals("reminders", json["event"]!!.jsonPrimitive.content)
-        assertEquals(5, json["alerts"]!!.jsonArray.size)
+        assertEquals(n, json["alerts"]!!.jsonArray.size)
         assertEquals("https://garage.example.com/vehicles/1", json["url"]!!.jsonPrimitive.content)
 
         assertEquals(0, service.check(now).fresh)
         assertEquals(2, got.size)
-        assertEquals(5, notes.notified().size)
+        assertEquals(n, notes.notified().size)
         assertNotNull(store.setting(NotificationService.LAST_CHECK))
     }
 

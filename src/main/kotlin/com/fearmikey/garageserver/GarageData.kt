@@ -19,6 +19,8 @@ data class Vehicle(
     val themeColor: Int? = null,
     /** The sync uuid (database version 40+), or null in older backups. */
     val uuid: String? = null,
+    /** Drivetrain name (FWD, RWD, AWD, FOUR_WD, UNKNOWN), or null in old backups. */
+    val drivetrain: String? = null,
 ) {
     val name: String get() = listOfNotNull(year?.toString(), make, model, trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { vin.ifBlank { "Unnamed vehicle" } }
 }
@@ -128,6 +130,7 @@ class GarageData(private val dir: File) : AutoCloseable {
             type = r.str("vehicleType"),
             themeColor = r.long("themeColor")?.toInt(),
             uuid = r.str("uuid")?.takeIf { it.isNotBlank() },
+            drivetrain = r.str("drivetrain")?.takeIf { it.isNotBlank() },
         )
     }
 

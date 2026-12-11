@@ -909,3 +909,15 @@ body.auth {
 .vin-specs .spec-list dt { color: var(--on-surface-variant); }
 .vin-specs .spec-list dd { margin: 0; }
 .default-submit { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+
+/* Built-in maintenance schedule (ScheduleTab.kt): the app-like task list on the Schedule tab. */
+.schedule-list li { align-items: flex-start; }
+.schedule-list .dot-status { margin-top: .45rem; }
+.schedule-list .what { gap: .1rem; }
+.schedule-list .what strong { overflow-wrap: anywhere; }
+.schedule-list .sched-cat { font-size: .75rem; font-weight: 500; color: var(--primary); text-transform: none; }
+.schedule-list .sched-note { font-style: italic; }
+@media (max-width: 640px) {
+  .schedule-list .when { padding-left: 1.4rem; }
+}

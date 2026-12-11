@@ -327,7 +327,7 @@ fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", nul
 
 // ---------------------------------------------------------------- dashboard
 
-private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: List<EconomyPoint> = emptyList())
+private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: List<EconomyPoint> = emptyList(), val schedule: VehicleSchedule? = null)
 
 fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
@@ -346,7 +346,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList())
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) GarageData.economy(fuel) else emptyList(), VehicleSchedule.of(d, v, units))
     }.let { list ->
         // Settings › Dashboard › Default vehicle: listed first.
         val default = units.prefs.defaultVehicle
@@ -364,15 +364,14 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     val now = System.currentTimeMillis()
     val docDays = units.prefs.documentDays
     val horizon = maxOf(60, docDays)
-    val upcoming = summaries.flatMap { sm -> sm.dates.map { sm.vehicle to it } }
-        .filter { it.second.dateMs < now + horizon * DAY }
-        .sortedBy { it.second.dateMs }
-    val expired = upcoming.count { it.second.dateMs <= now }
+    // Document dates within the horizon plus overdue / due-soon service from the schedule (ComingUp.kt).
+    val upcoming = ComingUp.entries(summaries.map { Triple(it.vehicle, it.dates, it.schedule) }, units, now)
+    val expired = upcoming.count { it.status == "bad" }
     // Settings › Dashboard › Fleet overview (off by default, like the app).
     if (units.prefs.showFleetOverview) div("tiles") {
         tile("car", "Vehicles", summaries.size.toString())
         tile("dollar", "Total spent", units.money(summaries.sumOf { it.spent }))
-        tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Expired dates" else "Due in $horizon days", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
+        tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Overdue or expired" else "Coming up", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
         summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs)) }
     }
 
@@ -384,12 +383,12 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     div("vgrid") {
         for (sm in summaries) {
             val v = sm.vehicle
-            val worst = sm.dates.minByOrNull { it.dateMs }?.let { dateClass(it.dateMs, docDays) }
+            val worst = ComingUp.worst(sm.dates, sm.schedule, docDays, now)
             a("/vehicles/${v.id}", classes = "vcard state") {
                 attributes["data-v"] = v.id.toString()
                 div("vcard-media") {
                     if (v.imageFile != null) img(alt = "", src = "/files/${v.imageFile}", classes = "vcard-img") else div("vcard-img placeholder") { icon("car", "icon xl") }
-                    if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Expired date" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
+                    if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Needs attention" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
                 }
                 div("vcard-body") {
                     h3("vcard-title") { +v.name }
@@ -408,13 +407,13 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     h2("section-title") { +"Coming up" }
     section("card") {
         if (upcoming.isEmpty()) {
-            emptyState("calendar", "Nothing due in the next $horizon days", "Registration, insurance and document dates from Garage show up here.", compact = true)
+            emptyState("calendar", "Nothing due in the next $horizon days", "Service due from the schedule, and registration, insurance and document dates from Garage show up here.", compact = true)
         } else {
             ul("datelist") {
-                for ((v, e) in upcoming) li(dateClass(e.dateMs, docDays)) {
+                for (e in upcoming) li(e.status) {
                     span("dot-status") {}
-                    a("/vehicles/${v.id}?tab=documents", classes = "what") { strong { +e.label }; span("muted") { +v.name } }
-                    span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
+                    a(e.href, classes = "what") { strong { +e.label }; span("muted") { +e.vehicle.name } }
+                    span("when") { +e.whenText }
                 }
             }
         }
@@ -496,9 +495,15 @@ fun HTML.vehiclePage(
                 economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average" } }
                 if (v.vin.isNotBlank()) span("chip mono") { +"VIN ${v.vin}" }
             }
-            // What needs attention, right under the name: expired dates and dates due within 30 days.
+            // What needs attention, right under the name: overdue / due-soon service from the
+            // schedule (like the app's tab alerts), then expired and expiring dates.
             val attention = dates.filter { dateClass(it.dateMs, units.prefs.documentDays) != "ok" }.sortedBy { it.dateMs }
-            if (attention.isNotEmpty()) div("chips attention") {
+            val dueService = VehicleSchedule.of(d, v, units).due
+            if (attention.isNotEmpty() || dueService.isNotEmpty()) div("chips attention") {
+                for (s in dueService) a("/vehicles/${v.id}?tab=schedule", classes = "pill state ${s.status.css}") {
+                    icon(if (s.status == ScheduleStatus.OVERDUE) "alert" else "clock", "icon sm")
+                    +"${s.rule.taskName} ${scheduleStatusLabel(s.status).lowercase()}"
+                }
                 for (e in attention) {
                     val cls = dateClass(e.dateMs, units.prefs.documentDays)
                     a("/vehicles/${v.id}?tab=documents", classes = "pill state $cls") {
@@ -519,7 +524,8 @@ fun HTML.vehiclePage(
     val tabs = buildList {
         add(Triple("overview", "Overview", null))
         add(Triple("service", "Service", service.size))
-        if ("SCHEDULE" !in hidden && (has("custom_maintenance_rules") || has("ignored_maintenance_rules") || d.rows("maintenance_records", v.id).any { (it["isDeferred"] as? Number)?.toInt() == 1 })) add(Triple("schedule", "Schedule", null))
+        // The built-in schedule always has something to show, like the app's Schedule tab.
+        if ("SCHEDULE" !in hidden) add(Triple("schedule", "Schedule", null))
         if ("FUEL" !in hidden && fuel.isNotEmpty()) add(Triple("fuel", "Fuel", fuel.size))
         if ("FUEL" !in hidden && charging.isNotEmpty()) add(Triple("charging", "Charging", charging.size))
         if ("EXPENSES" !in hidden) add(Triple("expenses", "Expenses", null))
@@ -547,7 +553,7 @@ fun HTML.vehiclePage(
 
     when (current) {
         "service" -> serviceTab(v, service, units, query, category, ed)
-        "schedule" -> scheduleTab(d, v, service, odometer, units, ed)
+        "schedule" -> scheduleTab(d, v, units, ed)
         "fuel" -> fuelTab(v, fuel, economy, units, trend, ed)
         "charging" -> chargingTab(charging, units, ed)
         "expenses" -> expensesTab(d, v, service, fuel, charging, units)

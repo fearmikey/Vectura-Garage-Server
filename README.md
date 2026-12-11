@@ -12,10 +12,12 @@ everything in the browser too.
 
 ## Features
 
-- **Dashboard** with totals, a "coming up" list of registration/insurance/inspection dates
-  (color-coded: expired, due soon, fine) and a card per vehicle.
+- **Dashboard** with totals, a "coming up" list of overdue and due-soon service plus
+  registration/insurance/inspection dates (color-coded: overdue/expired, due soon, fine) and a
+  card per vehicle.
 - **Vehicles** with photo, odometer, average economy and total spent, and the same tabs as
-  the app: overview, service, schedule (your custom intervals with next due), fuel, charging,
+  the app: overview, service, schedule (Garage's built-in maintenance schedule
+  for the vehicle plus your custom intervals: last done, next due, status; ignored tasks listed), fuel, charging,
   expenses (breakdown, by year, cost of ownership), specs, parts (cheat sheet, torque specs,
   supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
   purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Garage

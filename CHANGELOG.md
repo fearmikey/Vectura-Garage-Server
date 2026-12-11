@@ -17,6 +17,15 @@ All notable changes to Garage Server are recorded here. The format follows
   type, drivetrain and specs the way the app maps NHTSA's vPIC fields, for you to check before
   saving. Only the year/make/model or the VIN is sent; answers are cached for 24 hours, and the
   pages still work when NHTSA can't be reached. Recall status labels now use the app's wording.
+- Garage's built-in maintenance schedule. The app's schedule engine (rules, custom-rule override,
+  ignored tasks, deferred records, motorcycle/4WD/EV matching) is ported to the server
+  (`MaintenanceSchedule.kt`, with the app's engine tests) and fed from the snapshot like the app's
+  Schedule screen (`ScheduleData.kt`). The Schedule tab now lists every task with its interval,
+  last done, next due and status (due soon / overdue with the Settings › Reminders windows), then
+  the custom intervals and the deferred and ignored tasks; it is shown for every vehicle. The
+  dashboard's "Coming up" list, the vehicle card badge and the vehicle page's attention chips
+  include overdue and due-soon service, and due-service notifications include built-in tasks
+  (still once per status).
 - Recurring costs from the Garage app (issue #79): Garage DB v43's `recurring_costs` table syncs
   (feature `recurringCosts` in `/api/sync/v1/info`). The Documents tab lists them (amount, interval,
   per year, paid so far) with add/edit/delete forms, and every payment made so far counts in the
