@@ -61,8 +61,17 @@ private object UserSessionSerializer : SessionSerializer<UserSession> {
 private val log = LoggerFactory.getLogger("GarageServer")
 private const val SESSION_DAYS = 30L
 
-fun main() {
+fun main(args: Array<String> = emptyArray()) {
     val config = Config.fromEnv()
+    when (args.firstOrNull()) {
+        null -> {}
+        // Prints a one-time password reset link (AuthRoutes.kt); safe to run while the server runs.
+        "reset-password" -> kotlin.system.exitProcess(resetPasswordCommand(config))
+        else -> {
+            println("Usage: garage-server [reset-password]")
+            kotlin.system.exitProcess(2)
+        }
+    }
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { garageServer(config) }.start(wait = true)
 }
 
@@ -83,6 +92,8 @@ fun Application.garageServer(config: Config) {
     val sync = SyncStore(config.syncDb)
     val materializer = SyncMaterializer(config, store, sync)
     val limiter = RateLimiter()
+    // Recovery codes, reset links and two-step sign-in (AuthRoutes.kt).
+    val account = Account(config, store, AuthStore(config.serverDb), limiter)
     val signKey = HexFormat.of().parseHex(store.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
 
     if (!store.hasUser()) {
@@ -131,13 +142,17 @@ fun Application.garageServer(config: Config) {
     // Units, currency, date format and the other display settings (Settings page; partly synced with the app).
     fun units(): Units = settings.units()
 
+    /** Not expired, the account exists, and not signed out by a password reset since it was issued. */
+    fun sessionValid(s: UserSession?): Boolean = s != null && System.currentTimeMillis() - s.issuedMs <= SESSION_DAYS * 24 * 3600 * 1000 &&
+        store.userHash(s.user) != null && s.issuedMs >= account.auth.sessionsValidAfter()
+
     /** The signed-in user, or null after redirecting to login/setup. */
     suspend fun ApplicationCall.user(): UserSession? {
         if (!store.hasUser()) {
             respondRedirect("/setup"); return null
         }
         val s = sessions.get<UserSession>()
-        if (s == null || System.currentTimeMillis() - s.issuedMs > SESSION_DAYS * 24 * 3600 * 1000 || store.userHash(s.user) == null) {
+        if (s == null || !sessionValid(s)) {
             sessions.clear<UserSession>()
             respondRedirect("/login"); return null
         }
@@ -158,8 +173,7 @@ fun Application.garageServer(config: Config) {
         // Public like /static (the sign-in page uses the accent too); vehicle colors only for a signed-in session.
         get("/theme.css") {
             val t = theme.current()
-            val s = call.sessions.get<UserSession>()
-            val signedIn = s != null && System.currentTimeMillis() - s.issuedMs <= SESSION_DAYS * 24 * 3600 * 1000 && store.userHash(s.user) != null
+            val signedIn = sessionValid(call.sessions.get<UserSession>())
             val full = signedIn && call.request.queryParameters["base"] == null
             // The link carries a hash of the content, so a versioned URL never changes.
             val versioned = call.request.queryParameters["v"] == (if (full) t.version else t.baseVersion)
@@ -173,8 +187,9 @@ fun Application.garageServer(config: Config) {
         syncApi(this@garageServer, store, sync, materializer, config, limiter, theme)
         syncPages(this@garageServer, store, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
         syncEditPages(this@garageServer, config, sync, materializer, ::units, { user() }, { s, given -> checkCsrf(s, given) })
-        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync)
+        settingsPages(store, theme, limiter, { data()?.use { it.vehicles() }.orEmpty() }, { user() }, { s, given -> checkCsrf(s, given) }, sync, account.auth)
         customTaskRoutes(sync, materializer, { user() }, { s, given -> checkCsrf(s, given) })
+        accountRoutes(account, { user() }, { s, given -> checkCsrf(s, given) })
 
         get("/setup") {
             if (store.hasUser()) return@get call.respondRedirect("/login")
@@ -196,13 +211,19 @@ fun Application.garageServer(config: Config) {
             if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { setupPage(token, error) }
             store.createUser(user, pass)
             store.setSetting("setup_token", null)
-            call.sessions.set(UserSession(user, Passwords.token(), System.currentTimeMillis()))
-            call.respondRedirect("/status")
+            val session = account.newSession(call, user)
+            // Recovery codes are shown once, right after setup.
+            account.shownCodes.put(session.csrf, account.auth.newRecoveryCodes())
+            call.respondRedirect("/account/recovery-codes?next=setup")
         }
 
         get("/login") {
             if (!store.hasUser()) return@get call.respondRedirect("/setup")
-            call.respondHtml { loginPage(null) }
+            val notice = when (call.request.queryParameters["done"]) {
+                "reset" -> "New password set. Sign in with it."
+                else -> null
+            }
+            call.respondHtml { loginPage(null, notice) }
         }
         post("/login") {
             val ip = call.request.local.remoteAddress
@@ -215,8 +236,7 @@ fun Application.garageServer(config: Config) {
                 return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.") }
             }
             limiter.success("login:$ip")
-            call.sessions.set(UserSession(user, Passwords.token(), System.currentTimeMillis()))
-            call.respondRedirect("/")
+            account.passwordAccepted(call, user)
         }
         post("/logout") {
             call.sessions.clear<UserSession>()

@@ -90,6 +90,9 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   log; the user sets the admin password there. No default credentials, ever.
 - Passwords hashed with Argon2id; sessions in HTTP-only, `Secure`, `SameSite=Strict` cookies;
   CSRF tokens on every form; login rate limiting.
+- Account recovery without email: one-time recovery codes (shown at setup, regenerable) and a
+  `garage-server reset-password` command that prints a one-time 30-minute reset link; optional
+  TOTP two-step sign-in for the web UI (owner decision, Dec 8 2026).
 - **WebDAV uses separate app passwords** (generated in the UI, revocable), never the admin
   password, because the phone stores it.
 - Plain HTTP only inside the container; the docs require TLS via the user's reverse proxy
