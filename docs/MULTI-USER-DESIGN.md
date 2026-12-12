@@ -1,4 +1,4 @@
-# Garage Server: multiple accounts and household garages (design)
+# Vectura Garage Server: multiple accounts and household garages (design)
 
 Status: **approved by the owner (Dec 9, 2026)**: every recommendation in section 18 was accepted. No code
 yet: implementation starts after #14 to #17 are merged.
@@ -47,7 +47,7 @@ research on the current code is kept. The sharing model changed to garages with 
 
 Goals:
 
-1. Several people use one Garage Server. Each has a private garage nobody else sees.
+1. Several people use one Vectura Garage Server. Each has a private garage nobody else sees.
 2. People share vehicles through household garages with owner, editor and viewer roles.
 3. Upgrading an existing install keeps every backup, synced record, file, app password, setting,
    recovery code and notification channel. The phone keeps syncing with no change.
@@ -178,7 +178,7 @@ up (the old draft of this doc is in git history).
   writes new rows into the target's `sync.db` through `SyncStore.webEdit` as device `web:u<id>`.
 - **Move** = copy + delete in the source. The delete is a normal web delete (tombstones), so the
   source garage must be **sync-live** (`sync_live`). For a backup-only private garage the page says
-  "Copied. Delete it in the Garage app to finish the move", because the next backup would bring it
+  "Copied. Delete it in the Vectura Garage app to finish the move", because the next backup would bring it
   back otherwise.
 - **New uuids.** The copy gets new uuids (vehicle and every child, derived keys rebuilt from the
   new vehicle uuid). Reusing uuids would make phase 2 phones see a tombstone in one garage and a
@@ -434,8 +434,8 @@ restore steps in its README. The CHANGELOG says to run the rollback before start
 - **WebDAV (`/dav/`)**: one URL for everyone. PROPFIND, GET and PUT of `garage-backup.zip` use the
   bound garage's `latest-backup.zip` and snapshots. **Backups only into private garages** (open
   question 9): a backup ZIP is a whole phone, which fits "my garage", not a shared one. An app
-  password bound to a household gets 403 on PUT with "Backups go to your private garage. Use Garage
-  Server sync for household garages."
+  password bound to a household gets 403 on PUT with "Backups go to your private garage. Use Vectura
+  Garage Server sync for household garages."
 - **Sync API (`/api/sync/v1`)**: same base path and headers. `SyncAuth`'s 2-minute cache maps the
   header hash to `(user, garage)` and is cleared for that user when an app password is revoked, a
   membership changes or the account is disabled (today a revoked app password can keep working up
@@ -700,7 +700,7 @@ password is bound to: after the upgrade that's the private garage.
   locally (after saying so once); they were never the person's private data.
 - Move between garages on the phone = server move (new uuids, section 4.3), not a local edit.
 - Money per garage currency; the app's currency setting becomes "my private garage's currency".
-- UI: garage chip on vehicles, a garage filter on the vehicle list, "Garages" section in Garage
+- UI: garage chip on vehicles, a garage filter on the vehicle list, "Garages" section in Vectura Garage
   Server sync settings with a switch per garage.
 - Effort: ~1 week server, ~1.5 to 2.5 weeks app, plus a test matrix of old/new app × old/new server.
 

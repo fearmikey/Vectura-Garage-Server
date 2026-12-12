@@ -1,20 +1,20 @@
 groups:
-  - name: Garage Server Configuration
-    description: Configure Garage Server
+  - name: Vectura Garage Server Configuration
+    description: Configure Vectura Garage Server
   - name: User and Group Configuration
-    description: Configure User and Group for Garage Server
+    description: Configure User and Group for Vectura Garage Server
   - name: Network Configuration
-    description: Configure Network for Garage Server
+    description: Configure Network for Vectura Garage Server
   - name: Storage Configuration
-    description: Configure Storage for Garage Server
+    description: Configure Storage for Vectura Garage Server
   - name: Labels Configuration
-    description: Configure Labels for Garage Server
+    description: Configure Labels for Vectura Garage Server
   - name: Resources Configuration
-    description: Configure Resources for Garage Server
+    description: Configure Resources for Vectura Garage Server
 
 questions:
   - variable: TZ
-    group: Garage Server Configuration
+    group: Vectura Garage Server Configuration
     label: Timezone
     schema:
       type: string
@@ -24,7 +24,7 @@ questions:
         - definitions/timezone
   - variable: garage
     label: ""
-    group: Garage Server Configuration
+    group: Vectura Garage Server Configuration
     schema:
       type: dict
       attrs:
@@ -87,7 +87,7 @@ questions:
       attrs:
         - variable: user
           label: User ID
-          description: The user id that Garage Server files will be owned by.
+          description: The user id that Vectura Garage Server files will be owned by.
           schema:
             type: int
             min: 568
@@ -95,7 +95,7 @@ questions:
             required: true
         - variable: group
           label: Group ID
-          description: The group id that Garage Server files will be owned by.
+          description: The group id that Vectura Garage Server files will be owned by.
           schema:
             type: int
             min: 568
@@ -578,14 +578,14 @@ questions:
             attrs:
               - variable: cpus
                 label: CPUs
-                description: CPUs limit for Garage Server.
+                description: CPUs limit for Vectura Garage Server.
                 schema:
                   type: int
                   default: 2
                   required: true
               - variable: memory
                 label: Memory (in MB)
-                description: Memory limit for Garage Server.
+                description: Memory limit for Vectura Garage Server.
                 schema:
                   type: int
                   default: 4096

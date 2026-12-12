@@ -106,7 +106,7 @@ fun Route.customTaskRoutes() {
             val g = call.garage(Role.EDITOR) ?: return@post
             val p = call.receiveParameters()
             if (!call.checkCsrf(g.session, p["csrf"])) return@post
-            if (g.ctx.sync.isEmpty()) return@post call.respondText("Custom tasks need Garage Server sync.", status = HttpStatusCode.Conflict)
+            if (g.ctx.sync.isEmpty()) return@post call.respondText("Custom tasks need Vectura Garage Server sync.", status = HttpStatusCode.Conflict)
             call.done(g.ctx.materializer, CustomTasks.add(g.ctx.sync, p["category"], p["name"]), "Task added. Phones get it on their next sync.")
         }
 
@@ -132,14 +132,14 @@ internal fun FlowContent.customTasksCard(s: UserSession, tasks: List<CustomTasks
         attributes["id"] = "custom-tasks"
         div("card-head") {
             h2 { icon("wrench"); +"Custom tasks" }
-            span("sync-chip") { attributes["title"] = "Synced with the Garage app"; icon("sync", "icon sm"); +"Synced with the Garage app" }
+            span("sync-chip") { attributes["title"] = "Synced with the Vectura Garage app"; icon("sync", "icon sm"); +"Synced with the Vectura Garage app" }
         }
         p("muted small") {
             +"Task names you added to a category's Specific task list in the app, for every vehicle. Renaming or deleting one "
             +"doesn't change service records already saved."
         }
         if (!syncLive) {
-            p("muted small") { +"These can be edited here once the Garage app syncs with this server (in the app: Settings › Data, Backup & Sync › Garage Server)." }
+            p("muted small") { +"These can be edited here once the Vectura Garage app syncs with this server (in the app: Settings › Data, Backup & Sync › Vectura Garage Server)." }
             return@section
         }
         if (tasks.isEmpty()) p("muted small") { +"No custom tasks yet." }

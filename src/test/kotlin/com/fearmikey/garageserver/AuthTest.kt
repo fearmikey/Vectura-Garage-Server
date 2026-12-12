@@ -82,7 +82,7 @@ class AuthTest {
     @Test
     fun otpauthUri() {
         assertEquals(
-            "otpauth://totp/Garage%20Server:mike?secret=JBSWY3DPEHPK3PXP&issuer=Garage%20Server&algorithm=SHA1&digits=6&period=30",
+            "otpauth://totp/Vectura%20Garage%20Server:mike?secret=JBSWY3DPEHPK3PXP&issuer=Vectura%20Garage%20Server&algorithm=SHA1&digits=6&period=30",
             Totp.uri("JBSWY3DPEHPK3PXP", "mike"),
         )
     }
@@ -273,7 +273,7 @@ class AuthTest {
         assertEquals("/settings/two-step", b.submitForm("/settings/two-step/start", parameters { append("csrf", csrf) }).headers["Location"])
         val setup = b.get("/settings/two-step").bodyAsText()
         val secret = auth.pendingTotpSecret()!!
-        assertTrue("<svg" in setup && Totp.grouped(secret) in setup && "otpauth://totp/Garage%20Server:mike?secret=$secret" in setup, setup)
+        assertTrue("<svg" in setup && Totp.grouped(secret) in setup && "otpauth://totp/Vectura%20Garage%20Server:mike?secret=$secret" in setup, setup)
         assertFalse("style=" in setup)
         val now = System.currentTimeMillis() / 1000
         // Wrong code or wrong password: still off.

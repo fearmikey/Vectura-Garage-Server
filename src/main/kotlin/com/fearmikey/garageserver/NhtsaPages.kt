@@ -61,8 +61,8 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
         div("card-head") { h2 { icon("alert"); +"Recalls" }; addButton(ed, "recall_campaign_states") }
         when (lookup) {
             RecallLookup.Off, RecallLookup.NotLoaded -> p("muted small") {
-                +"Garage looks recalls up from NHTSA in the app; the backup keeps only what you marked for each campaign. "
-                +"Garage Server doesn't contact NHTSA unless you turn on "
+                +"Vectura Garage looks recalls up from NHTSA in the app; the backup keeps only what you marked for each campaign. "
+                +"Vectura Garage Server doesn't contact NHTSA unless you turn on "
                 a(LOOKUPS_SETTINGS) { +"Settings › Server › Online lookups" }
                 +"."
             }
@@ -73,7 +73,7 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
             }
             is RecallLookup.Failed -> {
                 div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +lookup.message } }
-                p("muted small") { +"The statuses saved in Garage are below. Reload the page to try again." }
+                p("muted small") { +"The statuses saved in Vectura Garage are below. Reload the page to try again." }
             }
             is RecallLookup.Found -> {
                 val (merged, rest) = Nhtsa.merge(lookup.recalls, saved)
@@ -91,9 +91,9 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
             }
         }
         if (others.isNotEmpty() || (lookup !is RecallLookup.Found && rows.isEmpty())) {
-            if (lookup is RecallLookup.Found) h3("recalls-sub") { +"Other campaigns saved in Garage" }
+            if (lookup is RecallLookup.Found) h3("recalls-sub") { +"Other campaigns saved in Vectura Garage" }
             if (others.isEmpty()) {
-                emptyState("check", "No recall campaigns marked in Garage", compact = true)
+                emptyState("check", "No recall campaigns marked in Vectura Garage", compact = true)
             } else {
                 ul("rows") {
                     for ((n, state) in others) li {
@@ -176,7 +176,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
 
 /** Settings › Server: what turning on online lookups sends, in plain words. */
 internal fun FlowContent.onlineLookupsExplainer() = div("wide lookups-info") {
-    p("small") { +"Off by default. When on, this server contacts the US National Highway Traffic Safety Administration (NHTSA), as the Garage app does:" }
+    p("small") { +"Off by default. When on, this server contacts the US National Highway Traffic Safety Administration (NHTSA), as the Vectura Garage app does:" }
     ul("small") {
         li { strong { +"Recalls tab: " }; +"the vehicle's year, make and model are sent to api.nhtsa.gov to list its recall campaigns." }
         li { strong { +"Decode VIN " }; +"(vehicle form): the VIN is sent to vpic.nhtsa.dot.gov to fill in the year, make, model and specs." }

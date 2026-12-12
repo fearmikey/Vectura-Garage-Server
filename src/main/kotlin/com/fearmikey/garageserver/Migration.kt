@@ -53,7 +53,7 @@ class LayoutMigration(
         // Step 1: downgrade guard.
         val version = if (serverDb.isFile) withDb(serverDb) { InstanceSchema.layoutVersion(it) } else null
         if (version != null && version > InstanceSchema.LAYOUT_VERSION) {
-            throw Refused("This data folder was upgraded by a newer Garage Server (layout $version; this version knows ${InstanceSchema.LAYOUT_VERSION}). Start the newer version again.")
+            throw Refused("This data folder was upgraded by a newer Vectura Garage Server (layout $version; this version knows ${InstanceSchema.LAYOUT_VERSION}). Start the newer version again.")
         }
         if (version == InstanceSchema.LAYOUT_VERSION) {
             journal.delete() // finished, but stopped before removing the journal
@@ -174,7 +174,7 @@ class LayoutMigration(
     }
 
     private fun readme(name: String) = """
-        |Garage Server: backup made before the upgrade to accounts and garages
+        |Vectura Garage Server: backup made before the upgrade to accounts and garages
         |
         |This folder holds the data exactly as it was before the upgrade, made once by the upgrade:
         |server.db and sync.db (consistent copies made with VACUUM INTO), snapshots/, blobs/ and
@@ -192,7 +192,7 @@ class LayoutMigration(
         |  2. Copy back: cp -a /data/$name/server.db /data/$name/sync.db /data/ (sync.db only if present)
         |     and: cp -al /data/$name/snapshots /data/$name/blobs /data/$name/latest-backup.zip /data/
         |     (cp -al makes hard links; use cp -a if /data is on another filesystem)
-        |  3. Start the previous Garage Server image.
+        |  3. Start the previous Vectura Garage Server image.
         |Anything synced or uploaded after the upgrade is not in this folder.
         |""".trimMargin()
 
@@ -573,7 +573,7 @@ object AccountsRollback {
         // garages/ keeps state.db and anything else for reference; a later upgrade starts over.
         val garagesDir = File(dataDir, GaragePaths.GARAGES_DIR)
         if (garagesDir.exists()) garagesDir.renameTo(File(dataDir, "garages-rolled-back-$nowMs"))
-        out.println("Rolled back: garage 1 is in the old layout again, with everything synced since the upgrade. Start the previous Garage Server image now.")
+        out.println("Rolled back: garage 1 is in the old layout again, with everything synced since the upgrade. Start the previous Vectura Garage Server image now.")
         return 0
     }
 

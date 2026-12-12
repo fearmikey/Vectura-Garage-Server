@@ -90,7 +90,7 @@ object Totp {
     }
 
     /** The otpauth:// link authenticator apps read from the QR code. */
-    fun uri(secret: String, account: String, issuer: String = "Garage Server"): String {
+    fun uri(secret: String, account: String, issuer: String = "Vectura Garage Server"): String {
         fun e(s: String) = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
         return "otpauth://totp/${e(issuer)}:${e(account)}?secret=$secret&issuer=${e(issuer)}&algorithm=SHA1&digits=$DIGITS&period=$PERIOD_SECONDS"
     }

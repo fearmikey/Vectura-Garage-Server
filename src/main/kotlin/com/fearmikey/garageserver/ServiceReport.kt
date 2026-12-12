@@ -3,7 +3,7 @@ package com.fearmikey.garageserver
 import java.util.Locale
 
 /**
- * The per-vehicle "Vehicle Service & History Book" PDF, ported from the Garage app's seller report
+ * The per-vehicle "Vehicle Service & History Book" PDF, ported from the Vectura Garage app's seller report
  * (`ui/maintenance/export/MaintenanceExportScreen.kt` generatePdf, strings in `strings_pdf.xml`):
  * cover banner, vehicle overview, care investment summary, safety recalls, parts & fluid
  * specifications, upgrades & modifications, the optional fuel & charging log, and the continuous
@@ -214,7 +214,7 @@ object ServiceReport {
                 page.fillRect(LEFT, y, WIDTH, 32f, RED_50)
                 page.strokeRect(LEFT, y, WIDTH, 32f, RED_700)
                 page.text(PdfWriter.fit("• Campaign #$c", WIDTH - 20f, 9.5f, true), LEFT + 10f, y + 14f, 9.5f, true, RED_800)
-                page.text("Marked open in Garage. Details: nhtsa.gov/recalls", LEFT + 18f, y + 26f, 8.5f, false, RED_800)
+                page.text("Marked open in Vectura Garage. Details: nhtsa.gov/recalls", LEFT + 18f, y + 26f, 8.5f, false, RED_800)
                 y += 38f
             }
             y += 8f
@@ -311,7 +311,7 @@ object ServiceReport {
         for (i in 0 until total) {
             val p = pdf.page(i)
             p.line(LEFT, 760f, RIGHT, 760f, SLATE_200, 0.8f)
-            p.text("Garage — Vehicle Service & History Book", LEFT, 772f, 8f, false, SLATE_500)
+            p.text("Vectura Garage — Vehicle Service & History Book", LEFT, 772f, 8f, false, SLATE_500)
             p.text("Page ${i + 1} of $total", RIGHT, 772f, 8f, true, SLATE_500, "right")
         }
         return pdf.toByteArray("Vehicle Service & History Book — $title")

@@ -12,11 +12,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
- * Accent colors: the web pages follow the colors the Garage app uses (its palette or the phone's
+ * Accent colors: the web pages follow the colors the Vectura Garage app uses (its palette or the phone's
  * wallpaper colors), sent as `appearance.json` in backups and through sync (docs/SYNC-DESIGN.md,
  * "Appearance"). The app sends RESOLVED Material 3 color schemes, so the server never has to
  * reimplement Material's color science. `/theme.css` turns them into CSS custom properties that
- * override the Garage Blue defaults in static/app.css.
+ * override the Vectura Blue defaults in static/app.css.
  */
 
 /** The Material 3 accent roles every palette defines (app names, camelCase). */
@@ -41,10 +41,10 @@ private val PALETTE_ID_RE = Regex("[a-z0-9_]{1,40}")
 
 private fun roles(vararg hex: String): Map<String, String> = KEY_ROLES.zip(hex.toList()).toMap()
 
-/** The Garage app's six palettes (app/src/main/java/com/fearmikey/garage/ui/theme/AppThemePalette.kt). */
+/** The Vectura Garage app's six palettes (app/src/main/java/com/fearmikey/garage/ui/theme/AppThemePalette.kt). */
 enum class AccentPreset(val id: String, val displayName: String, val light: Map<String, String>, val dark: Map<String, String>) {
     GARAGE_BLUE(
-        "default", "Garage Blue",
+        "default", "Vectura Blue",
         light = roles("#3d5afe", "#ffffff", "#dde1ff", "#00105c", "#5c5f72", "#ffffff", "#e1e1f9", "#191c2b", "#78536a", "#ffffff", "#ffd7ee", "#2e1226"),
         dark = roles("#b9c3ff", "#001e8c", "#1f3bbf", "#dde1ff", "#c5c6de", "#2e3042", "#44475a", "#e1e1f9", "#e7b9d5", "#46263b", "#5e3c52", "#ffd7ee"),
     ),
@@ -241,7 +241,7 @@ internal object VehicleAccent {
 /** Builds `/theme.css`. Pure: everything it needs comes in as arguments. */
 internal object ThemeCss {
     fun build(accent: EffectiveAccent, vehicles: List<Pair<Long, Int>> = emptyList()): String = buildString {
-        appendLine("/* Garage Server accent: ${accent.label.filter { it.isLetterOrDigit() || it == ' ' }} (generated) */")
+        appendLine("/* Vectura Garage Server accent: ${accent.label.filter { it.isLetterOrDigit() || it == ' ' }} (generated) */")
         // Dark follows the system unless Settings › Appearance picked a mode (<html data-theme>).
         block(":root", accent.light)
         appendLine("@media (prefers-color-scheme: dark) {")
@@ -298,7 +298,7 @@ class ThemeService(private val store: SettingsAccess, private val vehicles: () -
         val baseVersion: String,
         val barLight: String,
         val barDark: String,
-        /** Settings › Appearance › Theme: "system", "light" or "dark" (shared with the Garage app). */
+        /** Settings › Appearance › Theme: "system", "light" or "dark" (shared with the Vectura Garage app). */
         val mode: String = "system",
     )
 

@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /*
- * The Garage app's built-in maintenance schedule, ported as plain Kotlin so the Schedule tab,
+ * The Vectura Garage app's built-in maintenance schedule, ported as plain Kotlin so the Schedule tab,
  * the dashboard and notifications show the same due service as the app.
  *
  * Ported from the app (github.com/fearmikey/Garage, app/src/main/java/com/fearmikey/garage/data/schedule/):

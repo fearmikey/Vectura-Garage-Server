@@ -59,7 +59,7 @@ class Ingestor(private val config: Config, private val paths: GaragePaths, priva
             doIngest(zipFile, source)
         } catch (e: Exception) {
             log.warn("Rejected backup from {}: {}", source, e.message)
-            IngestResult.Rejected("Not a valid Garage backup: ${e.message ?: e.javaClass.simpleName}")
+            IngestResult.Rejected("Not a valid Vectura Garage backup: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -79,7 +79,7 @@ class Ingestor(private val config: Config, private val paths: GaragePaths, priva
             val version = checkDatabase(db)
             if (version < SchemaSupport.MIN) {
                 return IngestResult.Rejected(
-                    "This backup comes from an older Garage app (database version $version). Update the app, then back up again.",
+                    "This backup comes from an older Vectura Garage app (database version $version). Update the app, then back up again.",
                 )
             }
             // The app's colors (optional, newer apps): the web pages follow them (Theme.kt).
@@ -141,7 +141,7 @@ class Ingestor(private val config: Config, private val paths: GaragePaths, priva
                 val tables = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table'").use { rs ->
                     buildSet { while (rs.next()) add(rs.getString(1)) }
                 }
-                require("vehicles" in tables) { "it is not a Garage database" }
+                require("vehicles" in tables) { "it is not a Vectura Garage database" }
                 st.executeQuery("PRAGMA user_version").use { rs -> rs.next(); rs.getInt(1) }
             }
         }

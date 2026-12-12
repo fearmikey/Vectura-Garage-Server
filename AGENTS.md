@@ -1,13 +1,13 @@
 # AGENTS.md
 
-Rules for AI agents and contributors working on Garage Server.
+Rules for AI agents and contributors working on Vectura Garage Server.
 
 ## Before changing code
 
 - Read `.agent_manifest.json` first: it maps every feature to its files. Update it whenever files,
   features or data flows change.
 - Read `docs/DESIGN.md` for scope and `docs/SYNC-DESIGN.md` for two-way sync. Never write to an
-  ingested Garage snapshot (`garage.db` is opened `mode=ro&immutable=1`): synced data lives in
+  ingested Vectura Garage snapshot (`garage.db` is opened `mode=ro&immutable=1`): synced data lives in
   `sync.db` (SyncStore), and the "Sync" snapshot is rebuilt from it by SyncMaterializer.
 
 ## Hard rules
@@ -32,9 +32,9 @@ Rules for AI agents and contributors working on Garage Server.
 - **No AI attribution** lines or `Co-Authored-By` trailers in commits, tags or PRs.
 - US English in all text.
 
-## Garage schema changes
+## Vectura Garage schema changes
 
-Garage Server reads the app's Room database. When Garage bumps `GARAGE_DATABASE_VERSION`:
+Vectura Garage Server reads the app's Room database. When the Vectura Garage app bumps `GARAGE_DATABASE_VERSION`:
 
 1. Copy the new `app/schemas/com.fearmikey.garage.data.local.GarageDatabase/<v>.json` into `schema/`.
 2. Update reads in `GarageData.kt` (columns are looked up by name; missing ones are tolerated).

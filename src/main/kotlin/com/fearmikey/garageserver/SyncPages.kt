@@ -122,7 +122,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
     section("hero compact") {
         div("hero-text") {
             h1 { +"Sync" }
-            p { +"Two-way sync with the Garage app. Edits made on a phone or here reach every device on its next sync." }
+            p { +"Two-way sync with the Vectura Garage app. Edits made on a phone or here reach every device on its next sync." }
         }
     }
     messageBanner(msg)
@@ -133,7 +133,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
             div {
                 strong { +"A sync was stopped to protect your data. " }
                 +("${deviceLabel(b.deviceId, devices.associate { it.id to it.name })} tried to delete ${b.deletes} of ${b.liveRecords} records ${ageWord(b.atMs)}. " +
-                    "Nothing was deleted. If that was intended (for example you cleared the phone on purpose), confirm it in Garage's sync settings.")
+                    "Nothing was deleted. If that was intended (for example you cleared the phone on purpose), confirm it in Vectura Garage's sync settings.")
             }
             form(action = garageHref("/sync/blocked/dismiss"), method = FormMethod.post, classes = "inline") {
                 hiddenInput(name = "csrf") { value = s.csrf }
@@ -150,7 +150,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                 span("status-icon") { icon("sync") }
                 div {
                     div("status-title") { +"No phone has synced yet" }
-                    div("status-sub") { +"Turn on Garage Server sync in the app (steps below). Until then the dashboard shows your backups." }
+                    div("status-sub") { +"Turn on Vectura Garage Server sync in the app (steps below). Until then the dashboard shows your backups." }
                 }
             }
         } else {
@@ -191,7 +191,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                         div("row-main") {
                             strong { +deviceLabel(d.id, mapOf(d.id to d.name)) }
                             span("muted") {
-                                +(if (d.id == SyncStore.WEB_DEVICE) "Edits made in this browser" else "Garage ${d.appVersion.ifBlank { "?" }} · database ${d.schemaVersion}")
+                                +(if (d.id == SyncStore.WEB_DEVICE) "Edits made in this browser" else "Vectura Garage ${d.appVersion.ifBlank { "?" }} · database ${d.schemaVersion}")
                             }
                             span("muted") {
                                 +("Last push " + (d.lastPushMs?.let { ageWord(it) } ?: "never") + " · last pull " + (d.lastPullMs?.let { ageWord(it) } ?: "never"))
@@ -223,12 +223,12 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                         p { +"On "; a(garageHref("/status#app-passwords")) { +"Backups & settings" }; +", one per phone. It can be revoked any time." }
                     }
                     li {
-                        strong { +"Turn on sync in Garage" }
-                        p { +"Settings › Data, Backup & Sync › Garage Server sync: this server's address, username "; code { +s.user }; +" and the app password." }
+                        strong { +"Turn on sync in Vectura Garage" }
+                        p { +"Settings › Data, Backup & Sync › Vectura Garage Server sync: this server's address, username "; code { +s.user }; +" and the app password." }
                     }
                     li {
                         strong { +"Sync" }
-                        p { +"Garage syncs every 15 minutes and when you tap Sync now. Sync is optional: the app keeps working offline." }
+                        p { +"Vectura Garage syncs every 15 minutes and when you tap Sync now. Sync is optional: the app keeps working offline." }
                     }
                 }
             }

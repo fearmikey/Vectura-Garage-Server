@@ -32,7 +32,7 @@ import kotlinx.html.span
 import kotlinx.html.strong
 
 /*
- * Settings (/settings): the Garage app's settings that make sense on the server, grouped like
+ * Settings (/settings): the Vectura Garage app's settings that make sense on the server, grouped like
  * the app's, plus the server's own. /settings is a menu (SettingsMenu.kt); each category is its
  * own page (/settings/general, /vehicles, /security, /server; /settings/notifications is in
  * NotificationsPage.kt). Settings shared with the app are marked and sync per key (Settings.kt,
@@ -207,7 +207,7 @@ fun HTML.settingsHome(
     section("hero compact") {
         div("hero-text") {
             h1 { +"Settings" }
-            p { +"The Garage app's settings that make sense here, plus the server's own." }
+            p { +"The Vectura Garage app's settings that make sense here, plus the server's own." }
         }
     }
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
@@ -307,7 +307,7 @@ private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, them
                 if (current.isNotEmpty() && withUuid.none { it.uuid == current }) option { value = current; selected = true; +"A vehicle that isn't here yet" }
             }
         }
-        if (vehicles.isNotEmpty() && withUuid.isEmpty()) p("muted small wide") { +"Vehicles can be picked once the server has data from Garage 1.6 or newer (sync, or a newer backup)." }
+        if (vehicles.isNotEmpty() && withUuid.isEmpty()) p("muted small wide") { +"Vehicles can be picked once the server has data from Vectura Garage 1.6 or newer (sync, or a newer backup)." }
     }
 
 }
@@ -402,7 +402,7 @@ private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
     section("card") {
         attributes["id"] = "server-links"
         div("card-head") { h2 { icon("phone"); +"App passwords & backups" } }
-        p("muted small") { +"The Garage app signs in with app passwords. They and the uploaded backups are on the Backups page." }
+        p("muted small") { +"The Vectura Garage app signs in with app passwords. They and the uploaded backups are on the Backups page." }
         div("form-actions") {
             a(garageHref("/status#app-passwords"), classes = "btn tonal") { icon("key", "icon sm"); +"Manage app passwords" }
             a(garageHref("/status"), classes = "btn outlined") { icon("history", "icon sm"); +"Backups" }
@@ -425,7 +425,7 @@ private fun FlowContent.securityPageCards(s: UserSession, security: SecurityStat
             div("form-actions") { button(classes = "btn tonal") { +"Change password" } }
         }
         p("muted small") {
-            +"The Garage app signs in with an app password, not this one. "
+            +"The Vectura Garage app signs in with an app password, not this one. "
             a(garageHref("/status#app-passwords")) { +"Manage app passwords" }
             +" · "
             a(garageHref("/status")) { +"Backups" }
@@ -457,9 +457,9 @@ private fun FlowContent.settingsCard(s: UserSession, section: String, iconName: 
 }
 
 private fun FlowContent.syncChip() = span("sync-chip") {
-    attributes["title"] = "Synced with the Garage app"
+    attributes["title"] = "Synced with the Vectura Garage app"
     icon("sync", "icon sm")
-    +"Synced with the Garage app"
+    +"Synced with the Vectura Garage app"
 }
 
 private fun FlowContent.field(labelText: String, id: String, hint: String? = null, synced: Boolean = false, control: FlowContent.() -> Unit) {

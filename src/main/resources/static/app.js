@@ -1,4 +1,4 @@
-// Garage Server: the only script. Show/hide toggles for password fields, upload progress and
+// Vectura Garage Server: the only script. Show/hide toggles for password fields, upload progress and
 // the trend chart tooltip.
 // Loaded from /static (Content-Security-Policy allows scripts from this server only).
 
@@ -144,7 +144,7 @@ function setupUploadProgress() {
 
 
 /**
- * Trend chart tooltip, like the Garage app's: hover, tap or drag over the chart to select the
+ * Trend chart tooltip, like the Vectura Garage app's: hover, tap or drag over the chart to select the
  * nearest fill-up (points are spaced evenly by index, so "nearest" is a division), shows a
  * crosshair and a tooltip card; Left/Right/Home/End move it from the keyboard and Escape hides it.
  * Point data comes from data-* attributes on each <circle>; positions are set through CSSOM
@@ -286,7 +286,7 @@ function setupPush() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (!window.isSecureContext) {
     button.disabled = true;
-    say("This page isn't loaded over HTTPS, so the browser won't allow push. Open Garage Server through https:// (or http://localhost).");
+    say("This page isn't loaded over HTTPS, so the browser won't allow push. Open Vectura Garage Server through https:// (or http://localhost).");
     return;
   }
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {

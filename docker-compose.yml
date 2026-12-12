@@ -1,4 +1,4 @@
-# Garage Server: sample setup. Copy this file, then run `docker compose up -d`.
+# Vectura Garage Server: sample setup. Copy this file, then run `docker compose up -d`.
 # On first start the log prints a one-time setup link: `docker compose logs garage-server`.
 services:
   garage-server:

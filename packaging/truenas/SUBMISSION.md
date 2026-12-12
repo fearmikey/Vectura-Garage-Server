@@ -1,4 +1,4 @@
-# Submitting Garage Server to the TrueNAS apps catalog
+# Submitting Vectura Garage Server to the TrueNAS apps catalog
 
 Drafts for the release steps in issue #13. Nothing here has been sent: the repo and the GHCR package
 must be public and `v1.0.0` must be tagged first. Copy each block into GitHub when you get there.
@@ -18,9 +18,9 @@ Open <https://github.com/truenas/apps/issues/new?template=app-request.yaml> and 
 
 | Field | Value |
 |---|---|
-| Title | `[App Request]: Garage Server` |
-| App Name | Garage Server |
-| App Description | Self-hosted web dashboard and sync server for the Garage vehicle maintenance Android app (service history, fuel economy, costs, documents, maintenance schedule). |
+| Title | `[App Request]: Vectura Garage Server` |
+| App Name | Vectura Garage Server |
+| App Description | Self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app (service history, fuel economy, costs, documents, maintenance schedule). |
 | App Website / Github Repo | https://github.com/fearmikey/Garage-Server |
 | Docker Installation Documentation | https://github.com/fearmikey/Garage-Server#quick-start |
 | App Icon URL | https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg |
@@ -31,7 +31,7 @@ Open <https://github.com/truenas/apps/issues/new?template=app-request.yaml> and 
 Additional Information:
 
 ```markdown
-I'm the author of Garage Server and the Garage Android app, and I'd like to add it to the community
+I'm the author of Vectura Garage Server and the Vectura Garage Android app, and I'd like to add it to the community
 train myself; I'll open the PR. It's a single container: runs as any non-root user (568:568 by default),
 read-only root filesystem, one data volume (`/data`), one port, health check on `/healthz`, no
 outbound connections unless the admin turns on optional notifications or NHTSA lookups. Images are
@@ -69,7 +69,7 @@ there) and run it once more; the second run must change nothing (`git status`). 
 
 Open the PR with the App Addition template
 (`https://github.com/truenas/apps/compare/master...<you>:apps:garage-server?expand=1&template=app_addition.md`),
-title `Add Garage Server to the community train`, and attach the four files from
+title `Add Vectura Garage Server to the community train`, and attach the four files from
 `packaging/truenas/assets/` (drag them into the description). Body:
 
 ```markdown
@@ -83,9 +83,9 @@ title `Add Garage Server to the community train`, and attach the four files from
 
 ## Description
 
-Adds Garage Server to the community train.
+Adds Vectura Garage Server to the community train.
 
-Garage Server is a self-hosted web dashboard and sync server for the Garage vehicle maintenance
+Vectura Garage Server is a self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance
 Android app. It shows vehicles, service history, fuel economy, costs, documents and the maintenance
 schedule in a browser, takes the app's backups over its built-in WebDAV target (or a watched folder,
 or an upload), and optionally syncs edits both ways with the app. I'm the author of both.

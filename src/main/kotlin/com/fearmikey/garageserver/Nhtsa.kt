@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 /*
  * Opt-in NHTSA lookups (Settings › Server › Online lookups, off by default): recalls for a
  * vehicle's year/make/model (api.nhtsa.gov recallsByVehicle) and VIN decoding (vPIC
- * DecodeVinValues), ported from the Garage app. Nothing is sent while the setting is off; when on,
+ * DecodeVinValues), ported from the Vectura Garage app. Nothing is sent while the setting is off; when on,
  * only the year/make/model (recalls) or the VIN (decode) leave the server. Results are cached in
  * memory. The HTTP call is behind [NhtsaFetcher] so tests use canned JSON.
  */

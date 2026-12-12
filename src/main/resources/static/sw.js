@@ -1,4 +1,4 @@
-// Garage Server service worker: shows reminder notifications sent with Web Push (RFC 8030/8291)
+// Vectura Garage Server service worker: shows reminder notifications sent with Web Push (RFC 8030/8291)
 // and opens the matching page when one is clicked. It caches nothing.
 "use strict";
 
@@ -12,7 +12,7 @@ self.addEventListener("push", (event) => {
   } catch (e) {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "Garage Server";
+  const title = data.title || "Vectura Garage Server";
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
     icon: "/static/logo.png",

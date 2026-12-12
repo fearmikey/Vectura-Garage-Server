@@ -33,7 +33,7 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
             st.executeUpdate("PRAGMA busy_timeout=5000")
             st.executeUpdate("PRAGMA journal_mode=WAL")
             st.executeUpdate("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            // Settings shared with the Garage app, each with the time it was last changed (sync: last writer wins).
+            // Settings shared with the Vectura Garage app, each with the time it was last changed (sync: last writer wins).
             st.executeUpdate("CREATE TABLE IF NOT EXISTS shared_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)")
             st.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS snapshots(id INTEGER PRIMARY KEY, received INTEGER NOT NULL, " +
@@ -75,7 +75,7 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
         setting(key) ?: create().also { setSetting(key, it) }
     }
 
-    // Settings shared with the Garage app (docs/SYNC-DESIGN.md "Settings")
+    // Settings shared with the Vectura Garage app (docs/SYNC-DESIGN.md "Settings")
 
     @Synchronized
     override fun sharedSetting(key: String): Stamped? = conn.prepareStatement("SELECT value,updated_at FROM shared_settings WHERE key=?").use { ps ->

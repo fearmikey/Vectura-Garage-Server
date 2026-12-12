@@ -53,7 +53,7 @@ object NoticeText {
         val title = if (sorted.size == 1) {
             val a = sorted.single()
             "${a.item} " + when (a.status) { Alert.Status.OVERDUE -> "overdue"; Alert.Status.DUE_SOON -> "due soon"; Alert.Status.EXPIRED -> "expired"; Alert.Status.EXPIRING -> "expiring soon" }
-        } else "${sorted.size} Garage reminders"
+        } else "${sorted.size} Vectura Garage reminders"
         val vehicles = sorted.map { it.vehicleId }.distinct()
         val path = when {
             vehicles.size != 1 -> sorted.firstOrNull()?.garageBase.orEmpty() + "/"
@@ -64,8 +64,8 @@ object NoticeText {
     }
 
     fun test(): Notice = Notice(
-        "Garage Server test",
-        "This is a test from Garage Server. Service that is due and documents that expire will show up like this.",
+        "Vectura Garage Server test",
+        "This is a test from Vectura Garage Server. Service that is due and documents that expire will show up like this.",
         emptyList(), "/settings/notifications", test = true,
     )
 }
@@ -210,13 +210,13 @@ object Channels {
 
     fun emailText(n: Notice, baseUrl: String?): String = buildString {
         append(n.text).append("\n\n")
-        absolute(baseUrl, n.path)?.let { append("Open Garage Server: ").append(it).append("\n\n") }
-        append("You get this because email notifications are on in Garage Server (Settings › Notifications).\n")
+        absolute(baseUrl, n.path)?.let { append("Open Vectura Garage Server: ").append(it).append("\n\n") }
+        append("You get this because email notifications are on in Vectura Garage Server (Settings › Notifications).\n")
     }
 
     fun sendEmail(c: ChannelRow, n: Notice, baseUrl: String?, mailer: (SmtpSettings) -> Mailer = { Mailer(it) }): SendResult {
         val to = recipients(c)
-        mailer(smtp(c)).send(Mailer.Message(to, if ("Garage" in n.title) n.title else "Garage: ${n.title}", emailText(n, baseUrl)))
+        mailer(smtp(c)).send(Mailer.Message(to, if ("Vectura Garage" in n.title) n.title else "Vectura Garage: ${n.title}", emailText(n, baseUrl)))
         return SendResult(true, "Sent to ${to.size} recipient${if (to.size == 1) "" else "s"}.")
     }
 

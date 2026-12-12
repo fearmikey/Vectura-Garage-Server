@@ -103,7 +103,7 @@ class RecurringCostsTest {
         // Schema 44 (data-only bump) is known too: no "newer app" banner.
         val r44 = Ingestor(config, store).ingestFile(File(dir, "b44.zip").also { Fixtures.backupZip(it, 44) }, "Test")
         assertTrue(r44 is IngestResult.Accepted, r44.toString())
-        assertFalse("from a newer Garage app" in browser.get("/g/1/").bodyAsText())
+        assertFalse("from a newer Vectura Garage app" in browser.get("/g/1/").bodyAsText())
         assertTrue("Car insurance" in browser.get("/g/1/vehicles/1?tab=documents").bodyAsText())
 
         // Older backups (no recurring_costs table) still render.

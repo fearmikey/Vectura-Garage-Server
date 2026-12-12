@@ -154,12 +154,12 @@ internal fun FlowContent.settingsMenu(rows: List<Pair<SettingsMenu.Page, String>
     }
 }
 
-/** Shown on pages with synced cards: what the "Synced with the Garage app" chip means. */
+/** Shown on pages with synced cards: what the "Synced with the Vectura Garage app" chip means. */
 internal fun FlowContent.syncNote() = div("sync-note") {
-    span("sync-chip") { icon("sync", "icon sm"); +"Synced with the Garage app" }
+    span("sync-chip") { icon("sync", "icon sm"); +"Synced with the Vectura Garage app" }
     p("muted small") {
-        +"Settings with this mark are the same as in the app. They sync both ways when Garage uses Garage Server sync "
-        +"(in the app: Settings › Data, Backup & Sync › Garage Server); the most recent change wins. Without sync, "
+        +"Settings with this mark are the same as in the app. They sync both ways when Vectura Garage uses Vectura Garage Server sync "
+        +"(in the app: Settings › Data, Backup & Sync › Vectura Garage Server); the most recent change wins. Without sync, "
         +"they only apply to these pages."
     }
 }

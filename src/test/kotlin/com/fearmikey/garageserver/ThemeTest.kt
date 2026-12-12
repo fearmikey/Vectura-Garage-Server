@@ -68,7 +68,7 @@ class ThemeTest {
     @Test
     fun accentFollowsTheAppUnlessAPresetIsChosen() {
         val app = AppAppearance.parse(appearanceJson(), 0, "Sync")
-        assertEquals("Garage Blue", EffectiveAccent.resolve(null, null).label)
+        assertEquals("Vectura Blue", EffectiveAccent.resolve(null, null).label)
         assertEquals("#3d5afe", EffectiveAccent.resolve("app", null).light["primary"])
         val follow = EffectiveAccent.resolve("app", app)
         assertEquals("Racing Green", follow.label)
@@ -159,7 +159,7 @@ class ThemeTest {
 
         val info = client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText()
         assertTrue("\"appearance\"" in info, info)
-        // Signed out: Garage Blue, versioned and cacheable; no vehicle colors.
+        // Signed out: Vectura Blue, versioned and cacheable; no vehicle colors.
         val before = client.get("/theme.css?base=1")
         assertEquals(HttpStatusCode.OK, before.status)
         assertTrue(before.headers["Content-Type"]!!.startsWith("text/css"))
@@ -183,7 +183,7 @@ class ThemeTest {
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
         val status = browser.get("/settings/general").bodyAsText()
-        assertTrue("Follow the Garage app" in status && "wallpaper colors" in status, status)
+        assertTrue("Follow the Vectura Garage app" in status && "wallpaper colors" in status, status)
         val csrf = Regex("""name="csrf" value="([^"]+)"""").find(status)!!.groupValues[1]
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "appearance"); append("theme_type", "system"); append("accent", "racing_red") })
         assertTrue("--primary: #b71c1c;" in browser.get("/theme.css").bodyAsText())

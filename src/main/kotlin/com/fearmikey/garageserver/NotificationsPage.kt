@@ -132,7 +132,7 @@ fun Route.notificationPages(serviceFor: (Long) -> NotificationService?, config: 
     }
     get("/manifest.webmanifest") {
         val t = runCatching { ThemeService.signIn?.invoke() }.getOrNull()
-        val m = """{"name":"Garage Server","short_name":"Garage","id":"/","start_url":"/","scope":"/","display":"standalone",""" +
+        val m = """{"name":"Vectura Garage Server","short_name":"Vectura","id":"/","start_url":"/","scope":"/","display":"standalone",""" +
             """"background_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},"theme_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},""" +
             """"icons":[{"src":"/static/logo.png","sizes":"192x192","type":"image/png","purpose":"any"}]}"""
         call.response.header(HttpHeaders.CacheControl, "no-cache")
@@ -251,7 +251,7 @@ fun HTML.notificationsPage(s: UserSession, service: NotificationService, config:
             attributes["id"] = "general"
             div("card-head") { h2 { icon("clock"); +"When" } }
             p("muted small") {
-                +"Garage Server checks at startup, after each new backup or sync, and every few hours. Each message lists only what is new: "
+                +"Vectura Garage Server checks at startup, after each new backup or sync, and every few hours. Each message lists only what is new: "
                 +"an item notifies once when it becomes due soon, once when it is overdue, and again only after it was fine in between. "
                 +"Every channel is off until you turn it on; nothing leaves this server before that."
             }

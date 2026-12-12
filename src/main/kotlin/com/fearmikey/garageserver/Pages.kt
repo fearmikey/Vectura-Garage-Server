@@ -91,13 +91,13 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
                 meta(name = "theme-color", content = theme?.barDark ?: "#1f1f25") { attributes["media"] = "(prefers-color-scheme: dark)" }
             }
         }
-        title("$titleText · Garage Server")
+        title("$titleText · Vectura Garage Server")
         link(rel = "icon", href = "/static/favicon.png", type = "image/png")
         // Installable (iOS delivers Web Push only to Home Screen web apps).
         link(rel = "manifest", href = "/manifest.webmanifest")
         link(rel = "apple-touch-icon", href = "/static/logo.png")
         link(rel = "stylesheet", href = "/static/app.css")
-        // Accent colors from the Garage app (and vehicle colors once signed in); after app.css so they win.
+        // Accent colors from the Vectura Garage app (and vehicle colors once signed in); after app.css so they win.
         link(rel = "stylesheet", href = if (garage != null) "/g/${garage.id}/theme.css?v=${theme?.version.orEmpty()}" else "/theme.css?v=${theme?.baseVersion.orEmpty()}&base=1")
         script(src = "/static/app.js") { attributes["defer"] = "" }
     }
@@ -108,9 +108,9 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
             header("topbar") {
                 div("topbar-inner") {
                     a(session.g("/"), classes = "brand state") {
-                        attributes["aria-label"] = "Garage Server, all vehicles"
+                        attributes["aria-label"] = "Vectura Garage Server, all vehicles"
                         img(alt = "", src = "/static/logo.png", classes = "brand-logo")
-                        span("brand-name") { +"Garage"; span("brand-accent") { +" Server" } }
+                        span("brand-name") { +"Vectura Garage"; span("brand-accent") { +" Server" } }
                     }
                     nav("mainnav") {
                         attributes["aria-label"] = "Main"
@@ -138,8 +138,8 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
         }
         main("container") { attributes["id"] = "main"; content() }
         footer("foot") {
-            span { +"Garage Server $SERVER_VERSION" }
-            span { icon("shield", "icon sm"); +"Your Garage data stays on this server." }
+            span { +"Vectura Garage Server $SERVER_VERSION" }
+            span { icon("shield", "icon sm"); +"Your Vectura Garage data stays on this server." }
         }
     }
 }
@@ -149,7 +149,7 @@ private fun FlowContent.backupStatus(snap: Snapshot?) {
     if (snap.schemaVersion > SchemaSupport.MAX_KNOWN) {
         div("banner warn") {
             icon("alert")
-            span { +"This backup comes from a newer Garage app (database version ${snap.schemaVersion}). Update Garage Server to see everything." }
+            span { +"This backup comes from a newer Vectura Garage app (database version ${snap.schemaVersion}). Update Vectura Garage Server to see everything." }
         }
     }
 }
@@ -180,7 +180,7 @@ internal fun ageWord(ms: Long, now: Long = System.currentTimeMillis()): String {
 
 /** How a snapshot reached the server, in words. */
 internal fun sourceLabel(source: String): String = when (source) {
-    "WebDAV" -> "Sent by the Garage app (WebDAV)"
+    "WebDAV" -> "Sent by the Vectura Garage app (WebDAV)"
     "Upload" -> "Uploaded in the browser"
     "Folder" -> "Picked up from the import folder"
     else -> source
@@ -217,7 +217,7 @@ private fun FlowContent.backupStatusCard(snap: Snapshot?, snapshotCount: Int, un
                 span("status-icon") { icon("upload") }
                 div {
                     div("status-title") { attributes["id"] = "backup-status-title"; +"No backup received yet" }
-                    div("status-sub") { +"Connect the Garage app or upload a backup ZIP below." }
+                    div("status-sub") { +"Connect the Vectura Garage app or upload a backup ZIP below." }
                 }
             }
             return@section
@@ -230,8 +230,8 @@ private fun FlowContent.backupStatusCard(snap: Snapshot?, snapshotCount: Int, un
                 div("status-sub") {
                     +when (cls) {
                         "ok" -> "Up to date. "
-                        "soon" -> "A few days old. Check that the Garage app still syncs. "
-                        else -> "Over a week old. Check the Garage app's WebDAV settings. "
+                        "soon" -> "A few days old. Check that the Vectura Garage app still syncs. "
+                        else -> "Over a week old. Check the Vectura Garage app's WebDAV settings. "
                     }
                     +units.dateTime(snap.receivedMs)
                 }
@@ -239,7 +239,7 @@ private fun FlowContent.backupStatusCard(snap: Snapshot?, snapshotCount: Int, un
         }
         div("facts sync-facts") {
             fact("Received from", sourceLabel(snap.source))
-            fact("Garage database", "Version ${snap.schemaVersion}")
+            fact("Vectura Garage database", "Version ${snap.schemaVersion}")
             fact("Backup size", humanSize(snap.sizeBytes))
             fact("Backups kept", snapshotCount.toString())
         }
@@ -312,7 +312,7 @@ internal fun FlowContent.passwordInput(name: String, autocomplete: String, minLe
 
 internal fun FlowContent.authCard(heading: String, sub: String, block: FlowContent.() -> Unit) {
     section("auth-card") {
-        img(alt = "Garage", src = "/static/logo.png", classes = "auth-logo")
+        img(alt = "Vectura Garage", src = "/static/logo.png", classes = "auth-logo")
         h1 { +heading }
         p("muted") { +sub }
         block()
@@ -320,7 +320,7 @@ internal fun FlowContent.authCard(heading: String, sub: String, block: FlowConte
 }
 
 fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NONE, "auth") {
-    authCard("Welcome to Garage Server", "Create the account you'll sign in with. You only do this once.") {
+    authCard("Welcome to Vectura Garage Server", "Create the account you'll sign in with. You only do this once.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         form(action = "/setup", method = FormMethod.post, classes = "stack") {
             hiddenInput(name = "token") { value = token }
@@ -333,7 +333,7 @@ fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NON
 }
 
 fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", null, Nav.NONE, "auth") {
-    authCard("Garage Server", "Sign in to see your vehicles.") {
+    authCard("Vectura Garage Server", "Sign in to see your vehicles.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         notice?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
         form(action = "/login", method = FormMethod.post, classes = "stack") {
@@ -355,7 +355,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         section("hero") {
             div("hero-text") {
                 h1 { +"Your garage, in the browser" }
-                p { +"Garage Server shows the vehicles, service history and fuel log from your Garage app. Connect the app once and it keeps this page up to date." }
+                p { +"Vectura Garage Server shows the vehicles, service history and fuel log from your Vectura Garage app. Connect the app once and it keeps this page up to date." }
             }
         }
         onboardingSteps()
@@ -398,7 +398,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     // Vehicles first: they are the way into everything else.
     h2("section-title") { +"Vehicles" }
     if (summaries.isEmpty()) {
-        section("card") { emptyState("car", "No vehicles in this backup", "Add a vehicle in the Garage app and sync again.") }
+        section("card") { emptyState("car", "No vehicles in this backup", "Add a vehicle in the Vectura Garage app and sync again.") }
     }
     div("vgrid") {
         for ((index, sm) in summaries.withIndex()) {
@@ -430,7 +430,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     h2("section-title") { +"Coming up" }
     section("card") {
         if (upcoming.isEmpty()) {
-            emptyState("calendar", "Nothing due in the next $horizon days", "Service due from the schedule, and registration, insurance and document dates from Garage show up here.", compact = true)
+            emptyState("calendar", "Nothing due in the next $horizon days", "Service due from the schedule, and registration, insurance and document dates from Vectura Garage show up here.", compact = true)
         } else {
             ul("datelist") {
                 for (e in upcoming) li(e.status) {
@@ -464,19 +464,19 @@ internal fun FlowContent.tile(iconName: String, labelText: String, value: String
 
 private fun FlowContent.onboardingSteps() {
     section("card") {
-        div("card-head") { h2 { icon("phone"); +"Connect the Garage app" } }
+        div("card-head") { h2 { icon("phone"); +"Connect the Vectura Garage app" } }
         ol("steps") {
             li {
                 strong { +"Create an app password" }
                 p { +"On "; a(garageHref("/status#app-passwords")) { +"Backups" }; +", create one for your phone. It's separate from your sign-in password and can be revoked." }
             }
             li {
-                strong { +"Enter it in Garage" }
+                strong { +"Enter it in Vectura Garage" }
                 p { +"In the app: Settings › Data, Backup & Sync › WebDAV Cloud Sync. Use the server URL and username shown on Backups." }
             }
             li {
                 strong { +"Sync" }
-                p { +"Tap “Sync WebDAV now”. Garage then sends a backup on its normal schedule, and this page updates by itself." }
+                p { +"Tap “Sync WebDAV now”. Vectura Garage then sends a backup on its normal schedule, and this page updates by itself." }
             }
         }
         p("muted small") { +"Prefer not to use WebDAV? Upload a backup ZIP on Backups, or let the server watch a folder." }
@@ -612,7 +612,7 @@ fun HTML.vehiclePage(
                         h2 { icon("wrench"); +"Recent service" }
                         if (service.size > 4) a(garageHref("/vehicles/${v.id}?tab=service"), classes = "more state") { +"See all ${service.size}"; icon("chevron", "icon sm") }
                     }
-                    if (service.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Garage appears here after the next backup.") else div("records") { service.take(4).forEach { recordCard(it, units, ed) } }
+                    if (service.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Vectura Garage appears here after the next backup.") else div("records") { service.take(4).forEach { recordCard(it, units, ed) } }
                 }
                 div("stack-col") {
                     section("card") {
@@ -620,7 +620,7 @@ fun HTML.vehiclePage(
                             h2 { icon("calendar"); +"Dates" }
                             if (dates.isNotEmpty()) a(garageHref("/vehicles/${v.id}?tab=documents"), classes = "more state") { +"Documents"; icon("chevron", "icon sm") }
                         }
-                        if (dates.isEmpty()) emptyState("calendar", "No dates saved", "Registration, insurance and inspection dates from Garage show up here.", compact = true) else datesList(dates.take(4), units)
+                        if (dates.isEmpty()) emptyState("calendar", "No dates saved", "Registration, insurance and inspection dates from Vectura Garage show up here.", compact = true) else datesList(dates.take(4), units)
                     }
                     if (economy.size >= 2) section("card") {
                         div("card-head") {
@@ -695,7 +695,7 @@ private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: 
             categories.forEach { link(it, categoryLabel(it)) }
         }
         if (shown.isEmpty()) {
-            if (all.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Garage appears here after the next backup.")
+            if (all.isEmpty()) emptyState("wrench", "No service records yet", "Service you log in Vectura Garage appears here after the next backup.")
             else emptyState("search", "Nothing matches", "Try another search or category.")
             return@section
         }
@@ -780,7 +780,7 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
 }
 
 /**
- * The fuel tab's trend card, like the Garage app's: headline with the latest value and change,
+ * The fuel tab's trend card, like the Vectura Garage app's: headline with the latest value and change,
  * metric and range selectors (plain links, so they work without JavaScript), chart, footer, legend.
  */
 private fun FlowContent.fuelTrendCard(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery) {
@@ -907,8 +907,8 @@ fun HTML.statusPage(
         div {
             section("card") {
                 attributes["id"] = "connect"
-                div("card-head") { h2 { icon("phone"); +"Connect the Garage app" } }
-                p { +"In Garage, open "; strong { +"Settings › Data, Backup & Sync › WebDAV Cloud Sync" }; +" and enter:" }
+                div("card-head") { h2 { icon("phone"); +"Connect the Vectura Garage app" } }
+                p { +"In Vectura Garage, open "; strong { +"Settings › Data, Backup & Sync › WebDAV Cloud Sync" }; +" and enter:" }
                 div("kv") {
                     div("kv-row") { span("k") { +"Server URL" }; code { +davUrl } }
                     div("kv-row") { span("k") { +"Username" }; code { +s.user } }
@@ -978,8 +978,8 @@ fun HTML.statusPage(
                     attributes["id"] = "upload-form"
                     label("dropzone") {
                         icon("upload", "icon xl")
-                        strong { +"Choose a Garage backup (.zip)" }
-                        span("muted small") { +"Garage › Settings › Data, Backup & Sync › Export backup" }
+                        strong { +"Choose a Vectura Garage backup (.zip)" }
+                        span("muted small") { +"Vectura Garage › Settings › Data, Backup & Sync › Export backup" }
                         input(InputType.file, name = "backup") { accept = ".zip,application/zip"; required = true; attributes["id"] = "upload-file" }
                     }
                     // Filled in by app.js while the upload runs; hidden without JavaScript.
@@ -1002,20 +1002,20 @@ fun HTML.statusPage(
 
             section("card") {
                 div("card-head") { h2 { icon("sliders"); +"Units, currency and colors" } }
-                p("muted small") { +"Display options are on the Settings page now, with everything else the Garage app lets you set." }
+                p("muted small") { +"Display options are on the Settings page now, with everything else the Vectura Garage app lets you set." }
                 a("/settings", classes = "btn tonal") { icon("sliders", "icon sm"); +"Open Settings" }
             }
         }
     }
 }
 
-/** "Accent color": follow the Garage app (default) or one of its six palettes, with what the app last sent. */
+/** "Accent color": follow the Vectura Garage app (default) or one of its six palettes, with what the app last sent. */
 internal fun FlowContent.accentField(theme: ThemeService.Theme) {
     label("field") {
         span { +"Accent color" }
         select {
             name = "accent"
-            option { value = EffectiveAccent.FOLLOW_APP; selected = theme.setting == EffectiveAccent.FOLLOW_APP; +"Follow the Garage app" }
+            option { value = EffectiveAccent.FOLLOW_APP; selected = theme.setting == EffectiveAccent.FOLLOW_APP; +"Follow the Vectura Garage app" }
             for (p in AccentPreset.entries) option { value = p.id; selected = theme.setting == p.id; +p.displayName }
         }
     }
@@ -1031,7 +1031,7 @@ internal fun FlowContent.accentField(theme: ThemeService.Theme) {
             val app = theme.app
             +when {
                 theme.setting != EffectiveAccent.FOLLOW_APP -> "Using ${theme.accent.label}. "
-                app == null -> "Using Garage Blue until the app sends its colors (Garage with sync or a new backup). "
+                app == null -> "Using Vectura Blue until the app sends its colors (Vectura Garage with sync or a new backup). "
                 else -> "Using the app's ${if (app.dynamicColor) "wallpaper colors (Material You)" else app.paletteName}. "
             }
             theme.app?.let {
@@ -1041,7 +1041,7 @@ internal fun FlowContent.accentField(theme: ThemeService.Theme) {
                     "Folder" -> "in a backup from the import folder"
                     else -> "in a backup"
                 }
-                +"Garage last sent its colors ${ageWord(it.receivedMs)}, $how."
+                +"Vectura Garage last sent its colors ${ageWord(it.receivedMs)}, $how."
             }
         }
     }
