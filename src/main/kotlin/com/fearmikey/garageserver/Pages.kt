@@ -584,7 +584,7 @@ fun HTML.vehiclePage(
     when (current) {
         "service" -> { serviceTab(v, service, units, query, category, ed); serviceReportLinks(v) }
         "schedule" -> scheduleTab(d, v, units, ed)
-        "fuel" -> fuelTab(v, fuel, economy, units, trend, ed)
+        "fuel" -> fuelTab(v, fuel, economy, units, trend, ed, s.csrf)
         "charging" -> chargingTab(charging, units, ed)
         "expenses" -> expensesTab(d, v, service, fuel, charging, units, costRange)
         "specs" -> specsTab(d, v, ed)
@@ -710,7 +710,7 @@ private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: 
     }
 }
 
-private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery, ed: EditCtx? = null) {
+private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery, ed: EditCtx? = null, csrf: String? = null) {
     if (ed != null) div("tab-actions") { addButton(ed, "fuel_records") }
     if (fuel.isEmpty()) {
         section("card") { emptyState("fuel", "No fill-ups yet") }
@@ -726,22 +726,40 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
     if (economy.size >= 2 || fuel.size >= 2) fuelTrendCard(v, fuel, economy, units, trend)
     section("card") {
         div("card-head") { h2 { icon("fuel"); +"Fill-ups" } }
-        val mpgByDate = economy.associateBy { it.dateMs }
-        val unusualSet = economy.filterIndexed { i, _ -> GarageData.isUnusual(economy)[i] }.toSet()
+        val mpgById = economy.associateBy { it.recordId }
+        val unusual = GarageData.isUnusual(economy)
+        val likely = GarageData.likelyMissed(economy)
+        val unusualSet = economy.filterIndexed { i, _ -> unusual[i] }.toSet()
+        val likelySet = economy.filterIndexed { i, _ -> likely[i] }.toSet()
         div("table-wrap") {
             table("data") {
                 thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num hide-sm") { +"Price" }; th(classes = "num") { +"Economy" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
                 tbody {
                     for (r in fuel) tr {
-                        td { +units.date(r.dateMs); if (!r.fullTank) span("tag warn") { +"Partial" } }
+                        td {
+                            +units.date(r.dateMs)
+                            if (!r.fullTank) span("tag warn") { +"Partial" }
+                            if (r.missedFuelUp) span("tag") { attributes["title"] = "A fill-up before this one wasn't logged, so this tank has no economy."; +"Missed fill-up" }
+                        }
                         td("hide-sm") { +units.distance(r.miles) }
                         td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }
                         td("num") { +units.money(r.totalCost) }
                         td("num muted hide-sm") { +units.pricePerVolume(r.totalCost, r.gallons) }
                         td("num") {
-                            mpgByDate[r.dateMs]?.let { pt ->
-                                if (pt in unusualSet) span("tag warn") { attributes["title"] = "Unusual value, maybe a missed fill-up. Left out of averages."; attributes["aria-label"] = "Unusual value, left out of averages"; +"?" }
+                            mpgById[r.id]?.let { pt ->
+                                if (pt in likelySet) {
+                                    span("tag warn") { attributes["title"] = "Unusually high: a fill-up before this one was probably not logged. Left out of averages."; attributes["aria-label"] = "Unusually high, likely a missed fill-up, left out of averages"; +"?" }
+                                } else if (pt in unusualSet) {
+                                    span("tag warn") { attributes["title"] = "Unusual value, maybe a typo. Left out of averages."; attributes["aria-label"] = "Unusual value, left out of averages"; +"?" }
+                                }
                                 strong { +units.economy(pt.mpg) }
+                                if (pt in likelySet && csrf != null) ed?.missed(r.id)?.let { action ->
+                                    form(action = action, method = FormMethod.post, classes = "inline") {
+                                        hiddenInput(name = "csrf") { value = csrf }
+                                        hiddenInput(name = "back") { value = ed.back }
+                                        button(classes = "btn text sm") { attributes["aria-label"] = "Mark the fill-up of ${units.date(r.dateMs)} as after a missed fill-up"; +"Mark as missed fill-up" }
+                                    }
+                                }
                             }
                         }
                         if (ed != null) td("actions") { rowEditButtons(ed, "fuel_records", r.id, "fill-up of ${units.date(r.dateMs)}") }

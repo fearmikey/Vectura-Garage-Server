@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks` and `recurringCosts`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts` and `missedFuelUp`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -215,6 +215,22 @@ day); the server counts each one in Expenses and the dashboard totals like the a
 The registration fee and insurance premium fields stay informational in the app; the server's
 Expenses tab keeps showing them as undated totals (in the All Time period only, like an undated
 purchase price), apart from the recurring groups.
+
+**Missed fill-ups (additive, Dec 2026, feature `missedFuelUp`).** Garage DB v45 adds
+`fuel_records.missedFuelUp` (`INTEGER NOT NULL DEFAULT 0`, a JSON boolean on the wire): at least one
+fill-up before this record (since the previous logged one) wasn't logged, as in LubeLogger's gas
+records. Old apps ignore the field and old servers keep it (absent fields are kept). Economy, walking
+records by odometer: a marked record ends no segment, the fuel and cost since the last full tank are
+dropped, and the record is the next baseline if it filled the tank; if it was partial, the next full
+tank is the baseline and gives no value itself. Totals that don't depend on segments (spent, gallons,
+price per gallon, fill-up count) are unchanged. `GarageData.economy` is the server's only MPG
+calculation (stats tiles, dashboard averages, card graph, trend charts). A segment that is an
+unusual value on the high side (above the vehicle's median, `GarageData.likelyMissed`) gets a
+"likely missed" hint with a one-tap **Mark as missed fill-up** (POST
+`/sync/edit/fuel_records/{uuid}/missed`, CSRF, synced vehicles only); nothing is changed without
+that tap. The fuel form has a "Missed a fill-up before this one" checkbox. While a phone still
+reports schema 44, the sync snapshot is built without the column, so the flag is stored and synced
+but doesn't affect the server's economy until the app is on v45.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
