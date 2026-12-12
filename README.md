@@ -162,7 +162,7 @@ up.
 ## Installing on Unraid
 
 A template for Community Applications is ready in [`packaging/unraid/`](packaging/unraid/); once it is
-listed, search the **Apps** tab for Garage Server. Until then, load the template by hand:
+listed, search the **Apps** tab for Vectura Garage Server. Until then, load the template by hand:
 
 1. In the Unraid terminal:
 
@@ -190,7 +190,7 @@ variable `GARAGE_BASE_URL` with the address you use.
 ## Installing on Umbrel
 
 A community app store for umbrelOS is prepared in [`packaging/umbrel/`](packaging/umbrel/). Once it is
-published, add its URL under **App Store › ⋯ › Community App Stores** and install Garage Server from
+published, add its URL under **App Store › ⋯ › Community App Stores** and install Vectura Garage Server from
 there. It opens at `http://umbrel.local:30659` behind your Umbrel login, and the setup link is in the
 app's logs (**Settings › Troubleshoot**). The phone's WebDAV and sync paths skip the Umbrel login and
 use an app password instead.
