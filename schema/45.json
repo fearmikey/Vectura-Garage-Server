@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 45,
-    "identityHash": "derived-from-44-replace-with-app-export",
+    "identityHash": "b5d563e016703988b8aa5208801664bb",
     "entities": [
       {
         "tableName": "vehicles",
@@ -2337,7 +2337,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f6b9b764f97dee3b534463fefec0ff0e')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b5d563e016703988b8aa5208801664bb')"
     ]
   }
 }
