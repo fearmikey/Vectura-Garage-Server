@@ -8,6 +8,15 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- **Faster photos.** Pages now ask for photos at the size they show them (`/files/<name>?w=480`):
+  the server makes a smaller copy once (160 to 1600 px, never larger than the photo, turned upright
+  from the phone's EXIF orientation, without the photo's metadata such as its GPS position) and keeps
+  it in `garages/<id>/cache/thumbs/` (256 MB per garage at most, copies of pruned photos are removed
+  with the 6-hourly cleanup). Photos get a strong ETag and answer 304 when unchanged; links carry a
+  content version so the browser can keep them. Cards, the vehicle header, service, mod and document
+  thumbnails and the edit forms use `srcset`/`sizes`, width/height and lazy loading below the fold.
+  Opening a photo still shows the original. With 3000-4000 px phone photos the dashboard's images
+  went from 1.5 MB to 66 KB.
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders

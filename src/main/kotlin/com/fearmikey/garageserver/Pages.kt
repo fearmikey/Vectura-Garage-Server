@@ -401,13 +401,13 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         section("card") { emptyState("car", "No vehicles in this backup", "Add a vehicle in the Garage app and sync again.") }
     }
     div("vgrid") {
-        for (sm in summaries) {
+        for ((index, sm) in summaries.withIndex()) {
             val v = sm.vehicle
             val worst = ComingUp.worst(sm.dates, sm.schedule, docDays, now)
             a(garageHref("/vehicles/${v.id}"), classes = "vcard state") {
                 attributes["data-v"] = v.id.toString()
                 div("vcard-media") {
-                    if (v.imageFile != null) img(alt = "", src = garageHref("/files/${v.imageFile}"), classes = "vcard-img") else div("vcard-img placeholder") { icon("car", "icon xl") }
+                    if (v.imageFile != null) photo(v.imageFile, "", PhotoSlot.CARD, "vcard-img", eager = index < 3) else div("vcard-img placeholder") { icon("car", "icon xl") }
                     if (worst == "bad") span("badge bad") { icon("alert", "icon sm"); +"Needs attention" } else if (worst == "soon") span("badge soon") { icon("clock", "icon sm"); +"Due soon" }
                 }
                 div("vcard-body") {
@@ -510,7 +510,7 @@ fun HTML.vehiclePage(
     backupStatus(snap)
     section("vhero") {
         attributes["data-v"] = v.id.toString()
-        if (v.imageFile != null) img(alt = "Photo of ${v.name}", src = garageHref("/files/${v.imageFile}"), classes = "vhero-photo") else div("vhero-photo placeholder") { icon("car", "icon xl") }
+        if (v.imageFile != null) photo(v.imageFile, "Photo of ${v.name}", PhotoSlot.HERO, "vhero-photo", priority = true) else div("vhero-photo placeholder") { icon("car", "icon xl") }
         div("vhero-text") {
             div("vhero-title") {
                 h1 { +v.name }
@@ -654,7 +654,7 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
         if (r.attachments.isNotEmpty()) div("attachments") {
             for (att in r.attachments) {
                 if (att.isImage) {
-                    a(garageHref("/files/${att.file}"), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; img(alt = att.label, src = garageHref("/files/${att.file}")) }
+                    a(ImageLinks.original(att.file), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; photo(att.file, att.label, PhotoSlot.THUMB) }
                 } else {
                     a(garageHref("/files/${att.file}"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +att.label }
                 }

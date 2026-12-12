@@ -449,7 +449,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
 private fun FlowContent.filePreview(name: String, label: String?) {
     val isImage = name.substringAfterLast('.', "").lowercase(Locale.US) in setOf("jpg", "jpeg", "png", "webp", "gif")
     if (isImage) {
-        a(garageHref("/files/$name"), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = label ?: "Current photo", src = garageHref("/files/$name")) }
+        a(garageHref("/files/$name"), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; photo(name, label ?: "Current photo", PhotoSlot.THUMB, eager = true) }
         label?.let { span("small muted") { +it } }
     } else {
         a(garageHref("/files/$name"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +(label ?: "Document") }

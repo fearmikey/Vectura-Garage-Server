@@ -11,6 +11,8 @@ COPY src src
 RUN ./gradlew --no-daemon -q installDist -x test && chmod -R a+rX build/install
 
 # Runtime stage: JRE only, non-root, one writable volume.
+# The full Temurin JRE includes java.desktop (ImageIO/AWT) for photo thumbnails; bin/garage-server
+# passes -Djava.awt.headless=true (build.gradle.kts), so no display or fonts are needed.
 # Defaults to uid 10001, but any uid/gid works (TrueNAS uses 568:568) as long as it can write /data:
 # the app writes only under GARAGE_DATA_DIR (temp files in /data/tmp), never to the root filesystem.
 FROM eclipse-temurin:21-jre

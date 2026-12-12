@@ -63,7 +63,7 @@ private fun FlowContent.imageStrip(files: List<String?>) {
             if (f.lowercase().endsWith(".pdf")) {
                 a(garageHref("/files/$f"), classes = "filechip") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +" Document" }
             } else {
-                a(garageHref("/files/$f"), classes = "thumb lg") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = garageHref("/files/$f")) }
+                a(ImageLinks.original(f), classes = "thumb lg") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; photo(f, "", PhotoSlot.THUMB_LG) }
             }
         }
     }
@@ -314,7 +314,7 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = 
         for (m in mods) {
             val images = listOf("imageUri", "imageUri2", "imageUri3", "imageUri4", "imageUri5", "imageUri6").mapNotNull { m.str(it) }
             div("card mod") {
-                if (images.isNotEmpty()) a(garageHref("/files/${images.first()}"), classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; img(alt = "", src = garageHref("/files/${images.first()}")) }
+                if (images.isNotEmpty()) a(ImageLinks.original(images.first()), classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; photo(images.first(), "", PhotoSlot.COVER) }
                 div("mod-body") {
                     div("title-row") { h3 { +(m.str("title") ?: "Mod") }; rowEditButtons(ed, "modification_records", m.long("id"), m.str("title") ?: "mod") }
                     div("record-meta") {

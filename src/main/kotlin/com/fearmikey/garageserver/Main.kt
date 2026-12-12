@@ -155,6 +155,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             for (id in registry.activeIds()) runCatching {
                 val ctx = registry.context(id)
                 SyncRetention(ctx.paths, ctx.sync) { ctx.materializer.requestRebuild(this@garageServer) }.runOnce()
+                ThumbCache(ctx.paths).sweep() // resized photos of pruned snapshots and files
             }.onFailure { log.error("Retention run failed for garage {}", id, it) }
             delay(SyncRetention.INTERVAL_MS)
         }
@@ -297,7 +298,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val d = g.ctx.data()
             try {
                 val snap = g.ctx.state.currentSnapshot()
-                call.respondHtml { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200)) }
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200)) } }
             } finally {
                 d?.close()
             }
@@ -323,29 +324,16 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 }
                 val units = g.units()
                 call.respondHtml {
-                    vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
+                    ImageLinks.rendering(d.imagesDir) {
+                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
+                    }
                 }
             }
         }
 
         get("/files/{name}") {
             val g = call.garage(Role.VIEWER) ?: return@get
-            val name = call.parameters["name"].orEmpty()
-            val snap = g.ctx.state.currentSnapshot()
-            val ext = name.substringAfterLast('.', "").lowercase()
-            val type = FILE_TYPES[ext]
-            if (snap == null || type == null || !name.matches(Regex("[A-Za-z0-9._-]{1,200}")) || name.startsWith(".")) {
-                return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-            }
-            // Only from this garage's current snapshot (GaragePaths refuses anything outside the garage).
-            val file = runCatching { g.ctx.paths.resolve("snapshots/${snap.dir}/images/$name") }.getOrNull()
-            if (file == null || !file.isFile) return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-            val disposition = if (call.request.queryParameters["download"] != null) "attachment" else "inline"
-            call.response.header(HttpHeaders.ContentDisposition, "$disposition; filename=\"$name\"")
-            call.response.header(HttpHeaders.ContentType, type.toString())
-            call.response.header("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
-            call.response.header(HttpHeaders.CacheControl, "private, max-age=3600")
-            call.respondFile(file)
+            call.respondGarageFile(g, call.parameters["name"].orEmpty())
         }
 
         get("/status") {
@@ -468,11 +456,6 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
 
 /** App passwords waiting to be shown once after creation (kept in memory only). */
 private val pendingAppPassword = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-private val FILE_TYPES = mapOf(
-    "jpg" to ContentType.Image.JPEG, "jpeg" to ContentType.Image.JPEG, "png" to ContentType.Image.PNG,
-    "webp" to ContentType.parse("image/webp"), "gif" to ContentType.Image.GIF, "pdf" to ContentType.Application.Pdf,
-)
 
 fun IngestResult.message(): String = when (this) {
     is IngestResult.Accepted -> "Backup received (Garage database version ${snapshot.schemaVersion})."
