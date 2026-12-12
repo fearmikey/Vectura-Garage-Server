@@ -146,6 +146,21 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
             rows.take(limit) to (rows.size > limit)
         }
 
+    /**
+     * The live vehicles that records in a [page] of changes belong to, when the vehicle itself only
+     * comes after the page (its seq is above [next]): a vehicle edited after its records has a higher
+     * seq than they do. Sent along with the page so a phone that applies page by page never sees a
+     * record before its vehicle (it skips such a record and moves its cursor past it). Sending a
+     * vehicle twice is harmless: it is the same version both times.
+     */
+    @Synchronized
+    fun parentsAfter(page: List<SyncRecord>, next: Long): List<SyncRecord> {
+        val inPage = page.filter { it.entity == "vehicles" }.mapTo(HashSet()) { it.uuid }
+        return page.asSequence().filter { it.entity != "vehicles" && !it.deleted }.mapNotNull { it.vehicleUuid }
+            .filter { it !in inPage }.distinct()
+            .mapNotNull { get("vehicles", it) }.filter { !it.deleted && it.seq > next }.toList()
+    }
+
     /** Live (not deleted) records of [entity]. */
     @Synchronized
     fun live(entity: String): List<SyncRecord> =
@@ -250,10 +265,13 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         val ts = maxOf(now(), (stored?.updatedAt ?: 0) + 1)
         val incoming = IncomingRecord(entity, uuid, ts, if (delete) ts else null, stored?.updatedAt ?: 0, fields)
         val out = apply(WEB_DEVICE, incoming).record
-        // Deleting a vehicle in the browser deletes its records too, as the app's cascade does.
+        // Deleting a vehicle in the browser deletes its records too, as the app's cascade does. Each
+        // record's delete is stamped after its own last edit, so a record a phone stamped slightly
+        // ahead (clock skew, up to MAX_FUTURE_MS) can't outlive its vehicle as an invisible orphan.
         if (delete && entity == "vehicles") {
             allLive().filter { it.vehicleUuid == uuid }.forEach { child ->
-                apply(WEB_DEVICE, IncomingRecord(child.entity, child.uuid, ts, ts, child.updatedAt, JsonObject(emptyMap())))
+                val cts = maxOf(ts, child.updatedAt + 1)
+                apply(WEB_DEVICE, IncomingRecord(child.entity, child.uuid, cts, cts, child.updatedAt, JsonObject(emptyMap())))
             }
         }
         out
@@ -262,13 +280,16 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
     /**
      * Keeps [keepUuid] and deletes the duplicate [copies] as browser edits. For vehicles, the
      * copies' records move to the kept vehicle first (records keyed by the vehicle move only when
-     * the kept vehicle has none of its own), so nothing but the duplicate itself is lost.
+     * the kept vehicle has none of its own), so nothing but the duplicate itself is lost. Every
+     * record deleted here (the copies, and the copies' vehicle-keyed records that didn't move) is
+     * written to the conflict log, so "Restore" brings it back if the two weren't really the same.
      */
     @Synchronized
     fun mergeDuplicates(entity: String, keepUuid: String, copies: List<String>): Int = transaction {
         var n = 0
         for (copy in copies.filter { it != keepUuid }) {
-            if (get(entity, copy)?.deleted != false) continue
+            val before = get(entity, copy)?.takeIf { !it.deleted } ?: continue
+            val notMoved = mutableListOf<SyncRecord>()
             if (entity == "vehicles") {
                 for (child in allLive().filter { it.vehicleUuid == copy }) {
                     val moved = JsonObject(child.fields + ("vehicleUuid" to JsonPrimitive(keepUuid)))
@@ -276,10 +297,19 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
                     when {
                         child.entity !in Dedupe.DERIVED_KEYS -> webEdit(child.entity, child.uuid, JsonObject(mapOf("vehicleUuid" to JsonPrimitive(keepUuid))))
                         derived != null && get(child.entity, derived)?.deleted != false -> webEdit(child.entity, derived, moved)
+                        else -> notMoved += child
                     }
                 }
             }
-            webEdit(entity, copy, JsonObject(emptyMap()), delete = true)
+            val removed = webEdit(entity, copy, JsonObject(emptyMap()), delete = true)
+            logConflict(removed, before)
+            // The kept vehicle's own specs/registration/... stayed; the copy's version is offered as
+            // the overwritten one, so "Restore" puts the copy's values on the kept vehicle.
+            for (child in notMoved) {
+                val derived = Dedupe.derivedUuid(child.entity, keepUuid, child.fields) ?: continue
+                val kept = get(child.entity, derived) ?: continue
+                logConflict(kept, SyncRecord(child.entity, derived, child.updatedAt, null, child.deviceId, 0, JsonObject(child.fields + ("vehicleUuid" to JsonPrimitive(keepUuid)))))
+            }
             n++
         }
         n
@@ -458,16 +488,28 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getLong(2)) } }
     }
 
-    // Retention (owner decision: conflict log entries and unused files are kept for 7 days)
+    // Retention (owner decisions: unused files are kept for 7 days, conflict log entries for 30)
 
     /** Deletes conflict log entries older than [maxAgeMs]; returns how many. */
     @Synchronized
-    fun pruneConflicts(maxAgeMs: Long = RETENTION_DAYS * DAY): Int =
+    fun pruneConflicts(maxAgeMs: Long = CONFLICT_RETENTION_DAYS * DAY): Int =
         conn.prepareStatement("DELETE FROM conflicts WHERE at < ?").use { it.setLong(1, now() - maxAgeMs); it.executeUpdate() }
 
-    /** File names referenced by live records (photos, document scans, service attachments). */
+    /**
+     * File names still in use: referenced by live records (photos, document scans, service
+     * attachments), or by an overwritten version in the conflict log, which "Restore" can bring
+     * back for as long as the entry is kept (a restored record must find its photos).
+     */
     @Synchronized
-    fun referencedFiles(): Set<String> = allLive().flatMapTo(HashSet()) { referencedFiles(it.fields) }
+    fun referencedFiles(): Set<String> {
+        val used = allLive().flatMapTo(HashSet()) { referencedFiles(it.fields) }
+        conn.createStatement().use { st ->
+            st.executeQuery("SELECT loser_fields FROM conflicts WHERE restored_at IS NULL").use { rs ->
+                while (rs.next()) used += referencedFiles(parseObject(rs.getString(1)))
+            }
+        }
+        return used
+    }
 
     /**
      * Marks files no live record uses (keeping the time they were first seen unused), clears the
@@ -564,8 +606,10 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         /** Mass-delete guard, same numbers as the app: at least 20 deletes and more than half the records. */
         const val MASS_DELETE_MIN = 20
         const val DELETE_WINDOW_MS = 15 * 60_000L
-        /** Conflict log entries and unused files are kept this long (owner decision, Dec 7, 2026). */
+        /** Unused files are kept this long (owner decision, Dec 7, 2026). */
         const val RETENTION_DAYS = 7L
+        /** Conflict log entries (owner decision, Dec 12, 2026: 30 days; the files they name are kept as long). */
+        const val CONFLICT_RETENTION_DAYS = 30L
         private const val DAY = 86_400_000L
         val json = Json { ignoreUnknownKeys = true }
 

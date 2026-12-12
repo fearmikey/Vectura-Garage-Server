@@ -149,7 +149,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     instance.users().filter { it.active }.forEach { notifier(it.id) }
 
     val watcher = watchImportFolder(config, instance, registry)
-    // Conflict log entries and unused files older than 7 days, per garage: at startup, then every 6 hours.
+    // Conflict log entries older than 30 days and files unused for 7 days, per garage: at startup, then every 6 hours.
     val retention = launch(Dispatchers.IO) {
         while (isActive) {
             for (id in registry.activeIds()) runCatching {
@@ -298,7 +298,8 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val d = g.ctx.data()
             try {
                 val snap = g.ctx.state.currentSnapshot()
-                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200)) } }
+                val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id))
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired) } }
             } finally {
                 d?.close()
             }
@@ -349,27 +350,17 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             }
         }
 
-        // The app's "Vehicle Service & History Book" PDF (ServiceReport). Same session rules as the pages.
-        get("/vehicles/{id}/report.pdf") {
-            val g = call.garage(Role.VIEWER) ?: return@get
-            val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
-            d.use {
-                val v = call.parameters["id"]?.toLongOrNull()?.let(d::vehicle)
-                    ?: return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
-                val q = call.request.queryParameters
-                val options = ServiceReport.Options(includeMods = q["mods"] != "0", includeParts = q["parts"] != "0", includeRecalls = q["recalls"] != "0", includeFuel = q["fuel"] == "1")
-                val pdf = ServiceReport.render(ServiceReport.load(d, v), g.units(), options)
-                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${ServiceReport.fileName(v)}\"")
-                call.response.header(HttpHeaders.CacheControl, "private, no-store")
-                call.respondBytes(pdf, ContentType.Application.Pdf)
-            }
-        }
+        // The service report: export options page and PDF (ReportRoutes.kt).
+        reportRoutes(nhtsa)
 
         get("/export/{kind}.csv") {
             val g = call.garage(Role.VIEWER) ?: return@get
             val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
             d.use {
-                val vehicles = d.vehicles().associateBy { it.id }
+                // ?vehicle=<id>: one vehicle (the report's options page links these); default all.
+                val only = call.request.queryParameters["vehicle"]
+                val vehicles = d.vehicles().filter { only == null || it.id.toString() == only }.associateBy { it.id }
+                if (only != null && vehicles.isEmpty()) return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
                 val csv = when (call.parameters["kind"]) {
                     "service" -> csv(
                         listOf("vehicle", "date", "odometer_miles", "task", "category", "description", "cost"),
@@ -379,9 +370,22 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                         listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade"),
                         vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.gallons, r.totalCost, r.fullTank, r.grade.orEmpty()) } },
                     )
+                    "charging" -> csv(
+                        listOf("vehicle", "date", "odometer_miles", "kwh", "total_cost", "vendor"),
+                        vehicles.values.flatMap { v -> d.charging(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.kwh, r.totalCost, r.vendor.orEmpty()) } },
+                    )
+                    "mods" -> csv(
+                        listOf("vehicle", "date", "title", "category", "description", "cost"),
+                        vehicles.values.flatMap { v ->
+                            d.rows("modification_records", v.id).map { m ->
+                                listOf(v.name, (m["date"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(::iso).orEmpty(), (m["title"] as? String).orEmpty(), (m["category"] as? String).orEmpty(), (m["description"] as? String).orEmpty(), (m["cost"] as? Number)?.toDouble() ?: 0.0)
+                            }
+                        },
+                    )
                     else -> return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
                 }
-                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"garage-${call.parameters["kind"]}.csv\"")
+                val suffix = vehicles.values.singleOrNull()?.takeIf { only != null }?.let { "-vehicle-${it.id}" }.orEmpty()
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"garage-${call.parameters["kind"]}$suffix.csv\"")
                 call.respondText(csv, ContentType.Text.CSV)
             }
         }

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -64,7 +65,13 @@ data class EditForm(
         fun fail(msg: String) = ParseResult(JsonObject(out), msg)
         for (f in fields) {
             if (keyColumn == f.column && old != null) continue // identity of an existing record
-            if (f.kind == FieldKind.BOOL) { out[f.column] = JsonPrimitive(p[f.column] == "on"); continue }
+            val stored = old?.get(f.column)?.takeIf { it !is JsonNull }
+            if (f.kind == FieldKind.BOOL) {
+                val on = p[f.column] == "on"
+                // An unchanged checkbox keeps the stored value as the app wrote it (0/1 stays 0/1).
+                out[f.column] = if (stored != null && truthy(stored) == on) stored else JsonPrimitive(on)
+                continue
+            }
             if (f.kind == FieldKind.FILE) {
                 val up = uploads[f.column]?.firstOrNull()
                 out[f.column] = when {
@@ -75,16 +82,31 @@ data class EditForm(
                 continue
             }
             if (f.kind == FieldKind.ATTACHMENTS) {
-                out[f.column] = JsonPrimitive(mergeAttachments(old?.get(f.column), p.getAll("${f.column}__remove").orEmpty().toSet(), uploads[f.column].orEmpty()).toString())
+                val remove = p.getAll("${f.column}__remove").orEmpty().toSet()
+                val added = uploads[f.column].orEmpty()
+                // Nothing removed or added: the stored JSON stays byte for byte (keys the server doesn't know included).
+                out[f.column] = if (stored != null && remove.isEmpty() && added.isEmpty()) stored
+                else JsonPrimitive(mergeAttachments(old?.get(f.column), remove, added).toString())
                 continue
             }
             if (f.kind == FieldKind.LABEL_VALUES) {
-                out[f.column] = JsonPrimitive(labelValuesJson(p[f.column].orEmpty()).toString())
+                val posted = p[f.column]
+                out[f.column] = when {
+                    posted == null && stored != null -> stored
+                    stored != null && normText(posted.orEmpty()) == normText(labelValuesText(stored)) -> stored
+                    else -> JsonPrimitive(labelValuesJson(posted.orEmpty(), stored).toString())
+                }
                 continue
             }
             // A field the form didn't send at all keeps its stored value (partial posts, older pages).
-            if (p[f.column] == null && old?.get(f.column).let { it != null && it !is JsonNull }) { out[f.column] = old!![f.column]!!; continue }
+            if (p[f.column] == null && stored != null) { out[f.column] = stored; continue }
             val raw = p[f.column]?.trim().orEmpty()
+            // A field posted exactly as the form showed it keeps the stored value: no rounding to the
+            // displayed decimals, no unit round trip, no truncation or whitespace trimming of text the
+            // app wrote, and no type change (a number the app stored as text stays text). Browsers drop
+            // line breaks from single-line inputs, so those compare without them.
+            val shown = displayValue(f, stored, units).let { if (f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT) it else it.replace("\r", "").replace("\n", "") }
+            if (stored != null && normText(raw) == normText(shown)) { out[f.column] = stored; continue }
             if (raw.isEmpty()) {
                 if (f.required) return fail("${f.label} is required.")
                 out[f.column] = when {
@@ -121,21 +143,25 @@ data class EditForm(
             if (f.column == "productUrl" && !(raw.startsWith("https://") || raw.startsWith("http://"))) return fail("${f.label}: enter a web address starting with https://")
         }
         fun d(k: String) = (out[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        // Computed columns and cross-field checks only when their inputs changed: saving a form
+        // unchanged never rewrites what the app computed or refuses data the app accepted.
+        fun changed(vararg ks: String) = old == null || ks.any { k -> k in out && out[k] != old[k] }
         when (entity) {
-            "fuel_records" -> out["pricePerGallon"] = JsonPrimitive(if (d("gallons") > 0) d("totalCost") / d("gallons") else 0.0)
-            "trip_records" -> {
+            "fuel_records" -> if (changed("gallons", "totalCost")) out["pricePerGallon"] = JsonPrimitive(if (d("gallons") > 0) d("totalCost") / d("gallons") else 0.0)
+            "trip_records" -> if (changed("startOdometer", "endOdometer")) {
                 if (d("endOdometer") < d("startOdometer")) return fail("End odometer: must be at least the start odometer.")
                 out["calculatedDistance"] = JsonPrimitive(d("endOdometer") - d("startOdometer"))
             }
-            "vehicle_notes" -> out["lastUpdated"] = JsonPrimitive(nowMs)
+            "vehicle_notes" -> if (changed("title", "content", "category")) out["lastUpdated"] = JsonPrimitive(nowMs)
             RecurringCosts.ENTITY -> {
                 fun ms(k: String) = (out[k] as? JsonPrimitive)?.longOrNull
                 val end = ms("endDate")
                 val start = ms("startDate")
-                if (end != null && start != null && end < start) return fail("Last payment: can't be before the first one.")
-                if (d("amount") <= 0) return fail("Amount per payment: enter an amount above 0.")
+                if (changed("startDate", "endDate") && end != null && start != null && end < start) return fail("Last payment: can't be before the first one.")
+                if (changed("amount") && d("amount") <= 0) return fail("Amount per payment: enter an amount above 0.")
             }
             "charging_records" -> for (k in listOf("batteryPercentStart", "batteryPercentEnd")) {
+                if (!changed(k)) continue
                 val v = (out[k] as? JsonPrimitive)?.longOrNull ?: continue
                 if (v !in 0..100) return fail("Battery: enter a percentage from 0 to 100.")
             }
@@ -160,24 +186,40 @@ internal fun mergeAttachments(old: JsonElement?, remove: Set<String>, uploads: L
 internal fun attachmentList(v: JsonElement?): List<Attachment> =
     GarageData.parseAttachments((v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: (v as? JsonArray)?.toString(), null)
 
-/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value"}]`). */
-internal fun labelValuesJson(text: String): JsonArray = buildJsonArray {
-    for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)) {
-        val label = line.substringBefore(':').trim().take(100)
-        val value = line.substringAfter(':', "").trim().take(500)
-        if (label.isNotEmpty() || value.isNotEmpty()) add(buildJsonObject { put("label", label); put("value", value) })
+/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value"}]`). A line posted as the
+ * form showed it keeps its stored entry as is (a label with a colon, keys the server doesn't know). */
+internal fun labelValuesJson(text: String, stored: JsonElement? = null): JsonArray {
+    val known = HashMap<String, ArrayDeque<JsonElement>>()
+    labelValuesEntries(stored).forEach { (line, el) -> known.getOrPut(line.trim()) { ArrayDeque() }.addLast(el) }
+    return buildJsonArray {
+        for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)) {
+            known[line]?.removeFirstOrNull()?.let { add(it); continue }
+            val label = line.substringBefore(':').trim().take(100)
+            val value = line.substringAfter(':', "").trim().take(500)
+            if (label.isNotEmpty() || value.isNotEmpty()) add(buildJsonObject { put("label", label); put("value", value) })
+        }
     }
 }
 
-internal fun labelValuesText(v: JsonElement?): String {
+private fun labelValuesEntries(v: JsonElement?): List<Pair<String, JsonElement>> {
     val arr = when {
         v is JsonArray -> v
         v is JsonPrimitive && v.isString -> runCatching { SyncStore.json.parseToJsonElement(v.content) as? JsonArray }.getOrNull()
         else -> null
-    } ?: return ""
-    return arr.filterIsInstance<JsonObject>().joinToString("\n") { o ->
-        "${(o["label"] as? JsonPrimitive)?.content.orEmpty()}: ${(o["value"] as? JsonPrimitive)?.content.orEmpty()}"
+    } ?: return emptyList()
+    return arr.filterIsInstance<JsonObject>().map { o ->
+        "${(o["label"] as? JsonPrimitive)?.content.orEmpty()}: ${(o["value"] as? JsonPrimitive)?.content.orEmpty()}" to o
     }
+}
+
+internal fun labelValuesText(v: JsonElement?): String = labelValuesEntries(v).joinToString("\n") { it.first }
+
+/** A posted text compared with what the form showed: browsers send CRLF and drop edge whitespace. */
+internal fun normText(s: String): String = s.replace("\r\n", "\n").replace('\r', '\n').trim()
+
+/** A stored checkbox value as the app or the server wrote it (true/false or 1/0). */
+internal fun truthy(v: JsonElement): Boolean? = (v as? JsonPrimitive)?.let { p ->
+    p.booleanOrNull ?: p.longOrNull?.let { it != 0L } ?: p.doubleOrNull?.let { it != 0.0 }
 }
 
 /** NOT NULL columns of [entity] in the newest bundled schema. */
@@ -286,7 +328,7 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
         listOf(
             date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
             EditField("gallons", "Fuel", FieldKind.VOLUME, required = true), money("totalCost", "Total cost", required = true),
-            bool("isFullTank", "Filled the tank", defaultOn = true), select("fuelGrade", "Grade", FUEL_GRADES, required = false),
+            bool("isFullTank", "Filled the tank", defaultOn = true), bool("missedFuelUp", "Missed a fill-up before this one"), select("fuelGrade", "Grade", FUEL_GRADES, required = false),
         ),
         tab = "fuel",
     ),

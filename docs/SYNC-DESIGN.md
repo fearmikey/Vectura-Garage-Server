@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks` and `recurringCosts`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts` and `missedFuelUp`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -215,6 +215,22 @@ day); the server counts each one in Expenses and the dashboard totals like the a
 The registration fee and insurance premium fields stay informational in the app; the server's
 Expenses tab keeps showing them as undated totals (in the All Time period only, like an undated
 purchase price), apart from the recurring groups.
+
+**Missed fill-ups (additive, Dec 2026, feature `missedFuelUp`).** Garage DB v45 adds
+`fuel_records.missedFuelUp` (`INTEGER NOT NULL DEFAULT 0`, a JSON boolean on the wire): at least one
+fill-up before this record (since the previous logged one) wasn't logged, as in LubeLogger's gas
+records. Old apps ignore the field and old servers keep it (absent fields are kept). Economy, walking
+records by odometer: a marked record ends no segment, the fuel and cost since the last full tank are
+dropped, and the record is the next baseline if it filled the tank; if it was partial, the next full
+tank is the baseline and gives no value itself. Totals that don't depend on segments (spent, gallons,
+price per gallon, fill-up count) are unchanged. `GarageData.economy` is the server's only MPG
+calculation (stats tiles, dashboard averages, card graph, trend charts). A segment that is an
+unusual value on the high side (above the vehicle's median, `GarageData.likelyMissed`) gets a
+"likely missed" hint with a one-tap **Mark as missed fill-up** (POST
+`/sync/edit/fuel_records/{uuid}/missed`, CSRF, synced vehicles only); nothing is changed without
+that tap. The fuel form has a "Missed a fill-up before this one" checkbox. While a phone still
+reports schema 44, the sync snapshot is built without the column, so the flag is stored and synced
+but doesn't affect the server's economy until the app is on v45.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
@@ -279,7 +295,11 @@ Server-only: accent override, time zone, date format, sign-in password, app pass
 - **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
   answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).
 - **Pagination**: pull loops while `more`; push sends batches of 500 in outbox order, vehicles
-  first so parents exist before children.
+  first so parents exist before children. A vehicle edited after its records has a higher `seq`
+  than they do, so `/changes` puts the current version of every live vehicle a page's records
+  belong to at the front of that page when the vehicle itself only comes later (`next` and `more`
+  still follow the page's own rows). A phone that applies page by page never meets a record before
+  its vehicle; the vehicle arriving again at its own `seq` is a no-op.
 - **Client cycle**: `info` → upload missing files referenced by outbox rows → push (apply any
   `stale` results: the server's newer version) → pull pages and apply → download missing
   files → save cursor. Applying skips rows still in the outbox (edited locally during the
@@ -321,15 +341,18 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 
 ### 7.1 Retention (owner decision, Dec 7, 2026)
 
-- **Conflict log**: entries older than **7 days** are deleted.
+- **Conflict log**: entries older than **30 days** are deleted (owner decision, Dec 12, 2026; was 7
+  days). Files named by an unrestored entry count as in use, so a restore brings its photos back.
 - **Files**: a file no live record references (photo/scan columns `imageUri*`, `*ImageUri*`, the
-  pre-v39 `receiptUri`, and `attachments[].filename`) is marked `files.unreferenced_since`; the
+  pre-v39 `receiptUri`, and `attachments[].filename`) and no unrestored conflict-log version
+  references (so "Restore" brings a record back with its photos) is marked
+  `files.unreferenced_since`; the
   mark is cleared when a record uses it again. After **7 days** unused, its index row is deleted,
   then its blob once no other file name shares the same SHA-256. The next sync snapshot no
   longer contains it.
 - Runs at server start and every 6 hours (`SyncRetention`). Push receipts were already kept 7 days.
-- The Sync page says "kept for 7 days" and lists how many unused files are waiting.
-- `GET /info` reports `retentionDays: 7` (additive field). A phone that still has a deleted file
+- The Sync page says how long unused files (7 days) and conflict entries (30 days) are kept and lists how many unused files are waiting.
+- `GET /info` reports `retentionDays: 7` (unused files) and `conflictRetentionDays: 30` (additive fields). A phone that still has a deleted file
   uploads it again on its next sync if a record references it (`/files/missing` lists it).
 
 ## 8. Initial sync and bootstrapping
@@ -362,7 +385,9 @@ The server owns one set of matching rules (`Dedupe.kt`) and offers them two ways
 - **After the fact** (server): the Sync page lists **possible duplicates** among live records with
   the same rules and offers "Keep one, remove N". For vehicles, the copies' records move to the
   kept vehicle first (vehicle-keyed records only when the kept vehicle has none), then the copy
-  is deleted; all of it as `web` edits, so phones follow on their next sync.
+  is deleted; all of it as `web` edits, so phones follow on their next sync. Every removed copy is
+  written to the conflict log (and a copy's vehicle-keyed record that didn't move, as the
+  overwritten version of the kept vehicle's), so a wrong guess is restorable for 30 days.
 
 ## 9. Multi-device, deletes and safety
 
@@ -435,7 +460,14 @@ or table line. Details:
 
 - Units as displayed (km/L converted back to miles/US gallons), dates as local days (the time of
   day is kept when only other fields change), choices by the app's enum names.
-- Computed columns: fuel `pricePerGallon`, trip `calculatedDistance`, note `lastUpdated`.
+- **Saving never changes what you didn't change**: a field posted exactly as the form showed it
+  keeps the stored value byte for byte (no rounding to the shown decimals, no unit round trip, no
+  trimming or 500-character cut of text the app wrote, 0/1 checkboxes stay 0/1, the attachments
+  and "Your specs" JSON stay as stored, unchanged spec lines keep their entries). Fields the form
+  doesn't show are kept by the absent-field merge. `SyncRoundTripTest` saves every form unchanged
+  with every column filled and checks this.
+- Computed columns: fuel `pricePerGallon`, trip `calculatedDistance`, note `lastUpdated`, only
+  recomputed when one of their inputs changed (cross-field checks likewise).
 - Key tables: specs, parts and registration use the vehicle uuid (edit in place or create);
   skipped schedule items and recall states use `<vehicleUuid>/<taskName|campaignNumber>`, so
   their key field is read-only once saved (delete and add to change it).
@@ -459,7 +491,10 @@ or table line. Details:
   cascade delete / `applying` suppression.
 - **Server tests** (Ktor test host): push/pull/cursor paging, idempotent replay, stale push,
   conflict logged, clock clamp, absent-field merge, file upload with bad hash rejected, auth,
-  materialized snapshot renders the dashboard.
+  materialized snapshot renders the dashboard. `SyncRoundTripTest` is the loss regression test:
+  every column of every table of the newest bundled schema (files and unknown future fields
+  included) through push, snapshot, every edit form saved unchanged, a paged pull applied like the
+  app does, and retention with the clock 8 days ahead, compared byte for byte.
 - **End to end**: throwaway server container on another port + debug APK on the R340 emulator:
   edit on phone → visible on web; edit on web → visible on phone; conflicting edits → LWW and a
   conflict-log entry; delete vehicle → children gone on both sides.
@@ -503,7 +538,7 @@ upkeep with each schema change.
    turn it off automatically?
 5. **Deleted photos**: decided Dec 7, 2026: files no record references are deleted after 7 days
    (section 7.1).
-6. **Conflict log retention**: decided Dec 7, 2026: 7 days (section 7.1).
+6. **Conflict log retention**: decided Dec 7, 2026: 7 days; changed Dec 12, 2026 to 30 days (section 7.1).
 7. **Wi-Fi-only** option for photo upload/download: wanted?
 8. **Multiple households** on one server: no longer out of scope. Approved design (private
    garage per account plus household garages, one sync store per garage):

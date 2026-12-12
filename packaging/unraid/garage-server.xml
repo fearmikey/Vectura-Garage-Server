@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>garage-server</Name>
+  <Repository>ghcr.io/fearmikey/garage-server:latest</Repository>
+  <Registry>https://github.com/fearmikey/Garage-Server/pkgs/container/garage-server</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/fearmikey/Garage-Server/issues</Support>
+  <Project>https://github.com/fearmikey/Garage-Server</Project>
+  <ReadMe>https://github.com/fearmikey/Garage-Server#readme</ReadMe>
+  <Overview>Vectura Garage Server is a self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app. See your vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser. The app uploads its backups over the built-in WebDAV target (or use a watched folder or a manual upload), and the optional two-way sync lets you edit everything in the browser too.
+
+First start: open the container's log and follow the one-time setup link ("Finish setup at: ..."). It creates the only account; there are no default credentials. Then create an app password for your phone on the Backups &amp; settings page.
+
+No telemetry and no outbound connections unless you turn on notifications or NHTSA recall lookups.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/unraid/garage-server.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.png</Icon>
+  <!-- The image runs as any non-root uid/gid. 99:100 (nobody:users) is the owner Unraid gives the
+       appdata folder it creates, so files stay editable from the share. Read-only root filesystem:
+       the app writes only to /data (temp files in /data/tmp). -->
+  <ExtraParams>--user 99:100 --read-only --tmpfs /tmp --security-opt no-new-privileges</ExtraParams>
+  <PostArgs/>
+  <Requires>Set Base URL to the address you open Vectura Garage Server at (for example http://192.168.1.10:30659). After the first start, copy the one-time setup link from the container log. The appdata folder must be writable by uid 99 / gid 100 (nobody:users), which is what Unraid creates by default.</Requires>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png</Screenshot>
+  <License>MIT</License>
+  <Changes>
+### 1.0.0
+- First release in Community Applications.
+  </Changes>
+  <Config Name="Web UI port" Target="8080" Default="30659" Mode="tcp" Description="Host port for the web UI, WebDAV and the app's sync. The container listens on 8080." Type="Port" Display="always" Required="true" Mask="false">30659</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/garage-server" Mode="rw" Description="Everything Vectura Garage Server stores: account, settings, backups, synced data and files. Must be writable by 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/garage-server</Config>
+  <Config Name="Base URL" Target="GARAGE_BASE_URL" Default="" Mode="" Description="The address you open Vectura Garage Server at, e.g. http://192.168.1.10:30659 or https://garage.example.com. Used in the setup link, the WebDAV URL shown in the UI and notification links." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Secure cookies" Target="GARAGE_SECURE_COOKIES" Default="false|true" Mode="" Description="Set to true when Vectura Garage Server is only reached over HTTPS (behind a reverse proxy)." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="Import folder" Target="/import" Default="" Mode="ro" Description="Optional, read-only: a folder that already receives garage-backup.zip (Nextcloud, Syncthing). New backups are picked up within a minute. Leave empty to skip." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Backups to keep" Target="GARAGE_KEEP_SNAPSHOTS" Default="7" Mode="" Description="How many uploaded backups to keep (1 to 100)." Type="Variable" Display="advanced" Required="false" Mask="false">7</Config>
+  <Config Name="Max upload size (MB)" Target="GARAGE_MAX_UPLOAD_MB" Default="1024" Mode="" Description="Largest accepted backup ZIP." Type="Variable" Display="advanced" Required="false" Mask="false">1024</Config>
+</Container>

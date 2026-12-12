@@ -234,7 +234,7 @@ class CostsReportsTest {
         val v = Vehicle(7, 2018, "Toyota", "Tacoma", "SR5 (V6)", "VIN123", null, 1000.0, "CAR")
         val service = (1..150).map { i -> ServiceRecord(i.toLong(), 7, ms(2020, 1, 1) + i * 7 * DAY, 1000.0 + i * 300, "Oil change", "Synthetic 0W-20 (5.6 qts) \\ filter", "FLUIDS", 79.99, emptyList()) }
         val data = ServiceReport.Data(v, "FOUR_WD", false, mapOf("displacementL" to "3.5", "engineCylinders" to "6"), mapOf("oilViscosity" to "0W-20", "tirePsiFront" to "35 PSI"), service,
-            mapOf(3L to "Topped off **coolant**"), listOf(mapOf("title" to "Lift", "category" to "SUSPENSION", "cost" to 900.0, "date" to ms(2021, 5, 1))), emptyList(), emptyList(), listOf("23V-123"))
+            mapOf(3L to "Topped off **coolant**"), listOf(mapOf("title" to "Lift", "category" to "SUSPENSION", "cost" to 900.0, "date" to ms(2021, 5, 1))), emptyList(), emptyList(), RecallSet(listOf(ReportRecall("23V-123", null, "", "OPEN", false)), RecallSource.SAVED))
         val units = Units(metric = false, currency = "$", zone = utc)
         val bytes = ServiceReport.render(data, units, now = now)
         val pages = assertValidPdf(bytes)
@@ -248,7 +248,7 @@ class CostsReportsTest {
         assertTrue("(4WD) Tj" in s && "(Used) Tj" in s)
         assertTrue("(${'$'}11,998.50) Tj" in s && "(${'$'}12,898.50) Tj" in s) // 150 x 79.99, plus the $900 lift
         // Fewer records fit on one page; a currency WinAnsi can't show uses its code.
-        val short = ServiceReport.render(data.copy(service = service.take(3), openRecalls = emptyList()), units.copy(currency = "₹", currencyCode = "INR"), now = now)
+        val short = ServiceReport.render(data.copy(service = service.take(3), recalls = RecallSet(emptyList(), RecallSource.SAVED)), units.copy(currency = "₹", currencyCode = "INR"), now = now)
         assertEquals(1, assertValidPdf(short))
         assertTrue("(INR 79.99) Tj" in latin1(short))
         assertEquals("garage-service-report-2018-toyota-tacoma-sr5-v6.pdf", ServiceReport.fileName(v))
@@ -286,9 +286,21 @@ class CostsReportsTest {
         assertEquals(HttpStatusCode.NotFound, browser.get("/g/1/vehicles/999/report.pdf").status)
 
         // Links next to the CSV exports and under the Service tab.
-        assertTrue("/g/1/vehicles/1/report.pdf" in browser.get("/g/1/").bodyAsText())
+        assertTrue("/g/1/vehicles/1/report\"" in browser.get("/g/1/").bodyAsText())
         val serviceTab = browser.get("/g/1/vehicles/1?tab=service").bodyAsText()
-        assertTrue("/g/1/vehicles/1/report.pdf?fuel=1" in serviceTab && "Service report (PDF)" in serviceTab)
+        assertTrue("/g/1/vehicles/1/report" in serviceTab && "Service report (PDF)" in serviceTab, serviceTab)
+        assertTrue("/g/1/export/service.csv?vehicle=1" in serviceTab)
+        // The old link with ?fuel=1 still gives the PDF with the fuel log.
+        assertTrue("(FUEL & CHARGING HISTORY LOG) Tj" in latin1(browser.get("/g/1/vehicles/1/report.pdf?fuel=1").readRawBytes()))
+        // Per-vehicle CSVs for the report's sections (the app exports only the PDF).
+        val modsCsv = browser.get("/g/1/export/mods.csv?vehicle=1")
+        assertEquals(HttpStatusCode.OK, modsCsv.status)
+        assertTrue(modsCsv.headers["Content-Disposition"]!!.contains("garage-mods-vehicle-1.csv"))
+        val modsText = modsCsv.bodyAsText()
+        assertTrue(modsText.startsWith("\"vehicle\",\"date\",\"title\",\"category\",\"description\",\"cost\"") && "Leveling kit" in modsText, modsText)
+        assertTrue(browser.get("/g/1/export/charging.csv?vehicle=1").bodyAsText().startsWith("\"vehicle\",\"date\",\"odometer_miles\",\"kwh\""))
+        assertEquals(HttpStatusCode.NotFound, browser.get("/g/1/export/service.csv?vehicle=999").status)
+        assertTrue(browser.get("/g/1/export/service.csv").headers["Content-Disposition"]!!.contains("garage-service.csv"))
 
         // Expenses: the five periods as links; the fixture's costs are all in 2024, so This Year is empty.
         val all = browser.get("/g/1/vehicles/1?tab=expenses").bodyAsText()

@@ -174,7 +174,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
             }
             p("retention-note") {
                 icon("clock", "icon sm")
-                span { +"Photos and documents no record uses any more, and conflict log entries, are kept for ${SyncStore.RETENTION_DAYS} days, then deleted." }
+                span { +"Photos and documents no record uses any more are kept for ${SyncStore.RETENTION_DAYS} days, conflict log entries (and their photos) for ${SyncStore.CONFLICT_RETENTION_DAYS} days, then deleted." }
             }
         }
     }
@@ -264,7 +264,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
         attributes["id"] = "conflicts"
         div("card-head") { h2 { icon("alert"); +"Conflict log" } }
         p("muted small") { +"When two devices change the same record, the most recent edit wins and the other version is kept here, so you can bring it back. " }
-        p("retention-note") { icon("clock", "icon sm"); span { +"Kept for ${SyncStore.RETENTION_DAYS} days, then deleted." } }
+        p("retention-note") { icon("clock", "icon sm"); span { +"Kept for ${SyncStore.CONFLICT_RETENTION_DAYS} days, then deleted." } }
         val conflicts = sync.conflicts(100)
         val names = devices.associate { it.id to it.name }
         if (conflicts.isEmpty()) {

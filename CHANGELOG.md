@@ -8,6 +8,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
+- **Dark by default:** the web pages start in dark mode while no theme has been chosen. A theme picked in Settings › Appearance or changed on a phone still syncs and wins; a phone's never-changed "System" theme no longer switches the server to System on its first settings sync.
+- **Get the app** (Vectura Garage): until a phone is paired with the garage (no sync device and no used app password), the dashboard shows a "Get the Vectura Garage app" card with a QR code for its F-Droid page (drawn by the server, nothing is fetched) and links to F-Droid and the GitHub APK. Every page's footer links to the Android app, **Report an issue** (GitHub issues) and **Buy me a coffee**.
 - **Faster photos.** Pages now ask for photos at the size they show them (`/files/<name>?w=480`):
   the server makes a smaller copy once (160 to 1600 px, never larger than the photo, turned upright
   from the phone's EXIF orientation, without the photo's metadata such as its GPS position) and keeps
@@ -26,6 +28,30 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   electric vehicles show energy use (kWh/100 mi or km) from charging and link to the Charging tab;
   vehicles with fewer than 3 readings get a short line saying what's needed. Screen readers get a
   one-sentence summary (`CardTrend.kt`).
+- **Missed fill-ups** (Garage DB v45, `fuel_records.missedFuelUp`; `/info` feature `missedFuelUp`).
+  A fill-up marked "missed a fill-up before this one" no longer produces a 50+ mpg spike: its
+  segment is left out of the economy values, averages, best/worst, the dashboard card graph and
+  the trend charts, and it starts the next segment when it filled the tank. The fuel tab shows a
+  "Missed fill-up" badge, and an unusually high value gets a one-tap **Mark as missed fill-up**
+  (synced vehicles). The fuel form has the checkbox too. Bundles schema 45 (MAX_KNOWN 45).
+- **Service report export options** (parity with the Garage app's seller report): the Service tab
+  and the dashboard now open `GET /g/<gid>/vehicles/{id}/report`, the app's "Seller Report
+  Generator" without JavaScript: summary preview, the four "Included sections" switches with the
+  app's defaults (mods, parts & fluids, safety recalls on; fuel & charging off), and the "Select
+  Open / Active Campaigns" checklist with All Serviced / All Open, pre-ticked from the status saved
+  in Garage. The PDF lists the ticked campaigns with NHTSA's component and summary, and with none
+  open prints the app's "verified via NHTSA" banner when online lookups are on (the Recalls tab's
+  cached lookup; nothing is sent when they're off, and the banner then says the status comes from
+  Garage instead). The overview card shows the vehicle's cover photo like the app (shrunk to a
+  small JPEG). Per-vehicle CSVs (`?vehicle=<id>`) and new charging and mods CSVs. Old
+  `report.pdf?fuel=1` links keep working.
+- NAS app store packages beyond TrueNAS, with the submission steps in `packaging/STORES.md`: an Unraid
+  Community Applications template (`packaging/unraid/garage-server.xml`, runs as `99:100` with a
+  read-only root filesystem, Base URL required) with its `ca_profile.xml` and a drafted support thread;
+  a ZimaOS/CasaOS App Store app (`packaging/casaos/GarageServer/`, a one-shot init container gives
+  `/data` to the ZimaOS user; passes the store's `validate_compose.py`); and an Umbrel community app
+  store (`packaging/umbrel/`, behind the Umbrel login except the phone's WebDAV and sync paths). The
+  README has an Install section with every platform.
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders
@@ -170,6 +196,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Changed
 
+- **Conflict log kept for 30 days** (was 7): the losing version of a concurrent edit stays restorable on the Sync page for 30 days, and the photos and documents it names are kept as long. Files no record or conflict entry uses are still deleted after 7 days. `/api/sync/v1/info` adds `conflictRetentionDays: 30`.
 - **New Name: Vectura Garage Server.** Page titles, the header, the sign-in and setup pages, the
   installed web app (short name "Vectura"), notifications and emails, the PDF report, the TrueNAS
   catalog text, the README and docs now say Vectura Garage Server, and the app is called Vectura
@@ -225,6 +252,30 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Sync data integrity** (audit of every way data could be lost between the app and the server):
+  - A phone pulling in pages could get records before their vehicle (a vehicle edited after its
+    records sorts after them), skip them and never ask again: a new phone could miss fill-ups,
+    services and the rest. `/changes` now sends each page's vehicles along when they only come in
+    a later page.
+  - Saving a browser edit form without touching a field changed it anyway: numbers rounded to the
+    shown decimals or through a km/L round trip, text longer than 500 characters cut, leading and
+    trailing spaces dropped, 0/1 checkboxes turned into true/false, "Your specs" entries with a
+    colon in the label split wrong, the price per gallon, trip distance and note date recomputed.
+    Fields posted as shown now keep the stored value exactly; computed columns and cross-field
+    checks only run when their inputs change.
+  - Retention could delete a photo the conflict log's overwritten version still used, so
+    "Restore" brought the record back without it. Files of a restorable version now count as used.
+  - Deleting a vehicle in the browser left a record a phone had stamped slightly in the future
+    (clock skew) alive as an invisible orphan; each record's delete is now stamped after its edit.
+  - "Keep one, remove N" deleted the copies for good. Every removed copy (and a copy's specs,
+    part numbers or registration the kept vehicle already had) is now in the conflict log, so
+    "Restore" brings it back for 7 days.
+  - A skipped schedule item (or recall status) whose name has a space, such as "Oil change",
+    couldn't be edited or deleted in the browser (404): its key was put in the link with "+" for
+    the space. Record keys in edit links are now encoded as path segments.
+  - New `SyncRoundTripTest`: one record per table of the newest bundled schema with every column
+    filled (files and future fields included) goes through push, the snapshot, every edit form
+    saved unchanged, a paged pull and retention 8 days later, and must come back byte for byte.
 - Fuel chart dots showed a question-mark cursor and only a late native tooltip (or none); the
   chart now shows its own tooltip card right away.
 - On phones, the hidden "Actions" heading of the edit buttons in the fuel and charging tables

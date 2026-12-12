@@ -79,8 +79,9 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Fuel & charging**: fill-up list, economy and price charts, cost per distance.
 - **Costs**: totals by category and period, cost of ownership.
 - **Reminders/schedule**: upcoming and overdue items, registration/insurance dates.
-- **Export**: CSV per table, the original backup ZIP, and a per-vehicle PDF service report
-  (the app's "Vehicle Service & History Book", written by a small built-in PDF writer).
+- **Export**: CSV per table (all vehicles or one), the original backup ZIP, and a per-vehicle PDF
+  service report (the app's "Vehicle Service & History Book", written by a small built-in PDF
+  writer) with the app's export options page: included sections and per-campaign recall status.
 - **Status page**: last backup received, its app schema version, snapshot history, rollback.
 - Units, currency and date format follow the user's Garage settings stored in the backup
   (where the backup has them), with an override in server settings.
@@ -238,7 +239,9 @@ setting `nhtsa_lookups` in `server.db`, off by default). With it off, the server
   with the saved `recall_campaign_states` (no saved state = Open; open first, like
   `RecallsViewModel`). The state is changed with a small form per campaign that posts the normal
   `recall_campaign_states` edit form, so it syncs to phones. The app's "Check VIN on NHTSA.gov"
-  link is shown when a VIN is saved.
+  link is shown when a VIN is saved. The service report's options page and PDF use the same cached
+  lookup (the app's export checks NHTSA too); with the setting off they use only the saved states
+  and never print the app's "verified via NHTSA" banner.
 - **Decode VIN:** a second submit button on the vehicle form (no JavaScript) sends only the VIN to
   `GET https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/<VIN>?format=json`, after the app's
   normalization and 17-character check (`VinValidator`). Fields are filled like

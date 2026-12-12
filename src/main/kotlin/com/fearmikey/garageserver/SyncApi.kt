@@ -64,8 +64,9 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
                     put("empty", sync.isEmpty())
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
+                    put("conflictRetentionDays", SyncStore.CONFLICT_RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE).forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE, MISSED_FUEL_UP_FEATURE).forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
@@ -161,11 +162,14 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
             val since = call.request.queryParameters["since"]?.toLongOrNull() ?: 0
             val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 500).coerceIn(1, 1000)
             val (rows, more) = sync.changes(since, limit)
+            val next = rows.lastOrNull()?.seq ?: since
+            // Vehicles that only come in a later page go first, so no record arrives before its vehicle.
+            val parents = sync.parentsAfter(rows, next)
             sync.touchDevice(device, null, call.request.header("X-Garage-App"), call.schemaHeader(), pulled = true)
             call.respondJson(
                 buildJsonObject {
-                    put("records", buildJsonArray { rows.forEach { add(it.toJson()) } })
-                    put("next", rows.lastOrNull()?.seq ?: since)
+                    put("records", buildJsonArray { parents.forEach { add(it.toJson()) }; rows.forEach { add(it.toJson()) } })
+                    put("next", next)
                     put("more", more)
                 },
             )

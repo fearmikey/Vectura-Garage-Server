@@ -68,7 +68,7 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
             }
             RecallLookup.MissingInfo -> p("muted small") {
                 +"Add this vehicle's year, make and model"
-                if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
+                if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${encSeg(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
                 +" to check for recalls."
             }
             is RecallLookup.Failed -> {
@@ -168,7 +168,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
     } else {
         p {
             +"No VIN saved for this vehicle. Add a VIN"
-            if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
+            if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${encSeg(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
             +" to verify exact VIN recall status directly on NHTSA.gov."
         }
     }
@@ -178,7 +178,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
 internal fun FlowContent.onlineLookupsExplainer() = div("wide lookups-info") {
     p("small") { +"Off by default. When on, this server contacts the US National Highway Traffic Safety Administration (NHTSA), as the Vectura Garage app does:" }
     ul("small") {
-        li { strong { +"Recalls tab: " }; +"the vehicle's year, make and model are sent to api.nhtsa.gov to list its recall campaigns." }
+        li { strong { +"Recalls tab and service report: " }; +"the vehicle's year, make and model are sent to api.nhtsa.gov to list its recall campaigns." }
         li { strong { +"Decode VIN " }; +"(vehicle form): the VIN is sent to vpic.nhtsa.dot.gov to fill in the year, make, model and specs." }
     }
     p("muted small") { +"Nothing else is sent: no names, odometer readings, costs, notes or account details. Answers are kept in memory for 24 hours. When NHTSA can't be reached, the pages still work and say so." }

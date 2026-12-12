@@ -1,0 +1,9 @@
+<CommunityApplications>
+  <Profile>
+    Vectura Garage Server: a self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app, by the author of both. Questions and bug reports go to the support thread or to GitHub issues.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg</Icon>
+  <WebPage>https://github.com/fearmikey/Garage-Server</WebPage>
+  <!-- Uncomment once the support thread exists. -->
+  <!-- <Forum>https://forums.unraid.net/topic/NNNNNN-support-garage-server/</Forum> -->
+</CommunityApplications>

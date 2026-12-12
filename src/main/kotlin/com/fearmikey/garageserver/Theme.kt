@@ -299,7 +299,7 @@ class ThemeService(private val store: SettingsAccess, private val vehicles: () -
         val barLight: String,
         val barDark: String,
         /** Settings › Appearance › Theme: "system", "light" or "dark" (shared with the Vectura Garage app). */
-        val mode: String = "system",
+        val mode: String = SharedSetting.THEME.webDefault,
     )
 
     @Volatile private var cached: Pair<String, Theme>? = null
@@ -308,7 +308,7 @@ class ThemeService(private val store: SettingsAccess, private val vehicles: () -
 
     fun setting(): String = store.setting(ACCENT_SETTING)?.takeIf { it == EffectiveAccent.FOLLOW_APP || AccentPreset.byId(it) != null } ?: EffectiveAccent.FOLLOW_APP
 
-    fun themeMode(): String = store.sharedSetting(SharedSetting.THEME.key)?.value?.let(SharedSetting.THEME::normalize) ?: SharedSetting.THEME.default
+    fun themeMode(): String = store.sharedSetting(SharedSetting.THEME.key)?.value?.let(SharedSetting.THEME::normalize) ?: SharedSetting.THEME.webDefault
 
     fun current(): Theme {
         val raw = store.setting(APPEARANCE_SETTING)
