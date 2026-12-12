@@ -53,6 +53,9 @@ enum class Nav { VEHICLES, SYNC, BACKUPS, SETTINGS, NONE }
 
 internal fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
+/** [s] as one URL path segment: a space is %20 there (a "+" in a path is a plus), "/" is %2F. */
+internal fun encSeg(s: String) = enc(s).replace("+", "%20")
+
 /** The garage whose page is being built: set by [page] for the (synchronous) HTML build, read by [garageHref]. */
 private val renderGarage = ThreadLocal<Long?>()
 

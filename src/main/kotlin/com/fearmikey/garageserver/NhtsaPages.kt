@@ -68,7 +68,7 @@ fun FlowContent.recallsTabContent(d: GarageData, v: Vehicle, ed: EditCtx?, looku
             }
             RecallLookup.MissingInfo -> p("muted small") {
                 +"Add this vehicle's year, make and model"
-                if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
+                if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${encSeg(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
                 +" to check for recalls."
             }
             is RecallLookup.Failed -> {
@@ -168,7 +168,7 @@ private fun FlowContent.vinCheckCard(v: Vehicle, ed: EditCtx?) = section("card v
     } else {
         p {
             +"No VIN saved for this vehicle. Add a VIN"
-            if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${enc(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
+            if (ed != null) { +" ("; a(garageHref("/sync/edit/vehicles/${encSeg(ed.vehicleUuid)}?back=${enc(ed.back)}")) { +"Edit vehicle" }; +")" }
             +" to verify exact VIN recall status directly on NHTSA.gov."
         }
     }
