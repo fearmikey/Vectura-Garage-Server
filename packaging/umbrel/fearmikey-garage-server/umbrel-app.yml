@@ -1,0 +1,46 @@
+manifestVersion: 1
+id: fearmikey-garage-server
+storage:
+  dataRoot: data
+category: files
+name: Garage Server
+version: "1.0.0"
+tagline: Web dashboard and sync server for the Garage vehicle maintenance app
+icon: https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg
+description: >-
+  First start: Garage Server prints a one-time setup link in its logs (Settings › Troubleshoot ›
+  Garage Server, look for "Finish setup at"). Open it to create your account; there are no default
+  credentials. Then create an app password for your phone on the Backups & settings page.
+
+
+  Garage Server is a self-hosted web dashboard and sync server for Garage, the vehicle maintenance
+  app for Android. See your vehicles, service history with receipts and photos, fuel economy,
+  charging, expenses and cost of ownership, documents and expiry dates, and the maintenance schedule
+  in a browser.
+
+
+  The app uploads its backups to the built-in WebDAV target on its normal schedule, or you can upload
+  a backup by hand. With the optional two-way sync you can edit, add and delete records in the browser
+  and they reach your phone. Optional notifications (browser push, ntfy, Gotify, webhook or email)
+  tell you when service is due or a document is about to expire.
+
+
+  The phone reaches the WebDAV and sync endpoints with its app password, so those two paths skip the
+  Umbrel login; everything else needs both your Umbrel login and your Garage Server account. No
+  telemetry, and no outbound connections unless you turn on notifications or NHTSA recall lookups.
+releaseNotes: ""
+developer: fearmikey
+website: https://github.com/fearmikey/Garage-Server
+dependencies: []
+repo: https://github.com/fearmikey/Garage-Server
+support: https://github.com/fearmikey/Garage-Server/issues
+port: 30659
+gallery:
+  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png
+  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png
+  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: fearmikey
+submission: https://github.com/fearmikey/Garage-Server

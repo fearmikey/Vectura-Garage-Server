@@ -45,6 +45,13 @@ All notable changes to Garage Server are recorded here. The format follows
   Garage instead). The overview card shows the vehicle's cover photo like the app (shrunk to a
   small JPEG). Per-vehicle CSVs (`?vehicle=<id>`) and new charging and mods CSVs. Old
   `report.pdf?fuel=1` links keep working.
+- NAS app store packages beyond TrueNAS, with the submission steps in `packaging/STORES.md`: an Unraid
+  Community Applications template (`packaging/unraid/garage-server.xml`, runs as `99:100` with a
+  read-only root filesystem, Base URL required) with its `ca_profile.xml` and a drafted support thread;
+  a ZimaOS/CasaOS App Store app (`packaging/casaos/GarageServer/`, a one-shot init container gives
+  `/data` to the ZimaOS user; passes the store's `validate_compose.py`); and an Umbrel community app
+  store (`packaging/umbrel/`, behind the Umbrel login except the phone's WebDAV and sync paths). The
+  README has an Install section with every platform.
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders
