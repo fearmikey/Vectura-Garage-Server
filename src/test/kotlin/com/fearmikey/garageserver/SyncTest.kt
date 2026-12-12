@@ -221,11 +221,11 @@ class SyncTest {
     }
 
     @Test
-    fun conflictLogEntriesAreDeletedAfterSevenDays() {
+    fun conflictLogEntriesAreDeletedAfterThirtyDays() {
         sync.push("phone-aaaa", "batch-0001", listOf(rec("v1", 900, f = arrayOf("model" to "Civic"))))
         sync.push("phone-bbbb", "batch-0002", listOf(rec("v1", 980, f = arrayOf("model" to "Accord"))))
         assertEquals(1, sync.conflicts().size)
-        clock += 6 * 86_400_000L
+        clock += 29 * 86_400_000L
         assertEquals(0, sync.pruneConflicts())
         clock += 86_400_000L + 1
         assertEquals(1, sync.pruneConflicts())

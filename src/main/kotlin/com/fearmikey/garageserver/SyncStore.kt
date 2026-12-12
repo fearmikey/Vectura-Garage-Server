@@ -488,11 +488,11 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getLong(2)) } }
     }
 
-    // Retention (owner decision: conflict log entries and unused files are kept for 7 days)
+    // Retention (owner decisions: unused files are kept for 7 days, conflict log entries for 30)
 
     /** Deletes conflict log entries older than [maxAgeMs]; returns how many. */
     @Synchronized
-    fun pruneConflicts(maxAgeMs: Long = RETENTION_DAYS * DAY): Int =
+    fun pruneConflicts(maxAgeMs: Long = CONFLICT_RETENTION_DAYS * DAY): Int =
         conn.prepareStatement("DELETE FROM conflicts WHERE at < ?").use { it.setLong(1, now() - maxAgeMs); it.executeUpdate() }
 
     /**
@@ -606,8 +606,10 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         /** Mass-delete guard, same numbers as the app: at least 20 deletes and more than half the records. */
         const val MASS_DELETE_MIN = 20
         const val DELETE_WINDOW_MS = 15 * 60_000L
-        /** Conflict log entries and unused files are kept this long (owner decision, Dec 7, 2026). */
+        /** Unused files are kept this long (owner decision, Dec 7, 2026). */
         const val RETENTION_DAYS = 7L
+        /** Conflict log entries (owner decision, Dec 12, 2026: 30 days; the files they name are kept as long). */
+        const val CONFLICT_RETENTION_DAYS = 30L
         private const val DAY = 86_400_000L
         val json = Json { ignoreUnknownKeys = true }
 

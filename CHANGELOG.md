@@ -196,6 +196,7 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Changed
 
+- **Conflict log kept for 30 days** (was 7): the losing version of a concurrent edit stays restorable on the Sync page for 30 days, and the photos and documents it names are kept as long. Files no record or conflict entry uses are still deleted after 7 days. `/api/sync/v1/info` adds `conflictRetentionDays: 30`.
 - **Garages foundation (multi-user step 1).** The data now lives in garages: `/data/garages/1/`
   holds what was in `/data` (`sync.db`, `snapshots/`, `blobs/`, `latest-backup.zip`) plus a
   `state.db` with the garage's settings and backup history; `server.db` keeps the account, app

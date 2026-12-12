@@ -149,7 +149,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     instance.users().filter { it.active }.forEach { notifier(it.id) }
 
     val watcher = watchImportFolder(config, instance, registry)
-    // Conflict log entries and unused files older than 7 days, per garage: at startup, then every 6 hours.
+    // Conflict log entries older than 30 days and files unused for 7 days, per garage: at startup, then every 6 hours.
     val retention = launch(Dispatchers.IO) {
         while (isActive) {
             for (id in registry.activeIds()) runCatching {
