@@ -8,6 +8,7 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Added
 
+- **Dark by default:** the web pages start in dark mode while no theme has been chosen. A theme picked in Settings › Appearance or changed on a phone still syncs and wins; a phone's never-changed "System" theme no longer switches the server to System on its first settings sync.
 - **Faster photos.** Pages now ask for photos at the size they show them (`/files/<name>?w=480`):
   the server makes a smaller copy once (160 to 1600 px, never larger than the photo, turned upright
   from the phone's EXIF orientation, without the photo's metadata such as its GPS position) and keeps

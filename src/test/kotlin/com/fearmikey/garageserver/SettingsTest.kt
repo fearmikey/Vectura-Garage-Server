@@ -59,6 +59,15 @@ class SettingsTest {
     }
 
     @Test
+    fun untouchedPhoneThemeDoesNotReplaceTheDarkWebDefault() {
+        // The phone's never-changed "system" stays on the phone; the web keeps starting dark.
+        assertTrue(SettingsSync.merge(emptyMap(), body("theme_type" to ("system" to 0)), nowMs = 5000).changes.isEmpty())
+        // A theme the phone user picked, or a non-default value, still syncs.
+        assertEquals(Stamped("system", 10), SettingsSync.merge(emptyMap(), body("theme_type" to ("system" to 10)), nowMs = 5000).changes["theme_type"])
+        assertEquals(Stamped("light", 0), SettingsSync.merge(emptyMap(), body("theme_type" to ("light" to 0)), nowMs = 5000).changes["theme_type"])
+    }
+
+    @Test
     fun unknownKeysAreIgnoredAndInvalidValuesRejected() {
         val incoming = buildJsonObject {
             put("app_palette", buildJsonObject { put("value", "ocean"); put("updatedAt", 10) })
@@ -121,7 +130,9 @@ class SettingsTest {
 
     @Test
     fun defaultsMatchTheApp() {
-        val prefs = AppSettings(Store(File(dir, "s.db"))).units()
+        val app = AppSettings(Store(File(dir, "s.db")))
+        val prefs = app.units()
+        assertEquals("dark", app.themeType) // server-only default: the web starts dark
         assertFalse(prefs.metric)
         assertEquals("USD", prefs.currencyCode)
         assertEquals(DisplayPrefs(30, 500, 10, false, false, 0.725, true, false, emptySet(), ""), prefs.prefs)
@@ -285,7 +296,7 @@ class SettingsTest {
         assertEquals(HttpStatusCode.OK, home.status)
         val menu = home.bodyAsText()
         for (p in SettingsMenu.PAGES) assertTrue("href=\"${p.path}\"" in menu, p.id)
-        assertTrue("Miles · USD · System theme" in menu, menu)
+        assertTrue("Miles · USD · Dark" in menu, menu)
         assertTrue("Two-step off · 10 recovery codes left" in menu, menu)
         assertTrue("Off" in menu) // notifications
         assertEquals(0, Regex("name=\"csrf\"").findAll(menu).count())
@@ -311,7 +322,7 @@ class SettingsTest {
         // Cards live on exactly one page.
         assertFalse("id=\"reminders\"" in html || "id=\"password\"" in html)
         assertTrue("Synced with the Garage app" in html)
-        assertTrue("data-theme=\"system\"" in html)
+        assertTrue("data-theme=\"dark\"" in html) // the web starts dark
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(html)!!.groupValues[1]
         assertTrue("href=\"/settings\"" in browser.get("/g/1/status").bodyAsText())
 
