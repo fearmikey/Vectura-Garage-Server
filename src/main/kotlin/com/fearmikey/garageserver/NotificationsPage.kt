@@ -134,7 +134,7 @@ fun Route.notificationPages(serviceFor: (Long) -> NotificationService?, config: 
         val t = runCatching { ThemeService.signIn?.invoke() }.getOrNull()
         val m = """{"name":"Vectura Garage Server","short_name":"Vectura","id":"/","start_url":"/","scope":"/","display":"standalone",""" +
             """"background_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},"theme_color":${WebPushCrypto.jsonString(t?.barLight ?: "#efedf4")},""" +
-            """"icons":[{"src":"/static/logo.png","sizes":"192x192","type":"image/png","purpose":"any"}]}"""
+            """"icons":[{"src":"/static/logo.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/static/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/static/icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}"""
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.respondText(m, ContentType.parse("application/manifest+json"))
     }

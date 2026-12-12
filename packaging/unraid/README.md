@@ -61,7 +61,7 @@ Once the repo is public, on the Unraid server:
 
 ```sh
 wget -O /boot/config/plugins/dockerMan/templates-user/my-garage-server.xml \
-  https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/unraid/garage-server.xml
+  https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/unraid/garage-server.xml
 ```
 
 Then **Docker › Add Container › Template: garage-server**, fill in **Base URL**, **Apply**. Open the
@@ -116,12 +116,12 @@ Install
    username and app password in Vectura Garage (Settings > Data, Backup & Sync > WebDAV Cloud Sync).
 
 Details
-- Image: ghcr.io/fearmikey/garage-server (amd64 and arm64), source: https://github.com/fearmikey/Garage-Server
+- Image: ghcr.io/fearmikey/garage-server (amd64 and arm64), source: https://github.com/fearmikey/Vectura-Garage-Server
 - Runs as 99:100 with a read-only root filesystem; everything lives in /mnt/user/appdata/garage-server.
 - Forgot your password: docker exec garage-server /app/bin/garage-server reset-password prints a
   one-time reset link.
-- Docs: https://github.com/fearmikey/Garage-Server#readme
-- Bugs and feature requests: here or https://github.com/fearmikey/Garage-Server/issues
+- Docs: https://github.com/fearmikey/Vectura-Garage-Server#readme
+- Bugs and feature requests: here or https://github.com/fearmikey/Vectura-Garage-Server/issues
 
 Please include the container log (with the setup token removed) when you report a problem.
 ```

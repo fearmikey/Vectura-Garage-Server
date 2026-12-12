@@ -21,9 +21,9 @@ Open <https://github.com/truenas/apps/issues/new?template=app-request.yaml> and 
 | Title | `[App Request]: Vectura Garage Server` |
 | App Name | Vectura Garage Server |
 | App Description | Self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app (service history, fuel economy, costs, documents, maintenance schedule). |
-| App Website / Github Repo | https://github.com/fearmikey/Garage-Server |
-| Docker Installation Documentation | https://github.com/fearmikey/Garage-Server#quick-start |
-| App Icon URL | https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg |
+| App Website / Github Repo | https://github.com/fearmikey/Vectura-Garage-Server |
+| Docker Installation Documentation | https://github.com/fearmikey/Vectura-Garage-Server#quick-start |
+| App Icon URL | https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg |
 | Docker Image | ghcr.io/fearmikey/garage-server |
 | App Category | Productivity |
 | Requirements | all five boxes (maintained, official image, versioned SemVer tags, open source (MIT), tested locally) |
@@ -43,7 +43,7 @@ multi-arch (amd64, arm64) on GHCR with `X.Y.Z` and `X.Y` tags.
 In a fork of truenas/apps (branch e.g. `garage-server`):
 
 ```sh
-cp -r <Garage-Server>/packaging/truenas/garage-server ix-dev/community/
+cp -r <Vectura-Garage-Server>/packaging/truenas/garage-server ix-dev/community/
 ./.github/scripts/port_validation.py   # 30659 must still be free; if not, take the next free one
                                        # and change questions.yaml + the README "Installing on TrueNAS" port
 ```
@@ -92,8 +92,8 @@ or an upload), and optionally syncs edits both ways with the app. I'm the author
 
 ## App Information
 
-- **Upstream**: https://github.com/fearmikey/Garage-Server
-- **Documentation**: https://github.com/fearmikey/Garage-Server#readme
+- **Upstream**: https://github.com/fearmikey/Vectura-Garage-Server
+- **Documentation**: https://github.com/fearmikey/Vectura-Garage-Server#readme
 - **App Version**: 1.0.0
 - **License**: MIT
 - **Image**: ghcr.io/fearmikey/garage-server (multi-arch, SemVer tags `X.Y.Z` and `X.Y`)

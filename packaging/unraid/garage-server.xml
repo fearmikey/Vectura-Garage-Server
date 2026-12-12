@@ -2,13 +2,13 @@
 <Container version="2">
   <Name>garage-server</Name>
   <Repository>ghcr.io/fearmikey/garage-server:latest</Repository>
-  <Registry>https://github.com/fearmikey/Garage-Server/pkgs/container/garage-server</Registry>
+  <Registry>https://github.com/fearmikey/Vectura-Garage-Server/pkgs/container/garage-server</Registry>
   <Network>bridge</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/fearmikey/Garage-Server/issues</Support>
-  <Project>https://github.com/fearmikey/Garage-Server</Project>
-  <ReadMe>https://github.com/fearmikey/Garage-Server#readme</ReadMe>
+  <Support>https://github.com/fearmikey/Vectura-Garage-Server/issues</Support>
+  <Project>https://github.com/fearmikey/Vectura-Garage-Server</Project>
+  <ReadMe>https://github.com/fearmikey/Vectura-Garage-Server#readme</ReadMe>
   <Overview>Vectura Garage Server is a self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app. See your vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser. The app uploads its backups over the built-in WebDAV target (or use a watched folder or a manual upload), and the optional two-way sync lets you edit everything in the browser too.
 
 First start: open the container's log and follow the one-time setup link ("Finish setup at: ..."). It creates the only account; there are no default credentials. Then create an app password for your phone on the Backups &amp; settings page.
@@ -16,17 +16,17 @@ First start: open the container's log and follow the one-time setup link ("Finis
 No telemetry and no outbound connections unless you turn on notifications or NHTSA recall lookups.</Overview>
   <Category>Productivity: Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/unraid/garage-server.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.png</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/unraid/garage-server.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.png</Icon>
   <!-- The image runs as any non-root uid/gid. 99:100 (nobody:users) is the owner Unraid gives the
        appdata folder it creates, so files stay editable from the share. Read-only root filesystem:
        the app writes only to /data (temp files in /data/tmp). -->
   <ExtraParams>--user 99:100 --read-only --tmpfs /tmp --security-opt no-new-privileges</ExtraParams>
   <PostArgs/>
   <Requires>Set Base URL to the address you open Vectura Garage Server at (for example http://192.168.1.10:30659). After the first start, copy the one-time setup link from the container log. The appdata folder must be writable by uid 99 / gid 100 (nobody:users), which is what Unraid creates by default.</Requires>
-  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png</Screenshot>
   <License>MIT</License>
   <Changes>
 ### 1.0.0

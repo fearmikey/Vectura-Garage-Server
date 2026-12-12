@@ -6,7 +6,7 @@ category: files
 name: Vectura Garage Server
 version: "1.0.0"
 tagline: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
-icon: https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg
+icon: https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg
 description: >-
   First start: Vectura Garage Server prints a one-time setup link in its logs (Settings › Troubleshoot ›
   Vectura Garage Server, look for "Finish setup at"). Open it to create your account; there are no default
@@ -30,17 +30,17 @@ description: >-
   telemetry, and no outbound connections unless you turn on notifications or NHTSA recall lookups.
 releaseNotes: ""
 developer: fearmikey
-website: https://github.com/fearmikey/Garage-Server
+website: https://github.com/fearmikey/Vectura-Garage-Server
 dependencies: []
-repo: https://github.com/fearmikey/Garage-Server
-support: https://github.com/fearmikey/Garage-Server/issues
+repo: https://github.com/fearmikey/Vectura-Garage-Server
+support: https://github.com/fearmikey/Vectura-Garage-Server/issues
 port: 30659
 gallery:
-  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png
-  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png
-  - https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png
+  - https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot1-dashboard.png
+  - https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png
+  - https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png
 path: ""
 defaultUsername: ""
 defaultPassword: ""
 submitter: fearmikey
-submission: https://github.com/fearmikey/Garage-Server
+submission: https://github.com/fearmikey/Vectura-Garage-Server

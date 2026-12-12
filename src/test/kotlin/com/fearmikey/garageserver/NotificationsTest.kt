@@ -417,7 +417,19 @@ class NotificationsTest {
         assertEquals(HttpStatusCode.OK, sw.status)
         assertTrue(sw.headers["Content-Type"]!!.startsWith("text/javascript"))
         assertTrue("notificationclick" in sw.bodyAsText())
-        assertTrue(anon.get("/manifest.webmanifest").headers["Content-Type"]!!.startsWith("application/manifest+json"))
+        val manifest = anon.get("/manifest.webmanifest")
+        assertTrue(manifest.headers["Content-Type"]!!.startsWith("application/manifest+json"))
+        // Every manifest icon is a public PNG, and one is maskable for Android's adaptive shapes.
+        val manifestText = manifest.bodyAsText()
+        assertTrue("\"purpose\":\"maskable\"" in manifestText)
+        val iconSrcs = Regex("\"src\":\"([^\"]+)\"").findAll(manifestText).map { it.groupValues[1] }.toList()
+        assertEquals(3, iconSrcs.size)
+        for (src in iconSrcs + listOf("/static/favicon.png", "/static/badge-96.png")) {
+            val r = anon.get(src)
+            assertEquals(HttpStatusCode.OK, r.status, src)
+            assertTrue(r.headers["Content-Type"]!!.startsWith("image/png"), src)
+        }
+        assertTrue("/static/badge-96.png" in sw.bodyAsText())
         assertTrue("worker-src 'self'" in sw.headers["Content-Security-Policy"]!!)
 
         val (browser, csrf) = signedIn()

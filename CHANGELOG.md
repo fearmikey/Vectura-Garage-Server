@@ -6,6 +6,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Changed
+
+- **New icon:** the web pages, browser tab, Home Screen/installed app and the NAS app store listings (TrueNAS, Unraid, CasaOS, Umbrel) use the Vectura Garage app's new icon, a gauge with a wrench for a needle. Installed web apps get a 512 px and a maskable icon, and notifications a monochrome badge.
+- **Repository links:** links to the project now point to the renamed repositories fearmikey/Vectura-Garage and fearmikey/Vectura-Garage-Server (app download, Report an issue, store listings, README, image source label). The old addresses still redirect.
+
 ### Fixed
 
 - **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.

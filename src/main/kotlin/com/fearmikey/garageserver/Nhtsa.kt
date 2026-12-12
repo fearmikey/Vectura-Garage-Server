@@ -123,7 +123,7 @@ object VinRules {
 object Nhtsa {
     const val RECALLS_URL = "https://api.nhtsa.gov/recalls/recallsByVehicle"
     const val DECODE_URL = "https://vpic.nhtsa.dot.gov/api/vehicles/decodevinvalues/"
-    val USER_AGENT = "GarageServer/$SERVER_VERSION (+https://github.com/fearmikey/Garage-Server)"
+    val USER_AGENT = "GarageServer/$SERVER_VERSION (+https://github.com/fearmikey/Vectura-Garage-Server)"
     const val MAX_BODY = 2 * 1024 * 1024
 
     /** Settings key in server.db: "true" when online lookups are on. */

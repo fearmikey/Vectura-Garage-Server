@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit
  * The Vectura Garage app's built-in maintenance schedule, ported as plain Kotlin so the Schedule tab,
  * the dashboard and notifications show the same due service as the app.
  *
- * Ported from the app (github.com/fearmikey/Garage, app/src/main/java/com/fearmikey/garage/data/schedule/):
+ * Ported from the app (github.com/fearmikey/Vectura-Garage, app/src/main/java/com/fearmikey/garage/data/schedule/):
  * MaintenanceRule.kt, MaintenanceSuggestion.kt, MaintenanceScheduleRules.kt,
  * MaintenanceScheduleEngine.kt and CustomMaintenanceRuleMapping.kt. Enums the app stores as text
  * (MaintenanceCategory, VehicleType, Drivetrain) are kept as their stored names, so values from

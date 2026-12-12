@@ -16,12 +16,12 @@ submitting, they change.
 
 All of them pull the image anonymously and link to the repo, so first:
 
-- [ ] Make `fearmikey/Garage-Server` public.
+- [ ] Make `fearmikey/Vectura-Garage-Server` public.
 - [ ] Make the GHCR package `garage-server` public (package settings › Change visibility).
 - [ ] Tag `v1.0.0`; CI pushes `1.0.0`, `1.0` and `latest` for amd64 and arm64.
 - [ ] Check it logged out: `docker logout ghcr.io; docker pull ghcr.io/fearmikey/garage-server:1.0.0`.
 - [ ] Check the raw asset URLs answer 200, e.g.
-      `curl -I https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg`
+      `curl -I https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg`
       (Unraid, Umbrel and the TrueNAS claim issue link to them).
 - [ ] `CHANGELOG.md` has a `## [1.0.0]` section.
 - [ ] Get the index digest for the stores that pin it:
@@ -44,7 +44,7 @@ Template details, the any-uid check and the forum thread draft: [`unraid/README.
 **Template repo.** I'll use a separate repo, `fearmikey/unraid-templates`, made from the starter, rather
 than this one: `ca_profile.xml` has to sit at the repository root, the scan reads the XML files in the
 repo (this one also has `src/main/resources/logback.xml`), and it can hold templates for anything else
-I publish later. Submitting Garage-Server itself would also work if `ca_profile.xml` went to its root.
+I publish later. Submitting Vectura-Garage-Server itself would also work if `ca_profile.xml` went to its root.
 
 What I do:
 
@@ -85,8 +85,8 @@ What I do:
 2. Copy the app and its assets:
 
    ```sh
-   cp -r <Garage-Server>/packaging/casaos/GarageServer Apps/
-   a=<Garage-Server>/packaging/truenas/assets
+   cp -r <Vectura-Garage-Server>/packaging/casaos/GarageServer Apps/
+   a=<Vectura-Garage-Server>/packaging/truenas/assets
    cp $a/icon.svg Apps/GarageServer/icon.svg
    cp $a/screenshot1-dashboard.png Apps/GarageServer/screenshot-1.png
    cp $a/screenshot2-vehicle.png Apps/GarageServer/screenshot-2.png
@@ -109,7 +109,7 @@ What I do:
 5. Open the PR, title `feat(appstore): add Vectura Garage Server 1.0.0`. Body:
 
    ```markdown
-   New app: [Vectura Garage Server](https://github.com/fearmikey/Garage-Server), an open-source (MIT) web dashboard and sync server for Vectura Garage, my vehicle maintenance app for Android. It shows vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser, takes the app's backups over its built-in WebDAV target, and can sync edits both ways. I am the developer.
+   New app: [Vectura Garage Server](https://github.com/fearmikey/Vectura-Garage-Server), an open-source (MIT) web dashboard and sync server for Vectura Garage, my vehicle maintenance app for Android. It shows vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser, takes the app's backups over its built-in WebDAV target, and can sync edits both ways. I am the developer.
 
    ## What the package installs
 
