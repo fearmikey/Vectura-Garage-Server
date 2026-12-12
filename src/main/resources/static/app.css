@@ -1000,3 +1000,12 @@ body.auth {
   .report-hero { align-items: flex-start; }
   .report-actions .btn { width: 100%; justify-content: center; }
 }
+/* Get the Garage app (dashboard, no phone paired yet) and footer project links. */
+.get-app-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1.25rem; align-items: center; }
+.get-app-grid p { margin: 0 0 .6rem; }
+.get-app-grid .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.get-app .qr-svg { width: 168px; height: 168px; }
+@media (max-width: 640px) { .get-app-grid { grid-template-columns: minmax(0, 1fr); } .get-app .qr { margin: 0 auto; } }
+.foot-links { display: inline-flex; flex-wrap: wrap; gap: .35rem 1rem; justify-content: center; flex-basis: 100%; }
+.foot-links a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+.foot-links a:hover, .foot-links a:focus-visible { color: var(--primary); text-decoration: underline; }

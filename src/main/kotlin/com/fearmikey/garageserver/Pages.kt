@@ -143,6 +143,11 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
         footer("foot") {
             span { +"Garage Server $SERVER_VERSION" }
             span { icon("shield", "icon sm"); +"Your Garage data stays on this server." }
+            span("foot-links") {
+                externalLink(ProjectLinks.APP_FDROID) { icon("phone", "icon sm"); +"Get the Android app" }
+                externalLink(ProjectLinks.REPORT_ISSUE) { icon("flag", "icon sm"); +"Report an issue" }
+                externalLink(ProjectLinks.BUY_ME_A_COFFEE) { icon("coffee", "icon sm"); +"Buy me a coffee" }
+            }
         }
     }
 }
@@ -352,7 +357,7 @@ fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", nul
 
 private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null)
 
-fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
+fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
     if (d == null || snap == null) {
         section("hero") {
@@ -361,10 +366,12 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
                 p { +"Garage Server shows the vehicles, service history and fuel log from your Garage app. Connect the app once and it keeps this page up to date." }
             }
         }
+        if (!phonePaired) getAppCard()
         onboardingSteps()
         return@page
     }
     backupStatus(snap)
+    if (!phonePaired) getAppCard()
     val summaries = d.vehicles().map { v ->
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)

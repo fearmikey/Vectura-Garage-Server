@@ -298,7 +298,8 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val d = g.ctx.data()
             try {
                 val snap = g.ctx.state.currentSnapshot()
-                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200)) } }
+                val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id))
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired) } }
             } finally {
                 d?.close()
             }
