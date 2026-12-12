@@ -6,15 +6,6 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
-### Changed
-
-- **New icon:** the web pages, browser tab, Home Screen/installed app and the NAS app store listings (TrueNAS, Unraid, CasaOS, Umbrel) use the Vectura Garage app's new icon, a gauge with a wrench for a needle. Installed web apps get a 512 px and a maskable icon, and notifications a monochrome badge.
-- **Repository links:** links to the project now point to the renamed repositories fearmikey/Vectura-Garage and fearmikey/Vectura-Garage-Server (app download, Report an issue, store listings, README, image source label). The old addresses still redirect.
-
-### Fixed
-
-- **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.
-
 ### Added
 
 - **Dark by default:** the web pages start in dark mode while no theme has been chosen. A theme picked in Settings › Appearance or changed on a phone still syncs and wins; a phone's never-changed "System" theme no longer switches the server to System on its first settings sync.
@@ -205,6 +196,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Changed
 
+- **New icon:** the web pages, browser tab, Home Screen/installed app and the NAS app store listings (TrueNAS, Unraid, CasaOS, Umbrel) use the Vectura Garage app's new icon, a gauge with a wrench for a needle. Installed web apps get a 512 px and a maskable icon, and notifications a monochrome badge.
+- **Repository links:** links to the project now point to the renamed repositories fearmikey/Vectura-Garage and fearmikey/Vectura-Garage-Server (app download, Report an issue, store listings, README, image source label). The old addresses still redirect.
 - **Conflict log kept for 30 days** (was 7): the losing version of a concurrent edit stays restorable on the Sync page for 30 days, and the photos and documents it names are kept as long. Files no record or conflict entry uses are still deleted after 7 days. `/api/sync/v1/info` adds `conflictRetentionDays: 30`.
 - **New Name: Vectura Garage Server.** Page titles, the header, the sign-in and setup pages, the
   installed web app (short name "Vectura"), notifications and emails, the PDF report, the TrueNAS
@@ -261,6 +254,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.
 - **Sync data integrity** (audit of every way data could be lost between the app and the server):
   - A phone pulling in pages could get records before their vehicle (a vehicle edited after its
     records sorts after them), skip them and never ask again: a new phone could miss fill-ups,
