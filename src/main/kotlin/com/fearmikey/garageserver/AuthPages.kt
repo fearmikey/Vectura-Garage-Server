@@ -202,7 +202,7 @@ fun FlowContent.securityCards(s: UserSession, totpOn: Boolean, codesLeft: Int) {
                 div("form-actions") { button(classes = "btn outlined danger") { +"Turn off" } }
             }
         }
-        p("muted small") { +"The Garage app (WebDAV and sync) signs in with app passwords and doesn't ask for codes." }
+        p("muted small") { +"The Vectura Garage app (WebDAV and sync) signs in with app passwords and doesn't ask for codes." }
     }
     section("card") {
         attributes["id"] = "recovery-codes"

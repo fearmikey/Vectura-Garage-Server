@@ -52,7 +52,7 @@ data class Units(
     val volumeUnit: String get() = if (liters) "L" else "gal"
     fun distanceValue(miles: Double): Double = if (metric) miles * KM_PER_MILE else miles
     fun volumeValue(gallons: Double): Double = if (liters) gallons * L_PER_GAL else gallons
-    /** Unit prices (per mile, per gallon) with 3 decimals, like the Garage app's trend card. */
+    /** Unit prices (per mile, per gallon) with 3 decimals, like the Vectura Garage app's trend card. */
     fun money3(v: Double): String = currency + "%,.3f".format(Locale.US, v)
 
     fun money(v: Double): String = currency + "%,.2f".format(Locale.US, v)

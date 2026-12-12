@@ -1,4 +1,4 @@
-# Garage Server for the ZimaOS / CasaOS App Store (IceWhaleTech/CasaOS-AppStore, Apps/GarageServer/).
+# Vectura Garage Server for the ZimaOS / CasaOS App Store (IceWhaleTech/CasaOS-AppStore, Apps/GarageServer/).
 # Copy-ready: see packaging/casaos/README.md for the asset files to put next to it.
 name: garage-server
 services:
@@ -83,14 +83,14 @@ x-casaos:
     - https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/GarageServer/screenshot-2.png
     - https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/GarageServer/screenshot-3.png
   title:
-    en_US: Garage Server
+    en_US: Vectura Garage Server
   tagline:
-    en_US: Web dashboard and sync server for the Garage vehicle maintenance app
+    en_US: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
   description:
     en_US: |
-      Garage Server is a self-hosted web dashboard and sync server for Garage, the vehicle maintenance app for Android. See your vehicles, service history with receipts and photos, fuel economy, charging, expenses and cost of ownership, documents and expiry dates, and the maintenance schedule in a browser.
+      Vectura Garage Server is a self-hosted web dashboard and sync server for Vectura Garage, the vehicle maintenance app for Android. See your vehicles, service history with receipts and photos, fuel economy, charging, expenses and cost of ownership, documents and expiry dates, and the maintenance schedule in a browser.
 
-      The app uploads its backups to Garage Server's built-in WebDAV target on its normal schedule, or you can upload a backup by hand. With the optional two-way sync you can edit, add and delete records in the browser and they reach your phone. Optional notifications (browser push, ntfy, Gotify, webhook or email) tell you when service is due or a document is about to expire.
+      The app uploads its backups to Vectura Garage Server's built-in WebDAV target on its normal schedule, or you can upload a backup by hand. With the optional two-way sync you can edit, add and delete records in the browser and they reach your phone. Optional notifications (browser push, ntfy, Gotify, webhook or email) tell you when service is due or a document is about to expire.
 
       There is no telemetry, and the server makes no outbound connections unless you turn on notifications or NHTSA recall lookups.
   tips:
@@ -98,9 +98,9 @@ x-casaos:
       en_US: |
         After installing, open the app's logs and follow the one-time setup link ("Finish setup at: http://<this-server>:30659/setup?token=..."; replace <this-server> with your ZimaOS address). It creates your account; there are no default credentials.
 
-        Then add the environment variable GARAGE_BASE_URL with the address you open Garage Server at (for example http://192.168.1.10:30659, or your HTTPS address and GARAGE_SECURE_COOKIES=true behind a reverse proxy) so the WebDAV URL shown in the app and notification links are right.
+        Then add the environment variable GARAGE_BASE_URL with the address you open Vectura Garage Server at (for example http://192.168.1.10:30659, or your HTTPS address and GARAGE_SECURE_COOKIES=true behind a reverse proxy) so the WebDAV URL shown in the app and notification links are right.
 
-        On the Backups & settings page, create an app password for your phone and enter the WebDAV URL, username and app password in Garage (Settings › Data, Backup & Sync › WebDAV Cloud Sync).
+        On the Backups & settings page, create an app password for your phone and enter the WebDAV URL, username and app password in Vectura Garage (Settings › Data, Backup & Sync › WebDAV Cloud Sync).
   website: https://github.com/fearmikey/Garage-Server
   repo: https://github.com/fearmikey/Garage-Server
   support: https://github.com/fearmikey/Garage-Server/issues

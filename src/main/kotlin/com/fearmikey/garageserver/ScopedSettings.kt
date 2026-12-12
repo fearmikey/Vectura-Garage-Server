@@ -2,7 +2,7 @@ package com.fearmikey.garageserver
 
 /**
  * Key-value settings as the pages, AppSettings, ThemeService and the sync settings endpoint use
- * them: plain settings plus the stamped settings shared with the Garage app.
+ * them: plain settings plus the stamped settings shared with the Vectura Garage app.
  */
 interface SettingsAccess {
     fun setting(key: String): String?

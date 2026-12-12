@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The Cost of Ownership time filter, ported from the Garage app's
+ * The Cost of Ownership time filter, ported from the Vectura Garage app's
  * `ui/cost/CostOfOwnershipViewModel.kt` (`TimeFilter` and `computeTimeRange`). [param] is the
  * Expenses tab's `range=` query value, [label] the app's wording.
  */

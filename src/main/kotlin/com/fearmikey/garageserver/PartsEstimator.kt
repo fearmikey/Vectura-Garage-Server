@@ -4,7 +4,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /*
- * Estimated parts & fluids for the Parts tab, ported from the Garage app's
+ * Estimated parts & fluids for the Parts tab, ported from the Vectura Garage app's
  * `ui/vehicle/PartsEstimator.kt`. Like the app's PartsViewModel, the Parts tab shows these only
  * while nothing is saved under the vehicle's parts info (`vehicle_parts_info`), and like the app
  * it asks to verify them with the owner's manual.

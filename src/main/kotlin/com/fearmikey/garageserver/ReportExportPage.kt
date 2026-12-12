@@ -64,7 +64,7 @@ fun HTML.reportExportPage(s: UserSession, v: Vehicle, data: ServiceReport.Data, 
         }
         section("card") {
             p("overline") { +"SPREADSHEET (CSV)" }
-            p("muted small") { +"The same records as plain tables for this vehicle. The Garage app exports only the PDF; these come from Garage Server." }
+            p("muted small") { +"The same records as plain tables for this vehicle. The Vectura Garage app exports only the PDF; these come from Vectura Garage Server." }
             div("exports report-csv") {
                 for ((kind, label) in listOf("service" to "Service history", "fuel" to "Fuel log", "charging" to "Charging log", "mods" to "Upgrades & modifications")) {
                     a(ReportExportLinks.csv(kind, v), classes = "btn outlined sm") { icon("download", "icon sm"); +label }
@@ -103,7 +103,7 @@ private fun FlowContent.recallPicker(v: Vehicle, recalls: RecallSet, choices: Re
     recalls.note?.let { p("muted small") { +it } }
     if (recalls.recalls.isEmpty()) {
         p("muted small") {
-            +(if (recalls.verified) "No recall campaigns from NHTSA for this vehicle." else "No recall campaigns saved in Garage for this vehicle.")
+            +(if (recalls.verified) "No recall campaigns from NHTSA for this vehicle." else "No recall campaigns saved in Vectura Garage for this vehicle.")
         }
         return@div
     }
@@ -125,9 +125,9 @@ private fun FlowContent.recallPicker(v: Vehicle, recalls: RecallSet, choices: Re
                             strong("mono") { +"Campaign #${r.campaignNumber}" }
                             span(if (isOpen) "pill bad push-right" else "pill ok push-right") { +(if (isOpen) "OPEN / UNADDRESSED" else "SERVICED / CLEAR") }
                         }
-                        span("small recall-component") { +"Component: ${r.component ?: "Not listed (saved in Garage)"}" }
+                        span("small recall-component") { +"Component: ${r.component ?: "Not listed (saved in Vectura Garage)"}" }
                         if (r.summary.isNotBlank()) span("muted small recall-summary") { +r.summary }
-                        span("muted small") { +"Saved in Garage: ${ReportExport.savedLabel(r.savedState)}" }
+                        span("muted small") { +"Saved in Vectura Garage: ${ReportExport.savedLabel(r.savedState)}" }
                     }
                 }
             }

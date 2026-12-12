@@ -321,7 +321,7 @@ class SettingsTest {
         }
         // Cards live on exactly one page.
         assertFalse("id=\"reminders\"" in html || "id=\"password\"" in html)
-        assertTrue("Synced with the Garage app" in html)
+        assertTrue("Synced with the Vectura Garage app" in html)
         assertTrue("data-theme=\"dark\"" in html) // the web starts dark
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(html)!!.groupValues[1]
         assertTrue("href=\"/settings\"" in browser.get("/g/1/status").bodyAsText())

@@ -16,8 +16,8 @@ RUN ./gradlew --no-daemon -q installDist -x test && chmod -R a+rX build/install
 # Defaults to uid 10001, but any uid/gid works (TrueNAS uses 568:568) as long as it can write /data:
 # the app writes only under GARAGE_DATA_DIR (temp files in /data/tmp), never to the root filesystem.
 FROM eclipse-temurin:21-jre
-LABEL org.opencontainers.image.title="Garage Server" \
-      org.opencontainers.image.description="Self-hosted web dashboard for the Garage Android app" \
+LABEL org.opencontainers.image.title="Vectura Garage Server" \
+      org.opencontainers.image.description="Self-hosted web dashboard for the Vectura Garage Android app" \
       org.opencontainers.image.source="https://github.com/fearmikey/Garage-Server" \
       org.opencontainers.image.licenses="MIT"
 RUN groupadd --system --gid 10001 garage \

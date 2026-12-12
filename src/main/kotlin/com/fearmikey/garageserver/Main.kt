@@ -462,7 +462,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
 private val pendingAppPassword = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 fun IngestResult.message(): String = when (this) {
-    is IngestResult.Accepted -> "Backup received (Garage database version ${snapshot.schemaVersion})."
+    is IngestResult.Accepted -> "Backup received (Vectura Garage database version ${snapshot.schemaVersion})."
     IngestResult.Unchanged -> "This backup is the same as the one already shown."
     is IngestResult.Rejected -> reason
 }

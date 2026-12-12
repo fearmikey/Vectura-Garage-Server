@@ -136,7 +136,7 @@ class GarageServerTest {
         assertEquals("ok", freshnessClass(now - DAY, now))
         assertEquals("soon", freshnessClass(now - 4 * DAY, now))
         assertEquals("bad", freshnessClass(now - 9 * DAY, now))
-        assertEquals("Sent by the Garage app (WebDAV)", sourceLabel("WebDAV"))
+        assertEquals("Sent by the Vectura Garage app (WebDAV)", sourceLabel("WebDAV"))
     }
 
     @Test

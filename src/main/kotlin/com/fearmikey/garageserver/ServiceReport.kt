@@ -3,7 +3,7 @@ package com.fearmikey.garageserver
 import java.util.Locale
 
 /**
- * The per-vehicle "Vehicle Service & History Book" PDF, ported from the Garage app's seller report
+ * The per-vehicle "Vehicle Service & History Book" PDF, ported from the Vectura Garage app's seller report
  * (`ui/maintenance/export/MaintenanceExportScreen.kt` generatePdf, strings in `strings_pdf.xml`):
  * cover banner, vehicle overview, care investment summary, safety recalls, parts & fluid
  * specifications, upgrades & modifications, the optional fuel & charging log, and the continuous
@@ -12,7 +12,7 @@ import java.util.Locale
  * Recalls follow the app's export (ReportExport.kt): the campaigns ticked "Open / Unaddressed" are
  * listed, and with none open the app's "verified via NHTSA" banner is printed, but only when NHTSA
  * answered (Settings › Server › Online lookups on). Without an NHTSA answer the list is the statuses
- * saved in Garage, and the banner says so instead of claiming an NHTSA check.
+ * saved in Vectura Garage, and the banner says so instead of claiming an NHTSA check.
  */
 object ServiceReport {
     data class Options(val includeMods: Boolean = true, val includeParts: Boolean = true, val includeRecalls: Boolean = true, val includeFuel: Boolean = false)
@@ -342,7 +342,7 @@ object ServiceReport {
         for (i in 0 until total) {
             val p = pdf.page(i)
             p.line(LEFT, 760f, RIGHT, 760f, SLATE_200, 0.8f)
-            p.text("Garage — Vehicle Service & History Book", LEFT, 772f, 8f, false, SLATE_500)
+            p.text("Vectura Garage — Vehicle Service & History Book", LEFT, 772f, 8f, false, SLATE_500)
             p.text("Page ${i + 1} of $total", RIGHT, 772f, 8f, true, SLATE_500, "right")
         }
         return pdf.toByteArray("Vehicle Service & History Book — $title")
@@ -356,7 +356,7 @@ object ServiceReport {
     /**
      * The banner when no campaign is open. With an NHTSA answer: the app's pdf_recalls_clear and
      * pdf_recalls_verified_count / _none. Without one the server can't claim an NHTSA check, so it
-     * says the status comes from what was saved in Garage.
+     * says the status comes from what was saved in Vectura Garage.
      */
     internal fun clearBanner(recalls: RecallSet, ymm: String): Pair<String, String> {
         if (recalls.verified) {
@@ -367,8 +367,8 @@ object ServiceReport {
         }
         val n = recalls.recalls.size
         return "SAFETY RECALL STATUS: 0 OPEN RECALLS MARKED IN GARAGE" to
-            if (n > 0) "From the $n campaign status${if (n == 1) "" else "es"} saved in Garage for $ymm. Not verified with NHTSA by this server."
-            else "No recall campaigns saved in Garage for $ymm. Not verified with NHTSA by this server."
+            if (n > 0) "From the $n campaign status${if (n == 1) "" else "es"} saved in Vectura Garage for $ymm. Not verified with NHTSA by this server."
+            else "No recall campaigns saved in Vectura Garage for $ymm. Not verified with NHTSA by this server."
     }
 
     /** The app's recordText: task and description, the attachment count, then the notes on their own line. */

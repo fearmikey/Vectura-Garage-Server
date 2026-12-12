@@ -23,7 +23,7 @@ import java.time.Instant
 import java.util.Locale
 
 /*
- * The vehicle sections beyond service and fuel, mirroring the Garage app's tabs:
+ * The vehicle sections beyond service and fuel, mirroring the Vectura Garage app's tabs:
  * Schedule, Expenses, Specs, Parts, Mods, Documents, Recalls, Notes (Knowledge) and Trips.
  * Data comes from GarageData.rows() as column -> value maps, so missing columns in older
  * backups simply leave a field out.
@@ -105,7 +105,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     val purchase = sum.purchase
     if (costs.isEmpty() && purchase == null) {
         section("card") {
-            if (range == CostRange.ALL_TIME) emptyState("dollar", "No costs recorded yet", "Service, fuel, mods and other costs from Garage add up here.")
+            if (range == CostRange.ALL_TIME) emptyState("dollar", "No costs recorded yet", "Service, fuel, mods and other costs from Vectura Garage add up here.")
             else emptyState("dollar", "No costs in this period", "Try a wider time period.")
         }
         return
@@ -154,7 +154,7 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
                 }
             }
         }
-        p("muted small") { +"The registration fee, insurance premium and document costs have no date in Garage, so they're only in the All Time totals. Recurring costs count by payment date." }
+        p("muted small") { +"The registration fee, insurance premium and document costs have no date in Vectura Garage, so they're only in the All Time totals. Recurring costs count by payment date." }
     }
 }
 
@@ -191,7 +191,7 @@ fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
         div("card-head") { h2 { icon("gauge"); +"Specifications" }; oneButton(ed, "vehicle_specs") }
         facts(listOf("VIN" to v.vin.ifBlank { null }, "Year" to v.year?.toString(), "Make" to v.make.ifBlank { null }, "Model" to v.model.ifBlank { null }, "Trim" to v.trim.ifBlank { null }) +
             SPEC_LABELS.map { (c, l) -> l to s?.str(c) })
-        if (s == null && v.vin.isBlank()) emptyState("gauge", "No specifications", "Garage fills these in when you decode the VIN.", compact = true)
+        if (s == null && v.vin.isBlank()) emptyState("gauge", "No specifications", "Vectura Garage fills these in when you decode the VIN.", compact = true)
     }
     if (custom.isNotEmpty()) section("card") {
         div("card-head") { h2 { icon("sliders"); +"Your specs" } }
@@ -285,7 +285,7 @@ private fun FlowContent.estimatedParts(d: GarageData, v: Vehicle, units: Units) 
         span("pill soon") { +"Estimated" }
         p("small") {
             strong { +"Owner's Manual Verification. " }
-            +"Nothing is saved for this vehicle yet, so these are estimated from its year, make, model and decoded engine specs, like in the Garage app. Factory options, engine revisions and regional variations can differ: double check them with your vehicle's owner's manual before buying fluids or parts."
+            +"Nothing is saved for this vehicle yet, so these are estimated from its year, make, model and decoded engine specs, like in the Vectura Garage app. Factory options, engine revisions and regional variations can differ: double check them with your vehicle's owner's manual before buying fluids or parts."
         }
     }
     facts(shown.map { (c, l) -> l to est[c] })
@@ -408,7 +408,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
             }
         }
     }
-    if (!any) section("card") { emptyState("file", "No documents saved for this vehicle", "Registration, insurance and other documents from Garage show up here.") }
+    if (!any) section("card") { emptyState("file", "No documents saved for this vehicle", "Registration, insurance and other documents from Vectura Garage show up here.") }
 }
 
 // ---------------------------------------------------------------- Recalls

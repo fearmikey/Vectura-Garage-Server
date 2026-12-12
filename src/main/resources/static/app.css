@@ -1,10 +1,10 @@
 /*
- * Garage Server theme: Material 3 ("Material You") tokens from the Garage app's default
- * "Garage Blue" palette (app/src/main/java/com/fearmikey/garage/ui/theme/AppThemePalette.kt,
+ * Vectura Garage Server theme: Material 3 ("Material You") tokens from the Vectura Garage app's default
+ * "Vectura Blue" palette (app/src/main/java/com/fearmikey/garage/ui/theme/AppThemePalette.kt,
  * seed #3D5AFE). One primary accent, tonal surface containers, semantic status colors
  * (overdue / upcoming / ok) taken from the app's Color.kt. Light and dark follow the system.
  * /theme.css (generated, linked after this file) overrides the accent roles with the colors the
- * Garage app sent (its palette or wallpaper colors) and sets each vehicle's own color (--v*).
+ * Vectura Garage app sent (its palette or wallpaper colors) and sets each vehicle's own color (--v*).
  */
 
 :root {
@@ -379,7 +379,7 @@ table.data tbody tr:hover { background: var(--surface-container); }
 .num, table.data th.num { text-align: right; white-space: nowrap; }
 
 /* ------------------------------------------------------------ chart */
-/* Drawn like the Garage app's TrendChart: smooth accent line with a soft gradient, a fainter
+/* Drawn like the Vectura Garage app's TrendChart: smooth accent line with a soft gradient, a fainter
  * tertiary rolling average, a dashed average guide, hollow error-colored outliers. */
 .chart-box { container-type: inline-size; position: relative; }
 svg.chart { width: 100%; height: auto; display: block; overflow: visible; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }

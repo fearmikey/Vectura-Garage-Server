@@ -44,7 +44,7 @@ internal val FILE_NAME_RE = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 private val SHA_RE = Regex("[0-9a-f]{64}")
 
 /**
- * `/api/sync/v1`: the Garage app's two-way sync. HTTP Basic with the username and an app password
+ * `/api/sync/v1`: the Vectura Garage app's two-way sync. HTTP Basic with the username and an app password
  * (as `/dav/`); the request works on the garage the app password is bound to. Every call names its
  * device in `X-Garage-Device`.
  */
@@ -142,7 +142,7 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
                 return@post call.respondJson(
                     buildJsonObject {
                         put("error", "mass_delete")
-                        put("message", "This sync would delete ${e.deletes} of ${e.liveRecords} records on the server. Confirm it in Garage's sync settings, or restore your data.")
+                        put("message", "This sync would delete ${e.deletes} of ${e.liveRecords} records on the server. Confirm it in Vectura Garage's sync settings, or restore your data.")
                         put("deletes", e.deletes)
                         put("liveRecords", e.liveRecords)
                         put("minDeletes", SyncStore.MASS_DELETE_MIN)
@@ -336,8 +336,8 @@ private suspend fun ApplicationCall.syncAuthorized(auth: SyncAuth, limiter: Rate
     val binding = auth.check(request.header(HttpHeaders.Authorization))
     if (binding == null) {
         limiter.failure("sync:$ip")
-        response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Garage Server\", charset=\"UTF-8\"")
-        respondText("Sign in with your Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
+        response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Vectura Garage Server\", charset=\"UTF-8\"")
+        respondText("Sign in with your Vectura Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
         return null
     }
     limiter.success("sync:$ip")

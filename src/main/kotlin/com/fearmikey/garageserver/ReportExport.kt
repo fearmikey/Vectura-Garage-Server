@@ -19,7 +19,7 @@ import javax.imageio.ImageWriteParam
  * page (ReportExportPage.kt) and the PDF (ServiceReport.kt) read the same choices.
  */
 
-/** One campaign the report can show, with the status saved in Garage (null when none is saved). */
+/** One campaign the report can show, with the status saved in Vectura Garage (null when none is saved). */
 data class ReportRecall(
     val campaignNumber: String,
     /** NHTSA's component, or null for a campaign known only from what Garage saved. */
@@ -35,7 +35,7 @@ data class ReportRecall(
 enum class RecallSource {
     /** NHTSA answered (online lookups on): the app's list, so the app's "verified" banner applies. */
     NHTSA,
-    /** Only the statuses saved in Garage: lookups off, NHTSA unreachable, or no year/make/model. */
+    /** Only the statuses saved in Vectura Garage: lookups off, NHTSA unreachable, or no year/make/model. */
     SAVED,
 }
 
@@ -83,12 +83,12 @@ object ReportExport {
                 RecallSet(listed + extra, RecallSource.NHTSA)
             }
             RecallLookup.Off, RecallLookup.NotLoaded -> savedOnly(OFF_NOTE)
-            RecallLookup.MissingInfo -> savedOnly("Add this vehicle's year, make and model to check NHTSA. The list below is the statuses saved in Garage.")
-            is RecallLookup.Failed -> savedOnly("${lookup.message} The list below is the statuses saved in Garage.")
+            RecallLookup.MissingInfo -> savedOnly("Add this vehicle's year, make and model to check NHTSA. The list below is the statuses saved in Vectura Garage.")
+            is RecallLookup.Failed -> savedOnly("${lookup.message} The list below is the statuses saved in Vectura Garage.")
         }
     }
 
-    const val OFF_NOTE = "Online lookups are off, so this list is the statuses saved in Garage, not checked against NHTSA. Turn on Settings › Server › Online lookups for the app's NHTSA verification."
+    const val OFF_NOTE = "Online lookups are off, so this list is the statuses saved in Vectura Garage, not checked against NHTSA. Turn on Settings › Server › Online lookups for the app's NHTSA verification."
 
     /**
      * The choices in [q]. A submitted form (with [FORM_MARKER]) reads each box; the plain link keeps

@@ -4,7 +4,7 @@ services:
       APP_HOST: fearmikey-garage-server_server_1
       APP_PORT: 8080
       # The Garage app can't send an Umbrel session cookie: WebDAV (/dav/) and the sync API use HTTP
-      # Basic with a Garage Server app password, which the server checks itself.
+      # Basic with a Vectura Garage Server app password, which the server checks itself.
       PROXY_AUTH_WHITELIST: "/dav,/dav/*,/api/sync/*"
 
   server:

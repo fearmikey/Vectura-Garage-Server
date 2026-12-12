@@ -1,4 +1,4 @@
-# Garage ⇄ Garage Server: two-way sync (phase 2 design)
+# Vectura Garage ⇄ Vectura Garage Server: two-way sync (phase 2 design)
 
 Status: **owner approved building it (Dec 7, 2026)**. Implementation lands as stacked PRs (see
 section 15). This document is the reference for both repos.
@@ -255,7 +255,7 @@ after a successful cycle when `/info` lists `appearance` and the colors changed;
 fails the sync. The server keeps the copy with the latest `generatedAt` (an old backup uploaded by
 hand doesn't override newer colors), and serves `/theme.css` from it: the 12 accent roles always,
 surfaces only for wallpaper colors (the app's palettes keep the web's neutral surfaces). Server
-setting "Accent color": follow the app (default) or one of the app's six palettes. Garage Blue is
+setting "Accent color": follow the app (default) or one of the app's six palettes. Vectura Blue is
 the fallback until the app sends anything. Each vehicle's `themeColor` becomes its accent on the
 vehicle cards and header (contrast-adjusted server-side), unless `vehicleTheming` is false.
 
@@ -437,7 +437,7 @@ The server owns one set of matching rules (`Dedupe.kt`) and offers them two ways
 
 ## 12. UX
 
-**App** — Settings › Data, Backup & Sync › **Garage Server sync** (new screen beside WebDAV):
+**App** — Settings › Data, Backup & Sync › **Vectura Garage Server sync** (new screen beside WebDAV):
 server URL, username, app password (stored like the WebDAV password in `SecurePreferences`),
 device name, **Test connection**, **Enable sync**, **Sync now**, status line in the style of
 `LubeLoggerSyncStatus` (never synced / syncing / last success / failed with reason, clock-skew
@@ -509,7 +509,7 @@ or table line. Details:
 | Duplicates when merging two never-synced datasets | Default to "replace phone with server" and write a local backup first |
 | Schema drift between app and server releases | Schema-agnostic store, absent-field merge, CI check, release rule |
 | Large photo libraries on first sync | Content hashes, resumable per file, Wi-Fi-only option |
-| Maintenance cost doubles (two sync engines: LubeLogger + Garage Server) | Shared patterns; both are opt-in; document that using both at once is supported but not recommended |
+| Maintenance cost doubles (two sync engines: LubeLogger + Vectura Garage Server) | Shared patterns; both are opt-in; document that using both at once is supported but not recommended |
 
 ## 15. Milestones (small PRs)
 

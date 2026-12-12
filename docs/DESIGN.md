@@ -1,4 +1,4 @@
-# Garage Server: design (phase 1, read-only dashboard)
+# Vectura Garage Server: design (phase 1, read-only dashboard)
 
 Status: **approved by the owner; proof of concept built** (see README).
 
@@ -190,7 +190,7 @@ About one week of agent work plus owner review, as small PRs:
 1. Name: **Garage-Server** (repo `fearmikey/Garage-Server`, image `ghcr.io/fearmikey/garage-server`).
 2. All three ways in: **built-in WebDAV target, watched folder and manual upload**.
 3. Repo **private until the first release**, then public.
-4. The Garage app README mentions Garage Server once it's released.
+4. The Vectura Garage app README mentions Vectura Garage Server once it's released.
 
 Proof-of-concept differences from the plan above: no htmx and no chart library yet (the economy
 chart is a small server-side SVG); `core/` is not split out yet (single Gradle module); schema
@@ -229,7 +229,7 @@ outbound connection.
 
 ## 14. Online NHTSA lookups (owner decision, Dec 2026)
 
-The Garage app looks recalls up and decodes VINs with NHTSA's free APIs. The server can do the same,
+The Vectura Garage app looks recalls up and decodes VINs with NHTSA's free APIs. The server can do the same,
 but only when the admin turns on **Settings › Server › Online lookups (NHTSA)** (server-only
 setting `nhtsa_lookups` in `server.db`, off by default). With it off, the server sends nothing.
 

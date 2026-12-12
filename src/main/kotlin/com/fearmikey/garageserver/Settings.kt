@@ -13,14 +13,14 @@ import java.util.Currency
 import java.util.Locale
 
 /*
- * Settings: the ones shared with the Garage app (synced per key, last writer wins, see
+ * Settings: the ones shared with the Vectura Garage app (synced per key, last writer wins, see
  * docs/SYNC-DESIGN.md "Settings") and the server's own (accent, time zone, date format).
  */
 
 /** A shared setting's value and when it was last changed (server time, ms; 0 = never changed). */
 data class Stamped(val value: String, val updatedAt: Long)
 
-/** The Garage app's currency list (ui/util/AppCurrency.kt): code, symbol, English name. */
+/** The Vectura Garage app's currency list (ui/util/AppCurrency.kt): code, symbol, English name. */
 data class AppCurrency(val code: String, val symbol: String, val name: String) {
     val displayName: String get() = "$code — $name ($symbol)"
 
@@ -87,7 +87,7 @@ data class AppCurrency(val code: String, val symbol: String, val name: String) {
     }
 }
 
-/** The Garage app's VehicleTab list (ui/vehicle/VehicleTab.kt): name -> label; TIMELINE can't be hidden. */
+/** The Vectura Garage app's VehicleTab list (ui/vehicle/VehicleTab.kt): name -> label; TIMELINE can't be hidden. */
 object VehicleTabs {
     val ALL: List<Pair<String, String>> = listOf(
         "TIMELINE" to "Timeline", "SCHEDULE" to "Schedule", "FUEL" to "Fuel", "EXPENSES" to "Expenses",
@@ -105,7 +105,7 @@ object VehicleTabs {
 }
 
 /**
- * Settings shared with the Garage app: key = the app's DataStore key, default = the app's default.
+ * Settings shared with the Vectura Garage app: key = the app's DataStore key, default = the app's default.
  * [webDefault] is what the server shows while it has no value for the key (it is never sent to phones).
  */
 enum class SharedSetting(val key: String, val default: String, val webDefault: String = default) {
@@ -205,7 +205,7 @@ val DATE_FORMATS: List<Pair<String, String>> = listOf(
     "MM/dd/yyyy" to "12/07/2026", "dd/MM/yyyy" to "07/12/2026", "dd.MM.yyyy" to "07.12.2026",
 )
 
-/** Typed view of every setting, with the Garage app's defaults for anything not set. */
+/** Typed view of every setting, with the Vectura Garage app's defaults for anything not set. */
 class AppSettings(private val store: SettingsAccess) {
     fun shared(s: SharedSetting): String = store.sharedSetting(s.key)?.value?.let(s::normalize) ?: s.webDefault
     fun stamp(s: SharedSetting): Stamped? = store.sharedSetting(s.key)

@@ -319,7 +319,7 @@ class MigrationTest {
         assertTrue(File(data, "sync.db").isFile && !File(data, LayoutMigration.BACKUP_DIR).exists()) // untouched
         LayoutMigration(config).run()
         DriverManager.getConnection("jdbc:sqlite:${config.serverDb.path}").use { LayoutMigration.setMeta(it, "layout_version", "3") }
-        assertTrue("newer Garage Server" in assertFailsWith<LayoutMigration.Refused> { LayoutMigration(config).run() }.message!!)
+        assertTrue("newer Vectura Garage Server" in assertFailsWith<LayoutMigration.Refused> { LayoutMigration(config).run() }.message!!)
     }
 
     @Test

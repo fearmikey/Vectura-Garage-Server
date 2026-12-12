@@ -4,12 +4,13 @@ categories:
 - productivity
 changelog_url: https://github.com/fearmikey/Garage-Server/blob/main/CHANGELOG.md
 date_added: '2027-01-01'
-description: Garage Server is a self-hosted web dashboard and sync server for the
-  Garage vehicle maintenance Android app, with fuel, service and document tracking.
+description: Vectura Garage Server is a self-hosted web dashboard and sync server for the
+  Vectura Garage vehicle maintenance Android app, with fuel, service and document tracking.
 home: https://github.com/fearmikey/Garage-Server
 host_mounts: []
 icon: https://media.sys.truenas.net/apps/garage-server/icons/icon.svg
 keywords:
+- vectura
 - garage
 - vehicle
 - maintenance
@@ -35,7 +36,7 @@ screenshots:
 sources:
 - https://apps.truenas.com/catalog/garage-server_community/
 - https://github.com/fearmikey/Garage-Server
-title: Garage Server
+title: Vectura Garage Server
 train: community
 version: 1.0.0
 risks:

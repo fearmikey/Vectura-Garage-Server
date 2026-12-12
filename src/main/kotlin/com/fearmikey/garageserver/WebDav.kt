@@ -15,7 +15,7 @@ import io.ktor.http.ContentType
 import java.util.Base64
 
 /**
- * The smallest WebDAV endpoint the Garage app needs (WebDavBackupRepository):
+ * The smallest WebDAV endpoint the Vectura Garage app needs (WebDavBackupRepository):
  * `PROPFIND /dav/` to test the connection and `PUT /dav/garage-backup.zip` to upload.
  * Basic auth with the username and an app password; the request uses the garage the app password
  * is bound to. Backups go into private garages only (docs/MULTI-USER-DESIGN.md section 8).
@@ -47,8 +47,8 @@ private suspend fun ApplicationCall.handleDav(name: String?, limiter: RateLimite
     val binding = authorized()
     if (binding == null) {
         limiter.failure("dav:$ip")
-        response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Garage Server\", charset=\"UTF-8\"")
-        respondText("Sign in with your Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
+        response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"Vectura Garage Server\", charset=\"UTF-8\"")
+        respondText("Sign in with your Vectura Garage Server username and an app password.", status = HttpStatusCode.Unauthorized)
         return
     }
     limiter.success("dav:$ip")
@@ -83,7 +83,7 @@ private suspend fun ApplicationCall.handleDav(name: String?, limiter: RateLimite
                 return
             }
             if (web.instance.garage(ctx.id)?.kind != "private") {
-                respondText("Backups go to your private garage. Use Garage Server sync for household garages.", status = HttpStatusCode.Forbidden)
+                respondText("Backups go to your private garage. Use Vectura Garage Server sync for household garages.", status = HttpStatusCode.Forbidden)
                 return
             }
             val existed = latestZip.isFile
@@ -98,7 +98,7 @@ private suspend fun ApplicationCall.handleDav(name: String?, limiter: RateLimite
                 response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$BACKUP_FILE_NAME\"")
                 respondFile(latestZip)
             } else {
-                respondText("Garage Server WebDAV endpoint. Point the Garage app's WebDAV setting here.", status = HttpStatusCode.OK)
+                respondText("Vectura Garage Server WebDAV endpoint. Point the Vectura Garage app's WebDAV setting here.", status = HttpStatusCode.OK)
             }
         }
         else -> respondText("", status = HttpStatusCode.MethodNotAllowed)
@@ -119,7 +119,7 @@ private fun ApplicationCall.authorized(): AppPasswordBinding? {
 
 private fun collectionResponse() =
     "<d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>" +
-        "<d:displayname>Garage Server</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        "<d:displayname>Vectura Garage Server</d:displayname></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
 
 private fun fileResponse(size: Long, modified: Long): String {
     val date = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME.format(java.time.Instant.ofEpochMilli(modified).atZone(java.time.ZoneOffset.UTC))

@@ -12,7 +12,7 @@ consts:
   data_path: /data
   import_path: /import
   notes_body: |
-    On first start Garage Server prints a one-time setup link in the app logs
+    On first start Vectura Garage Server prints a one-time setup link in the app logs
     (look for "Finish setup at"). Open it to create your account, then create an
     app password for your phone on the Backups & settings page.</br>
     Set Base URL to the address you reach the app at, so the setup link and the

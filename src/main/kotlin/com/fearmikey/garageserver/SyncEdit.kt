@@ -301,7 +301,7 @@ fun HTML.editHomePage(s: UserSession, sync: SyncStore, msg: String?) = page("Edi
     messageBanner(msg)
     val vehicles = sync.live("vehicles")
     if (vehicles.isEmpty()) {
-        section("card") { emptyState("sync", "No synced data yet", "Connect the Garage app first (see Sync), or add a vehicle here.") }
+        section("card") { emptyState("sync", "No synced data yet", "Connect the Vectura Garage app first (see Sync), or add a vehicle here.") }
         return@page
     }
     section("card") {
@@ -484,7 +484,7 @@ fun HTML.deleteConfirmPage(s: UserSession, sync: SyncStore, form: EditForm, r: S
         } else {
             p { +"It is deleted on every phone after its next sync." }
         }
-        p("muted small") { +"Garage Server keeps the backups it received; a deleted record that another device changes at the same time shows up in the conflict log." }
+        p("muted small") { +"Vectura Garage Server keeps the backups it received; a deleted record that another device changes at the same time shows up in the conflict log." }
         form(action = garageHref("/sync/edit/${form.entity}/${encSeg(r.uuid)}/delete"), method = FormMethod.post, classes = "form-actions") {
             hiddenInput(name = "csrf") { value = s.csrf }
             hiddenInput(name = "back") { value = back }

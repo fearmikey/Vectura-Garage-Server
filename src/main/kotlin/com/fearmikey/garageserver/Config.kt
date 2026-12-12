@@ -35,5 +35,5 @@ data class Config(
     }
 }
 
-/** The file name the Garage app uses for WebDAV uploads (WebDavBackupRepository). */
+/** The file name the Vectura Garage app uses for WebDAV uploads (WebDavBackupRepository). */
 const val BACKUP_FILE_NAME = "garage-backup.zip"

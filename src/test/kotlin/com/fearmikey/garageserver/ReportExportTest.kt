@@ -168,10 +168,10 @@ class ReportExportTest {
         val saved = ReportExport.recallSet(mapOf("23V-000" to "SERVICED", "24V-111" to "DOES_NOT_AFFECT"), RecallLookup.Off)
         val unverified = texts(ServiceReport.render(data(saved), units, now = 0))
         assertTrue("SAFETY RECALL STATUS: 0 OPEN RECALLS MARKED IN GARAGE" in unverified)
-        assertTrue("From the 2 campaign statuses saved in Garage for 2012 Toyota Tacoma. Not verified with NHTSA by this server." in unverified, unverified.toString())
+        assertTrue("From the 2 campaign statuses saved in Vectura Garage for 2012 Toyota Tacoma. Not verified with NHTSA by this server." in unverified, unverified.toString())
         assertFalse(unverified.any { "Verified via NHTSA" in it || it.startsWith("OFFICIAL") })
         val empty = texts(ServiceReport.render(data(RecallSet(emptyList(), RecallSource.SAVED)), units, now = 0))
-        assertTrue("No recall campaigns saved in Garage for 2012 Toyota Tacoma. Not verified with NHTSA by this server." in empty)
+        assertTrue("No recall campaigns saved in Vectura Garage for 2012 Toyota Tacoma. Not verified with NHTSA by this server." in empty)
         // A saved-only open campaign: number, no component, the app's no-summary text.
         val openSaved = texts(ServiceReport.render(data(ReportExport.recallSet(mapOf("23V-000" to "OPEN"), RecallLookup.Off)), units, now = 0))
         assertTrue("• Campaign #23V-000" in openSaved && ServiceReport.NO_SUMMARY in openSaved)
@@ -250,7 +250,7 @@ class ReportExportTest {
         for (text in listOf("Seller Report Generator", "Vehicle Service &amp; History Book", "REPORT SUMMARY PREVIEW", "VIN: 5TFJX4GN1CX000001", "Total Care Investment:",
             "INCLUDED SECTIONS", "Upgrades &amp; Modifications", "Parts &amp; Fluid Specifications", "Safety Recalls Status", "Fuel &amp; Charging Logs",
             "Select Open / Active Campaigns (3 total):", "All Serviced", "All Open", "OPEN / UNADDRESSED", "SERVICED / CLEAR", "Generate Vehicle Service Book (PDF)",
-            "Online lookups are off", "Saved in Garage: Does Not Affect Vehicle", "Safety Recall Status:", "1 Open / 3 Total")) assertTrue(text in html, text)
+            "Online lookups are off", "Saved in Vectura Garage: Does Not Affect Vehicle", "Safety Recall Status:", "1 Open / 3 Total")) assertTrue(text in html, text)
         assertTrue(Regex("<form[^>]*action=\"/g/1/vehicles/$vid/report.pdf\"[^>]*method=\"get\"").containsMatchIn(html), html)
         for (on in listOf("mods", "parts", "recalls")) assertTrue(Regex("name=\"$on\"[^>]*value=\"1\"[^>]*checked").containsMatchIn(html), on)
         assertFalse(Regex("name=\"fuel\"[^>]*checked").containsMatchIn(html))
@@ -273,7 +273,7 @@ class ReportExportTest {
         val onHtml = browser.get("/g/1/vehicles/$vid/report").bodyAsText()
         assertEquals(1, fake.calls.get())
         assertTrue("Select Open / Active Campaigns (8 total):" in onHtml, onHtml) // 7 from NHTSA + 1 saved only
-        assertTrue("Component: STRUCTURE:BODY:HOOD:HINGE AND ATTACHMENTS" in onHtml && "Saved in Garage: Serviced / Completed" in onHtml)
+        assertTrue("Component: STRUCTURE:BODY:HOOD:HINGE AND ATTACHMENTS" in onHtml && "Saved in Vectura Garage: Serviced / Completed" in onHtml)
         assertFalse("Online lookups are off" in onHtml)
         val clear = texts(browser.get("/g/1/vehicles/$vid/report.pdf?opts=1&recalls=1&parts=1").readRawBytes())
         assertTrue("OFFICIAL SAFETY RECALL STATUS: CLEAR (0 OPEN RECALLS)" in clear, clear.toString())

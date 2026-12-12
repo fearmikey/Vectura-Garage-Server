@@ -33,7 +33,7 @@ object ProjectLinks {
 internal fun kotlinx.html.FlowOrPhrasingContent.externalLink(href: String, cls: String? = null, block: kotlinx.html.A.() -> Unit) =
     a(href, target = "_blank", classes = cls) { attributes["rel"] = "noopener noreferrer"; block() }
 
-/** "Get the Garage app" card with the F-Droid QR code, for garages no phone is paired with yet. */
+/** "Get the Vectura Garage app" card with the F-Droid QR code, for garages no phone is paired with yet. */
 internal fun FlowContent.getAppCard() {
     section("card get-app") {
         attributes["id"] = "get-app"

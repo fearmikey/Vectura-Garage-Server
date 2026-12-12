@@ -93,7 +93,7 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
         // for Helvetica (it isn't embedded) still spaces the glyphs like the layout expects.
         obj { raw("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${widths(false)}] >>") }
         obj { raw("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 255 /Widths [${widths(true)}] >>") }
-        obj { raw("<< /Title ${infoString(title)} /Producer (Garage Server) >>") }
+        obj { raw("<< /Title ${infoString(title)} /Producer (Vectura Garage Server) >>") }
         pageList.forEachIndexed { i, p ->
             obj {
                 raw("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(pageWidth)} ${n(pageHeight)}] ")

@@ -148,7 +148,7 @@ class NotificationService(
         val channels = activeChannels()
         if (channels.isEmpty()) return CheckResult(0, 0, "No channel is on.")
         val u = units()
-        val alerts = data()?.use { Alerts.build(it, u, now, garageId) } ?: return CheckResult(0, 0, "No Garage data yet.")
+        val alerts = data()?.use { Alerts.build(it, u, now, garageId) } ?: return CheckResult(0, 0, "No Vectura Garage data yet.")
         val notified = notes.notified()
         val current = alerts.associate { it.key to it.status.wire }
         val fresh = fresh(alerts, notified)

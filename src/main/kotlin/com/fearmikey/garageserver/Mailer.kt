@@ -89,7 +89,7 @@ class Mailer(
     internal fun build(m: Message, now: ZonedDateTime = ZonedDateTime.now()): String = buildString {
         val crlf = "\r\n"
         append("Date: ").append(DateTimeFormatter.RFC_1123_DATE_TIME.format(now)).append(crlf)
-        append("From: Garage Server <${settings.from}>").append(crlf)
+        append("From: Vectura Garage Server <${settings.from}>").append(crlf)
         append("To: ").append(m.to.joinToString(", ")).append(crlf)
         append("Subject: ").append(encodeHeader(m.subject)).append(crlf)
         append("Message-ID: <${Passwords.token(16)}@${settings.from.substringAfter('@')}>").append(crlf)

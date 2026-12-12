@@ -48,7 +48,7 @@ to it. Fix it with `chown -R 99:100 /mnt/user/appdata/garage-server` (or pick a 
 
 ### Why Base URL is required
 
-Unraid passes every variable in the template to the container, even empty ones, and Garage Server reads
+Unraid passes every variable in the template to the container, even empty ones, and Vectura Garage Server reads
 an empty `GARAGE_BASE_URL` as "set to empty" (`env["GARAGE_BASE_URL"]?.trimEnd('/')`), not as unset.
 The setup link and notification links would then have no host. A required field makes the user fill
 it in on the install page. (`GARAGE_IMPORT_FILE` is left out for the same reason: users who need it
@@ -90,15 +90,15 @@ Post it in **Application Support › Docker Containers** (<https://forums.unraid
 before submitting, then put its URL in `<Support>` and `ca_profile.xml` `<Forum>`. New posts there are
 held for moderator approval.
 
-Title: `[Support] Garage Server`
+Title: `[Support] Vectura Garage Server`
 
 ```text
-Garage Server is a self-hosted web dashboard and sync server for Garage, my vehicle maintenance app
+Vectura Garage Server is a self-hosted web dashboard and sync server for Vectura Garage, my vehicle maintenance app
 for Android. I wrote both, and this is the support thread for the Unraid template.
 
 What it does
 - Vehicles, service history (with receipts and photos), fuel economy, charging, expenses and cost of
-  ownership, documents and expiry dates, and Garage's maintenance schedule, in a browser.
+  ownership, documents and expiry dates, and Vectura Garage's maintenance schedule, in a browser.
 - The app sends its backups to the built-in WebDAV target (or use a watched folder, or upload a ZIP).
 - Optional two-way sync: edit, add and delete records in the browser and they reach the phone.
 - Optional notifications when service is due or a document expires: browser push, ntfy, Gotify,
@@ -106,13 +106,13 @@ What it does
 - No telemetry, no outbound connections unless you turn on notifications or NHTSA recall lookups.
 
 Install
-1. Apps tab, search "Garage Server", Install.
+1. Apps tab, search "Vectura Garage Server", Install.
 2. Fill in Base URL with the address you'll open it at, e.g. http://192.168.1.10:30659
    (or your HTTPS address behind a reverse proxy, and set Secure cookies to true).
 3. Apply, then open the container's log and follow the one-time setup link ("Finish setup at: ...").
    There are no default credentials.
 4. On the Backups & settings page, create an app password for your phone and enter the WebDAV URL,
-   username and app password in Garage (Settings > Data, Backup & Sync > WebDAV Cloud Sync).
+   username and app password in Vectura Garage (Settings > Data, Backup & Sync > WebDAV Cloud Sync).
 
 Details
 - Image: ghcr.io/fearmikey/garage-server (amd64 and arm64), source: https://github.com/fearmikey/Garage-Server

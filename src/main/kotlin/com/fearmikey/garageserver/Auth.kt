@@ -37,7 +37,7 @@ object RecoveryCodes {
 
     /** The text file offered for download after the codes are created. */
     fun textFile(codes: List<String>, username: String, createdAt: String): String = buildString {
-        appendLine("Garage Server recovery codes for $username")
+        appendLine("Vectura Garage Server recovery codes for $username")
         appendLine("Created $createdAt")
         appendLine()
         appendLine("Each code works once. Use one on the sign-in page (\"Forgot password?\") to set a new")

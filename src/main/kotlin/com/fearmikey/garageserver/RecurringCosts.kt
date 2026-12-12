@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Recurring costs from the Garage app (Garage issue #79, DB v43 `recurring_costs`): insurance, tax,
+ * Recurring costs from the Vectura Garage app (Garage issue #79, DB v43 `recurring_costs`): insurance, tax,
  * registration, loan/lease payments... An amount paid every month, quarter or year from a first
  * payment date up to an optional last payment date. Synced like every other vehicle table (feature
  * `recurringCosts` in `/api/sync/v1/info`), shown on the Documents tab and counted per payment in

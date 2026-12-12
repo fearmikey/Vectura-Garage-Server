@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 /*
  * The fuel graph on dashboard vehicle cards: "how is this vehicle doing on fuel?" at a glance.
  *
- * Like the Garage app's dashboard card graph (app: ui/dashboard/FuelTrendChart.kt, which shows the
+ * Like the Vectura Garage app's dashboard card graph (app: ui/dashboard/FuelTrendChart.kt, which shows the
  * last 10 fill-ups with a headline, the average as a guide and a footer), with the headline compared
  * to the vehicle's average instead of the previous fill-up, because one fill-up to the next is mostly
  * noise. Unusual readings are left out with GarageData's rule (60% from the median), as on the fuel

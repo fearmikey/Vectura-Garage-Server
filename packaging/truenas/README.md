@@ -50,7 +50,7 @@ a migration.
 
 `assets/` holds what the reviewer uploads to the TrueNAS CDN:
 
-- `icon.svg` and `icon.png` (256 px): the Garage app's launcher icon (`ic_launcher_background.xml` +
+- `icon.svg` and `icon.png` (256 px): the Vectura Garage app's launcher icon (`ic_launcher_background.xml` +
   `ic_launcher_foreground.xml` in fearmikey/Garage) converted to SVG, with rounded corners. It is
   the same artwork as `src/main/resources/static/logo.png`.
 - `screenshot1-dashboard.png`, `screenshot2-vehicle.png`, `screenshot3-schedule.png`: 1280×800, light

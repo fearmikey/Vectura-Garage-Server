@@ -5,7 +5,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Trend chart as inline SVG, drawn like the Garage app's TrendChart (ui/components/TrendChart.kt).
+ * Trend chart as inline SVG, drawn like the Vectura Garage app's TrendChart (ui/components/TrendChart.kt).
  * Numbers and escaped text only, so it is safe to emit raw.
  *
  * - Points are spaced evenly by index, not by date, so a cluster of fill-ups stays readable.

@@ -271,7 +271,7 @@ class NotificationsTest {
         assertEquals("Oil change overdue", one.title)
         assertEquals("/vehicles/1?tab=schedule", one.path)
         val two = NoticeText.of(listOf(exp, over), units, t)
-        assertEquals("2 Garage reminders", two.title)
+        assertEquals("2 Vectura Garage reminders", two.title)
         assertEquals("/vehicles/1", two.path)
         assertTrue(two.text.startsWith("2021 Ford F-150: Oil change")) // overdue first
         assertEquals("/", NoticeText.of(listOf(over, exp.copy(vehicleId = 2, vehicleKey = "u2")), units, t).path)
@@ -306,7 +306,7 @@ class NotificationsTest {
         val push = Json.parseToJsonElement(String(Channels.pushPayload(one))).jsonObject
         assertEquals("/vehicles/1?tab=schedule", push["url"]!!.jsonPrimitive.content)
         assertEquals("Oil change overdue", push["title"]!!.jsonPrimitive.content)
-        assertTrue("Open Garage Server: https://g.example/vehicles/1" in Channels.emailText(two, "https://g.example"))
+        assertTrue("Open Vectura Garage Server: https://g.example/vehicles/1" in Channels.emailText(two, "https://g.example"))
 
         assertTrue(Channels.validEndpoint("https://fcm.googleapis.com/fcm/send/x"))
         assertTrue(Channels.validEndpoint("http://127.0.0.1:9/push"))
@@ -481,7 +481,7 @@ class NotificationsTest {
         assertEquals("Bearer tk_123", headers["authorization"])
         val json = Json.parseToJsonElement(String(body)).jsonObject
         assertEquals("garage-abc", json["topic"]!!.jsonPrimitive.content)
-        assertEquals("Garage Server test", json["title"]!!.jsonPrimitive.content)
+        assertEquals("Vectura Garage Server test", json["title"]!!.jsonPrimitive.content)
         assertTrue("Last attempt" in browser.get("/settings/notifications").bodyAsText())
         assertEquals(true, NotificationStore(config.serverDb).channel(Channels.NTFY).lastOk)
 
@@ -531,7 +531,7 @@ class NotificationsTest {
         assertEquals(url, claims["aud"]!!.jsonPrimitive.content)
         assertEquals("mailto:me@example.com", claims["sub"]!!.jsonPrimitive.content)
         val payload = Json.parseToJsonElement(String(WebPushCrypto.decrypt(body, ua.private as ECPrivateKey, uaRaw, auth))).jsonObject
-        assertEquals("Garage Server test", payload["title"]!!.jsonPrimitive.content)
+        assertEquals("Vectura Garage Server test", payload["title"]!!.jsonPrimitive.content)
         assertEquals("/settings/notifications", payload["url"]!!.jsonPrimitive.content)
         assertNotNull(notes.subscriptions().single().lastOkMs)
 

@@ -1,10 +1,10 @@
-# Garage Server
+# Vectura Garage Server
 
-A self-hosted **web dashboard and sync server** for the [Garage](https://github.com/fearmikey/Garage)
+A self-hosted **web dashboard and sync server** for the [Vectura Garage](https://github.com/fearmikey/Garage)
 Android app. Run it on your own homelab, NAS or Raspberry Pi with Docker and see your vehicles,
 service history, fuel economy, costs and documents in a browser.
 
-Garage keeps working fully offline without a server. Garage Server can simply read the backups
+Vectura Garage keeps working fully offline without a server. Vectura Garage Server can simply read the backups
 the app already makes, or, with the optional two-way sync turned on in the app, let you edit
 everything in the browser too.
 
@@ -16,18 +16,18 @@ everything in the browser too.
   registration/insurance/inspection dates (color-coded: overdue/expired, due soon, fine) and a
   card per vehicle.
 - **Vehicles** with photo, odometer, average economy and total spent, and the same tabs as
-  the app: overview, service, schedule (Garage's built-in maintenance schedule
+  the app: overview, service, schedule (Vectura Garage's built-in maintenance schedule
   for the vehicle plus your custom intervals: last done, next due, status; ignored tasks listed), fuel, charging,
   expenses (breakdown, by year, cost of ownership and cost per mile or km, filtered like the
   app's Cost of Ownership: All Time, This Year, Last Year, 12 Months or 6 Months), specs, parts
   (cheat sheet with the app's estimated parts and fluids until you save your own, torque specs,
   supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
-  purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Garage
+  purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Vectura Garage
   stay hidden, and empty ones are left out.
 - **Service history** grouped by year, searchable, filterable by category, with every
   attached receipt, photo and PDF.
 - **Fuel log** with economy per fill-up (partial fills handled) and a trend chart drawn like the
-  Garage app's: economy, cost per distance or price per volume over the last 10 fill-ups, 6 months,
+  Vectura Garage app's: economy, cost per distance or price per volume over the last 10 fill-ups, 6 months,
   1 year or everything; evenly spaced points, a smooth line with a 3-fill average, and a tooltip
   on hover, tap or arrow keys. Unusual values such as a missed fill-up are marked and left out of
   averages. EV charging log.
@@ -47,12 +47,12 @@ everything in the browser too.
   (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,
   mods with photos, registration and insurance, documents, recalls, notes, trips) right from the
   vehicle tabs. The most recent edit wins; overwritten versions stay in a conflict log for 30 days.
-- **Your app's colors**: the pages follow the accent color you picked in Garage, including your
+- **Your app's colors**: the pages follow the accent color you picked in Vectura Garage, including your
   phone's wallpaper colors (Material You), and each vehicle's own color. Or pick one of the app's
   palettes under Settings › Appearance.
 - **Settings like the app's**: units, currency (the app's list), theme (system/light/dark), dashboard
   cards and default vehicle, tabs hidden by default, reminder windows (what counts as due soon or
-  expiring soon), cost options and mileage rate. They sync with the app when it uses Garage Server
+  expiring soon), cost options and mileage rate. They sync with the app when it uses Vectura Garage Server
   sync. Server-only: accent override, time zone, date format, online lookups and your sign-in password.
 - **Recall lookup and VIN decode (optional, off by default)**, like the app: with Settings ›
   Server › Online lookups on, the Recalls tab lists NHTSA's campaigns for the vehicle's year, make
@@ -68,9 +68,9 @@ everything in the browser too.
 
 Any of these, and you can use several:
 
-1. **WebDAV from the app (recommended).** Garage Server has a built-in WebDAV target. In Garage,
+1. **WebDAV from the app (recommended).** Vectura Garage Server has a built-in WebDAV target. In Vectura Garage,
    open **Settings › Data, Backup & Sync › WebDAV Cloud Sync** and enter the URL, username and
-   an app password shown on the server's **Backups & settings** page. Garage then uploads its
+   an app password shown on the server's **Backups & settings** page. Vectura Garage then uploads its
    backup on its normal schedule.
 2. **Watched folder.** Mount a folder that already receives `garage-backup.zip` (for example a
    Nextcloud or Syncthing folder) at `/import`. New backups are picked up within a minute.
@@ -118,7 +118,7 @@ docker build -t garage-server .
 
 ## Installing on TrueNAS
 
-A Garage Server app in the TrueNAS Community catalog is planned for the first release (a draft lives
+A Vectura Garage Server app in the TrueNAS Community catalog is planned for the first release (a draft lives
 in [`packaging/truenas/`](packaging/truenas/); once it is in the catalog, install it from
 **Apps › Discover Apps** and pick a dataset for its data). Until then, install it as a custom app:
 
@@ -220,7 +220,7 @@ Umbrel packages set them.
 - Passwords are hashed with Argon2id; sessions use signed, HttpOnly, SameSite=Strict cookies;
   forms are CSRF-protected; failed sign-ins are rate limited.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
-  (Settings › Sign-in & security). The Garage app keeps using its app password either way.
+  (Settings › Sign-in & security). The Vectura Garage app keeps using its app password either way.
 - The server makes **no outbound connections** unless you turn on a notification channel, and then
   only to the targets you entered (and your browsers' push services), or turn on online lookups
   (then only the year, make and model for recalls, or the VIN you decode, go to NHTSA). No telemetry, no analytics,
@@ -308,8 +308,8 @@ Set `GARAGE_BASE_URL` so ntfy, Gotify, email and webhook messages link back to t
 ### Web Push needs HTTPS
 
 Browsers only allow push notifications on **https://** pages (or `http://localhost`), so reach
-Garage Server through your HTTPS reverse proxy to subscribe. On **iPhone and iPad** (iOS/iPadOS
-16.4 or newer), first add Garage Server to the Home Screen (Share › Add to Home Screen), open it
+Vectura Garage Server through your HTTPS reverse proxy to subscribe. On **iPhone and iPad** (iOS/iPadOS
+16.4 or newer), first add Vectura Garage Server to the Home Screen (Share › Add to Home Screen), open it
 from there, then subscribe. Messages travel end-to-end encrypted through your browser's push
 service (Google for Chrome/Android, Mozilla for Firefox, Apple for Safari); that is the only
 third party involved, and only when you subscribe a browser. Clicking a notification opens the
@@ -325,7 +325,7 @@ secret is set, `X-Garage-Signature: sha256=<hex HMAC-SHA256 of the raw body with
   "event": "reminders",
   "version": 1,
   "sentAt": "2026-12-08T15:00:00Z",
-  "title": "2 Garage reminders",
+  "title": "2 Vectura Garage reminders",
   "message": "2021 Ford F-150: Oil change overdue (due at 10,000 mi; now 10,250 mi)\n2021 Ford F-150: Registration expires on Dec 20, 2026 (in 12 days)",
   "url": "https://garage.example.com/g/1/vehicles/1",
   "alerts": [
@@ -352,7 +352,7 @@ uuid when there is one). Redirects are not followed; answer with any 2xx status.
 
 ## Compatibility
 
-Garage Server reads the Garage database inside the backup. It supports Garage database versions
+Vectura Garage Server reads the Vectura Garage database inside the backup. It supports Vectura Garage database versions
 30 and newer. Backups from a newer app than the server knows still open, with a notice to update
 the server image.
 
@@ -368,5 +368,5 @@ contributor rules.
 
 ## License
 
-MIT, same as Garage. See [LICENSE](LICENSE). Icons are adapted from
+MIT, same as Vectura Garage. See [LICENSE](LICENSE). Icons are adapted from
 [Feather Icons](https://feathericons.com) (MIT).

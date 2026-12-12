@@ -3,17 +3,17 @@ id: fearmikey-garage-server
 storage:
   dataRoot: data
 category: files
-name: Garage Server
+name: Vectura Garage Server
 version: "1.0.0"
-tagline: Web dashboard and sync server for the Garage vehicle maintenance app
+tagline: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
 icon: https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/truenas/assets/icon.svg
 description: >-
-  First start: Garage Server prints a one-time setup link in its logs (Settings › Troubleshoot ›
-  Garage Server, look for "Finish setup at"). Open it to create your account; there are no default
+  First start: Vectura Garage Server prints a one-time setup link in its logs (Settings › Troubleshoot ›
+  Vectura Garage Server, look for "Finish setup at"). Open it to create your account; there are no default
   credentials. Then create an app password for your phone on the Backups & settings page.
 
 
-  Garage Server is a self-hosted web dashboard and sync server for Garage, the vehicle maintenance
+  Vectura Garage Server is a self-hosted web dashboard and sync server for Vectura Garage, the vehicle maintenance
   app for Android. See your vehicles, service history with receipts and photos, fuel economy,
   charging, expenses and cost of ownership, documents and expiry dates, and the maintenance schedule
   in a browser.
@@ -26,7 +26,7 @@ description: >-
 
 
   The phone reaches the WebDAV and sync endpoints with its app password, so those two paths skip the
-  Umbrel login; everything else needs both your Umbrel login and your Garage Server account. No
+  Umbrel login; everything else needs both your Umbrel login and your Vectura Garage Server account. No
   telemetry, and no outbound connections unless you turn on notifications or NHTSA recall lookups.
 releaseNotes: ""
 developer: fearmikey

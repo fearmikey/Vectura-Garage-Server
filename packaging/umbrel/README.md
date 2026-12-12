@@ -33,11 +33,11 @@ Rules checked on December 12, 2026: getumbrel/umbrel-apps `README.md` ("Getting 
   UI point at the Umbrel. Data: `${APP_DATA_DIR}/data` → `/data`; `storage.dataRoot: data` lets
   umbrelOS 2.0 move it to another drive.
 - Manifest: icon and gallery are full URLs to the files in `packaging/truenas/assets/` on GitHub
-  (community stores host their own images), `submission` is the Garage Server repo.
+  (community stores host their own images), `submission` is the Vectura Garage Server repo.
 
 ## First-run setup on Umbrel
 
-The setup link is only in the logs. On Umbrel that means Settings › Troubleshoot › Garage Server, which
+The setup link is only in the logs. On Umbrel that means Settings › Troubleshoot › Vectura Garage Server, which
 the description says up front. Umbrel's login also protects `/setup`, so nobody else on the network can
 use the link first. That works for a community store, but the official App Store Standard asks for
 setup "without SSH, CLI access, log scraping", so this has to change in the server before an official

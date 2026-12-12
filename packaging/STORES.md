@@ -1,4 +1,4 @@
-# Getting Garage Server into NAS app stores
+# Getting Vectura Garage Server into NAS app stores
 
 One section per store: what's in this repo, the exact steps I take to submit, and what the agent can
 do. Store rules were re-read on December 12, 2026 (links in each section); check them again before
@@ -106,10 +106,10 @@ What I do:
    with **App Store › Custom install › Import**, or by adding my fork's built store. Check that
    `garage-server-init` exits 0, `/DATA/AppData/garage-server/data` is owned by my ZimaOS user, the log
    shows `http://<this-server>:30659/setup?token=...`, setup works, and the app survives a restart.
-5. Open the PR, title `feat(appstore): add Garage Server 1.0.0`. Body:
+5. Open the PR, title `feat(appstore): add Vectura Garage Server 1.0.0`. Body:
 
    ```markdown
-   New app: [Garage Server](https://github.com/fearmikey/Garage-Server), an open-source (MIT) web dashboard and sync server for Garage, my vehicle maintenance app for Android. It shows vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser, takes the app's backups over its built-in WebDAV target, and can sync edits both ways. I am the developer.
+   New app: [Vectura Garage Server](https://github.com/fearmikey/Garage-Server), an open-source (MIT) web dashboard and sync server for Vectura Garage, my vehicle maintenance app for Android. It shows vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser, takes the app's backups over its built-in WebDAV target, and can sync edits both ways. I am the developer.
 
    ## What the package installs
 
@@ -141,7 +141,7 @@ its `AGENTS.md` and `.agents/skills/umbrel-package-app/SKILL.md`, and
 **Community store first.** The official App Store isn't taking new apps from their developers right now:
 it focuses on established apps that people beyond the authors already self-host, and asks developers of
 new apps to start with a community app store (anyone can add one by URL, no review, updates whenever I
-push). Garage Server is new, so a community store is the first step; requesting the official listing
+push). Vectura Garage Server is new, so a community store is the first step; requesting the official listing
 makes sense once Umbrel users actually run it.
 
 What I do for the community store:
@@ -155,7 +155,7 @@ What I do for the community store:
    Expected: only the `security_opt` warning.
 5. Push. On my Umbrel: App Store › ⋯ › Community App Stores › add `https://github.com/fearmikey/umbrel-apps`.
 6. Install and check: opens at `http://umbrel.local:30659` behind the Umbrel login; the setup link from
-   Settings › Troubleshoot › Garage Server (adjust the wording in `umbrel-app.yml` if umbrelOS calls it
+   Settings › Troubleshoot › Vectura Garage Server (adjust the wording in `umbrel-app.yml` if umbrelOS calls it
    something else) starts with `http://umbrel.local:30659`; the phone's WebDAV upload and two-way sync
    work through the app port (that's the `PROXY_AUTH_WHITELIST`); data survives a restart.
 7. Link the store URL from the README.

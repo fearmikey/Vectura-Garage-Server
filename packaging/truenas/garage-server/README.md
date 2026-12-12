@@ -1,6 +1,6 @@
-# Garage Server
+# Vectura Garage Server
 
-[Garage Server](https://github.com/fearmikey/Garage-Server) is a self-hosted web dashboard and sync server for the Garage vehicle maintenance Android app.
+[Vectura Garage Server](https://github.com/fearmikey/Garage-Server) is a self-hosted web dashboard and sync server for the Vectura Garage vehicle maintenance Android app.
 
 <!-- x-readme:warnings:start -->
 

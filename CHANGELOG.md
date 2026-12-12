@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Garage Server are recorded here. The format follows
+All notable changes to Vectura Garage Server are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
@@ -197,6 +197,12 @@ All notable changes to Garage Server are recorded here. The format follows
 ### Changed
 
 - **Conflict log kept for 30 days** (was 7): the losing version of a concurrent edit stays restorable on the Sync page for 30 days, and the photos and documents it names are kept as long. Files no record or conflict entry uses are still deleted after 7 days. `/api/sync/v1/info` adds `conflictRetentionDays: 30`.
+- **New Name: Vectura Garage Server.** Page titles, the header, the sign-in and setup pages, the
+  installed web app (short name "Vectura"), notifications and emails, the PDF report, the TrueNAS
+  catalog text, the README and docs now say Vectura Garage Server, and the app is called Vectura
+  Garage. The default accent is now labeled "Vectura Blue". Nothing to do when upgrading:
+  `GARAGE_*` settings, the Docker image, the data folder, API paths and headers stay the same.
+  Authenticator apps keep showing the old name for codes set up before the update.
 - **Garages foundation (multi-user step 1).** The data now lives in garages: `/data/garages/1/`
   holds what was in `/data` (`sync.db`, `snapshots/`, `blobs/`, `latest-backup.zip`) plus a
   `state.db` with the garage's settings and backup history; `server.db` keeps the account, app

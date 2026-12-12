@@ -2,7 +2,7 @@ package com.fearmikey.garageserver
 
 import java.time.ZoneId
 
-/** Cost totals with the Garage app's cost options (Settings › Costs, shared with the app). */
+/** Cost totals with the Vectura Garage app's cost options (Settings › Costs, shared with the app). */
 object Costs {
     /** Modifications' total cost for [v]. */
     fun mods(d: GarageData, v: Vehicle): Double = d.rows("modification_records", v.id).sumOf { (it["cost"] as? Number)?.toDouble() ?: 0.0 }

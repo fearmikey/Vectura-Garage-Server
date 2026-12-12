@@ -8,7 +8,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 /*
- * Trend data for the fuel chart, mirroring the Garage app's fuel trend card
+ * Trend data for the fuel chart, mirroring the Vectura Garage app's fuel trend card
  * (app: ui/fuel/FuelTrends.kt, ui/components/TrendChart.kt): a metric (economy, cost per
  * distance, price per volume), a range (last 10, 6 months, 1 year, all), outliers and the rolling
  * average computed over the whole history and then trimmed to the range.

@@ -53,7 +53,7 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx
         attributes["id"] = "service-schedule"
         div("card-head") { h2 { icon("calendar"); +"Service schedule" } }
         p("muted small") {
-            +"Garage's built-in intervals for this vehicle and your custom ones. Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("
+            +"Vectura Garage's built-in intervals for this vehicle and your custom ones. Due soon: within ${units.distance(units.prefs.maintenanceMiles.toDouble())} or ${units.prefs.maintenanceDays} days ("
             a(SettingsMenu.cardUrl("reminders")) { +"Settings › Reminders" }; +")."
         }
         if (schedule.suggestions.isEmpty()) {
@@ -88,9 +88,9 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx
 
     section("card") {
         div("card-head") { h2 { icon("wrench"); +"Custom intervals" }; addButton(ed, "custom_maintenance_rules") }
-        p("muted small") { +"Intervals you set in Garage. A custom interval replaces the built-in one with the same task name." }
+        p("muted small") { +"Intervals you set in Vectura Garage. A custom interval replaces the built-in one with the same task name." }
         if (rules.isEmpty()) {
-            emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Garage show up here.", compact = true)
+            emptyState("calendar", "No custom intervals", "Intervals you set for this vehicle in Vectura Garage show up here.", compact = true)
         } else {
             div("table-wrap") {
                 table("data") {
