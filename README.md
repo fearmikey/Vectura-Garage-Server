@@ -77,6 +77,19 @@ Any of these, and you can use several:
 3. **Manual upload.** Export a backup in the app and upload the ZIP on the **Backups & settings**
    page, with a progress bar.
 
+## Install
+
+| Platform | How |
+|---|---|
+| Docker / Docker Compose (any Linux box, Raspberry Pi) | [Quick start](#quick-start) |
+| TrueNAS SCALE | [Installing on TrueNAS](#installing-on-truenas); a catalog app is planned |
+| Unraid | [Installing on Unraid](#installing-on-unraid); a Community Applications listing is planned |
+| ZimaOS / CasaOS | [Installing on ZimaOS or CasaOS](#installing-on-zimaos-or-casaos); an App Store listing is planned |
+| Umbrel | [Installing on Umbrel](#installing-on-umbrel); a community app store is planned |
+
+The image (`ghcr.io/fearmikey/garage-server`) is multi-arch (amd64, arm64). Store packages and how they
+get submitted: [`packaging/STORES.md`](packaging/STORES.md).
+
 ## Quick start
 
 ```sh
@@ -146,6 +159,42 @@ in [`packaging/truenas/`](packaging/truenas/); once it is in the catalog, instal
 The image has a built-in health check on `/healthz`, so TrueNAS shows the app as healthy once it is
 up.
 
+## Installing on Unraid
+
+A template for Community Applications is ready in [`packaging/unraid/`](packaging/unraid/); once it is
+listed, search the **Apps** tab for Garage Server. Until then, load the template by hand:
+
+1. In the Unraid terminal:
+
+   ```sh
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-garage-server.xml \
+     https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/unraid/garage-server.xml
+   ```
+
+2. **Docker › Add Container**, pick **garage-server** under Template, fill in **Base URL** (the address
+   you'll open it at, e.g. `http://192.168.1.10:30659`), and **Apply**.
+3. Open the container's log (click its icon › **Logs**) and follow the setup link.
+
+It runs as `99:100` (`nobody:users`) with a read-only root filesystem and keeps everything in
+`/mnt/user/appdata/garage-server`.
+
+## Installing on ZimaOS or CasaOS
+
+An app for the ZimaOS/CasaOS App Store is ready in [`packaging/casaos/`](packaging/casaos/). Until it
+is in the store, use **App Store › Custom Install › Import** with
+[`packaging/casaos/GarageServer/docker-compose.yml`](packaging/casaos/GarageServer/docker-compose.yml).
+It listens on port 30659 and keeps its data in `/DATA/AppData/garage-server/data`. Open the app's logs
+for the setup link (replace `<this-server>` with your device's address), then add the environment
+variable `GARAGE_BASE_URL` with the address you use.
+
+## Installing on Umbrel
+
+A community app store for umbrelOS is prepared in [`packaging/umbrel/`](packaging/umbrel/). Once it is
+published, add its URL under **App Store › ⋯ › Community App Stores** and install Garage Server from
+there. It opens at `http://umbrel.local:30659` behind your Umbrel login, and the setup link is in the
+app's logs (**Settings › Troubleshoot**). The phone's WebDAV and sync paths skip the Umbrel login and
+use an app password instead.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -160,7 +209,8 @@ up.
 | `GARAGE_DATA_DIR` | `/data` | Where everything is stored (`server.db`, `sync.db`, `snapshots/`, `blobs/`, `tmp/`). The only folder the server writes to. |
 | `TZ` | system | Default time zone for dates (Settings › Server can override it). |
 
-These names and the `/data` and `/import` paths stay stable: the TrueNAS catalog app sets them.
+These names and the `/data` and `/import` paths stay stable: the TrueNAS, Unraid, ZimaOS/CasaOS and
+Umbrel packages set them.
 
 ## Security
 
