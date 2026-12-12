@@ -9,8 +9,10 @@ import java.util.Locale
  * specifications, upgrades & modifications, the optional fuel & charging log, and the continuous
  * service history log, on US Letter pages with a "continued" header and "Page x of y" footer.
  *
- * Differences from the app: no vehicle photo, and recalls show only the campaigns marked open in
- * Garage (the server doesn't look recalls up at NHTSA, so it never prints a "verified clear" line).
+ * Recalls follow the app's export (ReportExport.kt): the campaigns ticked "Open / Unaddressed" are
+ * listed, and with none open the app's "verified via NHTSA" banner is printed, but only when NHTSA
+ * answered (Settings › Server › Online lookups on). Without an NHTSA answer the list is the statuses
+ * saved in Garage, and the banner says so instead of claiming an NHTSA check.
  */
 object ServiceReport {
     data class Options(val includeMods: Boolean = true, val includeParts: Boolean = true, val includeRecalls: Boolean = true, val includeFuel: Boolean = false)
@@ -28,6 +30,10 @@ object ServiceReport {
     private val RED_700 = PdfWriter.Rgb(185, 28, 28)
     private val RED_50 = PdfWriter.Rgb(254, 242, 242)
     private val RED_800 = PdfWriter.Rgb(153, 27, 27)
+    private val RED_900 = PdfWriter.Rgb(127, 29, 29)
+    private val GREEN_50 = PdfWriter.Rgb(236, 253, 245)
+    private val GREEN_700 = PdfWriter.Rgb(4, 120, 87)
+    private val GREEN_800 = PdfWriter.Rgb(6, 95, 70)
 
     private const val LEFT = 36f
     private const val RIGHT = 576f
@@ -57,10 +63,14 @@ object ServiceReport {
         val mods: List<Map<String, Any?>>,
         val fuel: List<FuelRecord>,
         val charging: List<ChargingRecord>,
-        val openRecalls: List<String>,
+        /** The campaigns the report can list, with their saved statuses (ReportExport.recallSet). */
+        val recalls: RecallSet = RecallSet(emptyList(), RecallSource.SAVED),
+        /** The vehicle's cover photo for the overview card, or null. */
+        val photo: PdfWriter.Jpeg? = null,
     )
 
-    fun load(d: GarageData, v: Vehicle): Data {
+    /** Reads [v]'s report data; [recalls] comes from ReportExport.recallSet (no lookup happens here). */
+    fun load(d: GarageData, v: Vehicle, recalls: RecallSet = ReportExport.recallSet(ReportExport.savedStates(d, v.id), RecallLookup.Off), photo: PdfWriter.Jpeg? = null): Data {
         val raw = d.vehicleRow(v.id)
         return Data(
             vehicle = v,
@@ -77,8 +87,8 @@ object ServiceReport {
             mods = d.rows("modification_records", v.id),
             fuel = d.fuel(v.id),
             charging = d.charging(v.id),
-            openRecalls = d.rows("recall_campaign_states", v.id, "ORDER BY campaignNumber")
-                .filter { it["state"] == "OPEN" }.mapNotNull { (it["campaignNumber"] as? String)?.takeIf { s -> s.isNotBlank() } },
+            recalls = recalls,
+            photo = photo,
         )
     }
 
@@ -90,7 +100,8 @@ object ServiceReport {
         return if (text.length > NOTES_MAX) text.take(NOTES_MAX - 1).trimEnd() + "…" else text
     }
 
-    fun render(data: Data, units: Units, options: Options = Options(), now: Long = System.currentTimeMillis()): ByteArray {
+    /** The PDF. [open] is the campaigns ticked "Open / Unaddressed" (the app's default: those saved as open). */
+    fun render(data: Data, units: Units, options: Options = Options(), now: Long = System.currentTimeMillis(), open: Set<String> = data.recalls.defaultOpen): ByteArray {
         val v = data.vehicle
         val pdf = PdfWriter()
         val cur = if (PdfWriter.encodable(units.currency)) units.currency else units.currencyCode + " "
@@ -151,8 +162,13 @@ object ServiceReport {
         val cardTop = y
         page.fillRect(LEFT, cardTop, WIDTH, 126f, SLATE_50)
         page.strokeRect(LEFT, cardTop, WIDTH, 126f, SLATE_200)
-        val x1 = LEFT + 12f
-        page.text(PdfWriter.fit(title, WIDTH - 24f, 13.5f, true), x1, cardTop + 24f, 13.5f, true, SLATE_900)
+        // The cover photo in a 130 x 88 frame at the left, as the app draws it (scaled to the frame).
+        val x1 = if (data.photo != null) {
+            page.image(data.photo, LEFT + 10f, cardTop + 10f, 130f, 88f)
+            page.strokeRect(LEFT + 10f, cardTop + 10f, 130f, 88f, SLATE_200)
+            LEFT + 150f
+        } else LEFT + 12f
+        page.text(PdfWriter.fit(title, RIGHT - 12f - x1, 13.5f, true), x1, cardTop + 24f, 13.5f, true, SLATE_900)
         val mileages = (listOf(v.initialMiles) + data.service.map { it.miles } + data.fuel.map { it.miles } + data.charging.map { it.miles }).filter { it > 0 }
         val maxMiles = mileages.maxOrNull()
         val minMiles = mileages.minOrNull()
@@ -201,23 +217,38 @@ object ServiceReport {
         page.text(PdfWriter.fit("to $current", mt, 9f), mx, y + 58f, 9f, false, SLATE_500)
         y += 68f + 12f
 
-        // 4. Safety recalls: the campaigns marked open in Garage.
-        if (options.includeRecalls && data.openRecalls.isNotEmpty()) {
-            overflow(60f)
-            val n = data.openRecalls.size
-            page.text("SAFETY RECALL STATUS: $n OPEN RECALL${if (n == 1) "" else "S"}", LEFT, y, 11f, true, RED_700)
-            y += 4f
-            page.line(LEFT, y, RIGHT, y, RED_700)
-            y += 12f
-            for (c in data.openRecalls) {
-                overflow(38f)
-                page.fillRect(LEFT, y, WIDTH, 32f, RED_50)
-                page.strokeRect(LEFT, y, WIDTH, 32f, RED_700)
-                page.text(PdfWriter.fit("• Campaign #$c", WIDTH - 20f, 9.5f, true), LEFT + 10f, y + 14f, 9.5f, true, RED_800)
-                page.text("Marked open in Garage. Details: nhtsa.gov/recalls", LEFT + 18f, y + 26f, 8.5f, false, RED_800)
-                y += 38f
+        // 4. Safety recalls (the app's section 4): the campaigns ticked open, or the clear banner.
+        if (options.includeRecalls) {
+            val openRecalls = data.recalls.recalls.filter { it.campaignNumber in open }
+            val ymm = listOfNotNull(v.year?.toString(), v.make, v.model).filter { it.isNotBlank() }.joinToString(" ")
+            if (openRecalls.isEmpty()) {
+                overflow(44f)
+                val (bg, stroke, sub) = if (data.recalls.verified) Triple(GREEN_50, GREEN_700, GREEN_800) else Triple(SLATE_50, SLATE_500, SLATE_700)
+                page.fillRect(LEFT, y, WIDTH, 38f, bg)
+                page.strokeRect(LEFT, y, WIDTH, 38f, stroke)
+                val (head, detail) = clearBanner(data.recalls, ymm)
+                page.text(PdfWriter.fit(head, WIDTH - 24f, 9.5f, true), LEFT + 12f, y + 16f, 9.5f, true, stroke)
+                page.text(PdfWriter.fit(detail, WIDTH - 24f, 8.5f), LEFT + 12f, y + 28f, 8.5f, false, sub)
+                y += 38f + 12f
+            } else {
+                overflow(60f)
+                val n = openRecalls.size
+                page.text("SAFETY RECALL STATUS: $n OPEN RECALL${if (n == 1) "" else "S"}", LEFT, y, 11f, true, RED_700)
+                y += 4f
+                page.line(LEFT, y, RIGHT, y, RED_700)
+                y += 12f
+                for (r in openRecalls) {
+                    val lines = PdfWriter.wrap(r.summary.ifBlank { NO_SUMMARY }, 510f, 8.5f)
+                    val itemHeight = maxOf(32f, lines.size * LINE + 24f)
+                    overflow(itemHeight + 6f)
+                    page.fillRect(LEFT, y, WIDTH, itemHeight, RED_50)
+                    page.strokeRect(LEFT, y, WIDTH, itemHeight, RED_700)
+                    page.text(PdfWriter.fit(recallTitle(r), WIDTH - 20f, 9.5f, true), LEFT + 10f, y + 14f, 9.5f, true, RED_800)
+                    lines.forEachIndexed { i, line -> page.text(line, LEFT + 18f, y + 27f + i * LINE, 8.5f, false, RED_900) }
+                    y += itemHeight + 6f
+                }
+                y += 8f
             }
-            y += 8f
         }
 
         // 5. Parts & fluid specifications (what's saved; the estimates aren't printed, like the app).
@@ -315,6 +346,29 @@ object ServiceReport {
             p.text("Page ${i + 1} of $total", RIGHT, 772f, 8f, true, SLATE_500, "right")
         }
         return pdf.toByteArray("Vehicle Service & History Book — $title")
+    }
+
+    const val NO_SUMMARY = "No summary details provided."
+
+    /** The app's pdf_recall_item; a campaign known only from Garage's saved statuses has no component. */
+    internal fun recallTitle(r: ReportRecall): String = if (r.component != null) "• Campaign #${r.campaignNumber} — Component: ${r.component}" else "• Campaign #${r.campaignNumber}"
+
+    /**
+     * The banner when no campaign is open. With an NHTSA answer: the app's pdf_recalls_clear and
+     * pdf_recalls_verified_count / _none. Without one the server can't claim an NHTSA check, so it
+     * says the status comes from what was saved in Garage.
+     */
+    internal fun clearBanner(recalls: RecallSet, ymm: String): Pair<String, String> {
+        if (recalls.verified) {
+            val n = recalls.checkedCount
+            return "OFFICIAL SAFETY RECALL STATUS: CLEAR (0 OPEN RECALLS)" to
+                if (n > 0) "Verified via NHTSA database for $ymm ($n campaign${if (n == 1) "" else "s"} checked — 0 active open recalls)."
+                else "Verified via NHTSA database for $ymm. No active safety recall campaigns found."
+        }
+        val n = recalls.recalls.size
+        return "SAFETY RECALL STATUS: 0 OPEN RECALLS MARKED IN GARAGE" to
+            if (n > 0) "From the $n campaign status${if (n == 1) "" else "es"} saved in Garage for $ymm. Not verified with NHTSA by this server."
+            else "No recall campaigns saved in Garage for $ymm. Not verified with NHTSA by this server."
     }
 
     /** The app's recordText: task and description, the attachment count, then the notes on their own line. */

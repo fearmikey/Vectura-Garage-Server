@@ -37,9 +37,11 @@ everything in the browser too.
   vehicle's average ("3% better than average"), the last 10 fill-ups with the average as a dashed
   line, and a link to the fuel log. Electric vehicles show energy use from their charging log.
 - **Dates**: registration, insurance, inspection and emissions expirations.
-- **CSV export** of the service history and fuel log, and a **PDF service report** per vehicle
-  (the app's "Vehicle Service & History Book": overview, care investment, open recalls, parts,
-  mods, optional fuel log and the full service history).
+- **CSV export** of the service history, fuel log, charging log and mods (all vehicles or one), and
+  a **PDF service report** per vehicle (the app's "Vehicle Service & History Book": overview with
+  the cover photo, care investment, recall status, parts, mods, optional fuel & charging log and the
+  full service history) with the app's export options: the four "Included sections" switches and
+  an Open / Serviced checklist per recall campaign.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
 - **Two-way sync (optional)** with the app: edit, add and delete any record in the browser
   (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,

@@ -11,7 +11,8 @@ import java.util.Locale
  * Coordinates are in points with the origin at the top left and y growing down, like the Android
  * Canvas the app draws its report on (android.graphics.pdf.PdfDocument); the writer flips them.
  * Text is encoded to WinAnsi: characters it can't show are first stripped of accents
- * (ő -> o) and otherwise replaced with "?". Content streams are uncompressed.
+ * (ő -> o) and otherwise replaced with "?". Content streams are uncompressed. Photos are embedded
+ * as baseline RGB JPEGs (DCTDecode), so a JPEG goes in as it is, without decoding.
  */
 class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
     /** An RGB color, 0..255 per channel. */
@@ -19,8 +20,12 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
         internal fun ops(): String = "%s %s %s".format(Locale.US, n(r / 255f), n(g / 255f), n(b / 255f))
     }
 
+    /** An RGB baseline JPEG to place on pages (see [Jpeg.fromImageBytes]). */
+    class Jpeg(val bytes: ByteArray, val width: Int, val height: Int)
+
     inner class Page internal constructor() {
         internal val content = ByteArrayOutputStream()
+        internal val images = LinkedHashMap<Jpeg, String>()
 
         private fun op(s: String) = content.write(s.toByteArray(Charsets.ISO_8859_1))
 
@@ -48,6 +53,12 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
 
         fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Rgb, lineWidth: Float = 1f) =
             op("${color.ops()} RG ${n(lineWidth)} w ${n(x1)} ${n(pageHeight - y1)} m ${n(x2)} ${n(pageHeight - y2)} l S\n")
+
+        /** [img] drawn into the box with its top-left corner at ([x], [y]), scaled to [w] x [h]. */
+        fun image(img: Jpeg, x: Float, y: Float, w: Float, h: Float) {
+            val name = images.getOrPut(img) { "Im${images.size}" }
+            op("q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(pageHeight - y - h)} cm /$name Do Q\n")
+        }
     }
 
     private val pages = ArrayList<Page>()
@@ -71,8 +82,11 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
         raw("%PDF-1.4\n")
         out.write(byteArrayOf('%'.code.toByte(), 0xE2.toByte(), 0xE3.toByte(), 0xCF.toByte(), 0xD3.toByte(), '\n'.code.toByte()))
         val pageList = if (pages.isEmpty()) listOf(Page()) else pages
-        // 1 catalog, 2 pages, 3-4 fonts, 5 info, then a page object and its content stream per page.
+        // 1 catalog, 2 pages, 3-4 fonts, 5 info, then a page object and its content stream per page,
+        // then the images (each JPEG once, however many pages show it).
         val firstPage = 6
+        val allImages = pageList.flatMap { it.images.keys }.distinct()
+        val imageObj = allImages.withIndex().associate { (i, img) -> img to firstPage + pageList.size * 2 + i }
         obj { raw("<< /Type /Catalog /Pages 2 0 R >>") }
         obj { raw("<< /Type /Pages /Kids [${pageList.indices.joinToString(" ") { "${firstPage + it * 2} 0 R" }}] /Count ${pageList.size} >>") }
         // The widths are the ones text is measured with, so a viewer that substitutes another font
@@ -83,7 +97,8 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
         pageList.forEachIndexed { i, p ->
             obj {
                 raw("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(pageWidth)} ${n(pageHeight)}] ")
-                raw("/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>")
+                val xobjects = if (p.images.isEmpty()) "" else " /XObject << ${p.images.entries.joinToString(" ") { (img, name) -> "/$name ${imageObj.getValue(img)} 0 R" }} >>"
+                raw("/Resources << /Font << /F1 3 0 R /F2 4 0 R >>$xobjects >> /Contents ${firstPage + i * 2 + 1} 0 R >>")
             }
             obj {
                 val bytes = p.content.toByteArray()
@@ -91,6 +106,11 @@ class PdfWriter(val pageWidth: Float = 612f, val pageHeight: Float = 792f) {
                 out.write(bytes)
                 raw("\nendstream")
             }
+        }
+        for (img in allImages) obj {
+            raw("<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.size} >>\nstream\n")
+            out.write(img.bytes)
+            raw("\nendstream")
         }
         val xref = out.size()
         raw("xref\n0 ${offsets.size + 1}\n0000000000 65535 f \n")
