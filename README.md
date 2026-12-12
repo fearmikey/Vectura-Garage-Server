@@ -46,7 +46,7 @@ everything in the browser too.
 - **Two-way sync (optional)** with the app: edit, add and delete any record in the browser
   (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,
   mods with photos, registration and insurance, documents, recalls, notes, trips) right from the
-  vehicle tabs. The most recent edit wins; overwritten versions stay in a conflict log for 7 days.
+  vehicle tabs. The most recent edit wins; overwritten versions stay in a conflict log for 30 days.
 - **Your app's colors**: the pages follow the accent color you picked in Garage, including your
   phone's wallpaper colors (Material You), and each vehicle's own color. Or pick one of the app's
   palettes under Settings › Appearance.

@@ -341,7 +341,8 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 
 ### 7.1 Retention (owner decision, Dec 7, 2026)
 
-- **Conflict log**: entries older than **7 days** are deleted.
+- **Conflict log**: entries older than **30 days** are deleted (owner decision, Dec 12, 2026; was 7
+  days). Files named by an unrestored entry count as in use, so a restore brings its photos back.
 - **Files**: a file no live record references (photo/scan columns `imageUri*`, `*ImageUri*`, the
   pre-v39 `receiptUri`, and `attachments[].filename`) and no unrestored conflict-log version
   references (so "Restore" brings a record back with its photos) is marked
@@ -350,8 +351,8 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
   then its blob once no other file name shares the same SHA-256. The next sync snapshot no
   longer contains it.
 - Runs at server start and every 6 hours (`SyncRetention`). Push receipts were already kept 7 days.
-- The Sync page says "kept for 7 days" and lists how many unused files are waiting.
-- `GET /info` reports `retentionDays: 7` (additive field). A phone that still has a deleted file
+- The Sync page says how long unused files (7 days) and conflict entries (30 days) are kept and lists how many unused files are waiting.
+- `GET /info` reports `retentionDays: 7` (unused files) and `conflictRetentionDays: 30` (additive fields). A phone that still has a deleted file
   uploads it again on its next sync if a record references it (`/files/missing` lists it).
 
 ## 8. Initial sync and bootstrapping
@@ -386,7 +387,7 @@ The server owns one set of matching rules (`Dedupe.kt`) and offers them two ways
   kept vehicle first (vehicle-keyed records only when the kept vehicle has none), then the copy
   is deleted; all of it as `web` edits, so phones follow on their next sync. Every removed copy is
   written to the conflict log (and a copy's vehicle-keyed record that didn't move, as the
-  overwritten version of the kept vehicle's), so a wrong guess is restorable for 7 days.
+  overwritten version of the kept vehicle's), so a wrong guess is restorable for 30 days.
 
 ## 9. Multi-device, deletes and safety
 
@@ -537,7 +538,7 @@ upkeep with each schema change.
    turn it off automatically?
 5. **Deleted photos**: decided Dec 7, 2026: files no record references are deleted after 7 days
    (section 7.1).
-6. **Conflict log retention**: decided Dec 7, 2026: 7 days (section 7.1).
+6. **Conflict log retention**: decided Dec 7, 2026: 7 days; changed Dec 12, 2026 to 30 days (section 7.1).
 7. **Wi-Fi-only** option for photo upload/download: wanted?
 8. **Multiple households** on one server: no longer out of scope. Approved design (private
    garage per account plus household garages, one sync store per garage):
