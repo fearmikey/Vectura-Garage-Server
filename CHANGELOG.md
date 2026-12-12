@@ -17,6 +17,15 @@ All notable changes to Garage Server are recorded here. The format follows
   thumbnails and the edit forms use `srcset`/`sizes`, width/height and lazy loading below the fold.
   Opening a photo still shows the original. With 3000-4000 px phone photos the dashboard's images
   went from 1.5 MB to 66 KB.
+- The fuel graph on dashboard vehicle cards is redesigned so it answers "how is this vehicle doing
+  on fuel?" at a glance: the latest economy in your units with how it compares to the vehicle's
+  average ("3% better than average", green or red, lower is better for L/100 km), the last 10
+  fill-ups with the average as a dashed line, low/high labels and the latest point marked, a
+  "Last 10 fill-ups" caption, and the date and value of each point on hover or long-press (no
+  JavaScript). Unusual readings are left out like on the fuel tab. The graph links to the fuel tab;
+  electric vehicles show energy use (kWh/100 mi or km) from charging and link to the Charging tab;
+  vehicles with fewer than 3 readings get a short line saying what's needed. Screen readers get a
+  one-sentence summary (`CardTrend.kt`).
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders

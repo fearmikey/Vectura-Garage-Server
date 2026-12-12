@@ -114,7 +114,7 @@
       "src/main/kotlin/com/fearmikey/garageserver/SettingsMenu.kt (SettingsMenu.PAGES = settings pages in menu order with their card ids; pageOf/cardUrl/back(card, msg, error) = the URL of a card's page (use these for every link/redirect to a settings card, never /settings#card); LEGACY old one-page anchors -> new URLs, mirrored in static/app.js SETTINGS_MOVED (SettingsMenuTest compares them); one-line summaries for the menu; settingsSubpage shell (breadcrumb 'Settings ›', side list from 900 px, app.css .settings-layout/.settings-side), settingsMenu rows, syncNote)",
       "Store.kt shared_settings(key, value, updated_at) table: sharedSetting/sharedSettings/putSharedSetting(s); setUserPassword",
       "SyncApi.kt GET/PUT /api/sync/v1/settings, /info feature 'settings'",
-      "Costs.kt (Costs.spent with include mods/purchase; Sparkline for the dashboard fuel trend line)",
+      "Costs.kt (Costs.spent with include mods/purchase)",
       "Sections.kt maintenanceStatus (due-soon windows), DateFact (document window); Pages.kt dateClass(ms, windowDays); SyncEdit.kt newRecordWebDefaults/newRecordSettingDefaults (trip rate, vehicle hiddenTabs)",
       "Theme mode: Pages.page sets <html data-theme=system|light|dark> from theme_type; app.css and ThemeCss use :root:not([data-theme=light]) inside prefers-color-scheme plus :root[data-theme=dark] blocks",
       "SettingsPage.kt renders customTasksCard (CustomTasks.kt) on /settings/vehicles between Reminders and Costs (not a /settings POST section; its routes redirect to /settings/vehicles#custom-tasks)"
@@ -126,6 +126,10 @@
       "src/main/kotlin/com/fearmikey/garageserver/ComingUp.kt (dashboard Coming up entries: due service + document dates within the horizon, sorted overdue/soon/later; worst() for the vehicle card badge)",
       "Pages.kt dashboardPage (Coming up, badge) and vehiclePage (attention chips, Schedule tab always shown unless hidden); Reminders.kt Alerts.build uses VehicleSchedule for maintenance alerts",
       "Tests: MaintenanceScheduleEngineTest (the app's engine tests ported + server cases), BuiltInScheduleTest (snapshot feeding, tab, dashboard, overview, alerts)"
+    ],
+    "card_fuel_graph": [
+      "src/main/kotlin/com/fearmikey/garageserver/CardTrend.kt (dashboard vehicle card fuel graph, after the app's ui/dashboard/FuelTrendChart.kt: CardTrend.forVehicle = fuel economy (US mpg -> Units.economyReading) with 3+ usual readings, else charging energy use (kWh/100 mi|km from consecutive sessions like the app's ChargingCalculator.entriesFor), else CardTrendTooFew; summarize = GarageData.isUnusualValue over the whole history, last 10 usual readings, average of all usual readings (stored unit, then converted, = the card's average economy); verdict/changeWords ('3% better than average', lower is better for L/100 km and kWh/100); ariaLabel; svg (preserveAspectRatio none, non-scaling strokes, zero-length round-cap points with <title>, dashed average); FlowContent.cardTrend renders a link to ?tab=fuel|charging with headline, min/max axis, caption, avg key, or the too-few line)",
+      "Pages.kt dashboardPage: Summary.trend = CardTrend.forVehicle when Settings › Dashboard › Fuel trend graph is on; the vehicle card is div.vcard (data-v) holding a.vcard-link (photo, title, stats) and div.vcard-trend, so the two links never nest; app.css 'dashboard card fuel graph' block (.ct-*)"
     ]
   },
   "tests": {
@@ -145,6 +149,7 @@
     "nhtsa": "src/test/kotlin/com/fearmikey/garageserver/NhtsaTest.kt (VIN rules, recall/decode parsing of canned NHTSA JSON in src/test/resources/nhtsa/, error handling, states merge, prefill + specs to save, service off = no requests, 24 h cache, short-lived failures, end to end: setting default off, recalls tab + status form syncs, Decode VIN prefill + specs saved, offline page, turning off stops requests)",
     "migration": "src/test/kotlin/com/fearmikey/garageserver/MigrationTest.kt + LegacyFixture.kt (an install from before garages built with the old DDL: sync data, uploaded backup, WebDAV file, blobs, #15/#16 state; migrate, crash after every step and resume, rollback and re-upgrade, fresh install, data before setup, refusals, read-only parent, upgraded install over HTTP incl. legacy cookie); TestGarage.kt (test access to user 1 / garage 1)",
     "route_classes": "src/test/kotlin/com/fearmikey/garageserver/RouteClassTest.kt (every route has exactly one class, /g/{gid} routes are garage:*, membership/role matrix subset with a household fixture, app password bindings, revocation at once)",
+    "card_trend": "src/test/kotlin/com/fearmikey/garageserver/CardTrendTest.kt (average comparison and wording, lower-is-better L/100 km and kWh/100, UK mpg, outliers left out of line/average/leftOut, last 10 oldest first, too-few lines, charging readings, aria text, SVG titles/scale, dashboard links not nested and off with the setting)",
     "images": "src/test/kotlin/com/fearmikey/garageserver/ImageVariantsTest.kt (resize math, width allowlist, EXIF orientation parse + all 8 orientations end to end, metadata stripped, PNG alpha, non-image/corrupt -> null, cache hit/miss + concurrent single write + no temp files, corrupt tried once, sweep + LRU cap, ETag/304/Cache-Control, route class viewer, login redirect, corrupt JPEG served as original, page markup srcset/sizes/lazy/versioned links)"
   },
   "schema": "schema/<version>.json copied from Garage app/schemas (38-44; 42 adds custom_tasks, 43 recurring_costs, 44 is data only)",

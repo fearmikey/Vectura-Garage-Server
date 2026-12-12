@@ -259,7 +259,7 @@ and on the server sync per key. Key names are the app's DataStore keys; every va
 | `maintenance_days_window` | int ≥ 0 (`10`) | schedule: "due soon" within this many days |
 | `document_expiration_days_window` | int ≥ 0 (`30`) | registration/insurance/document "expiring soon" (at least 1 day, like the app) |
 | `default_hidden_tabs` | comma-separated `VehicleTab` names (`""`) | tabs a vehicle added in the browser starts with hidden (like the app's new vehicles) |
-| `show_fuel_trend_graph` | bool (`true`) | fuel economy line on dashboard vehicle cards |
+| `show_fuel_trend_graph` | bool (`true`) | fuel economy graph on dashboard vehicle cards |
 | `show_fleet_overview` | bool (`false`) | dashboard totals row |
 | `default_vehicle` | vehicle sync uuid or `""` (`""`) | listed first on the dashboard |
 

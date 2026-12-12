@@ -1,7 +1,6 @@
 package com.fearmikey.garageserver
 
 import java.time.ZoneId
-import java.util.Locale
 
 /** Cost totals with the Garage app's cost options (Settings › Costs, shared with the app). */
 object Costs {
@@ -29,28 +28,4 @@ object Costs {
         RecurringCosts.payments(d, v, zone).sumOf { it.amount } +
         (if (prefs.includeMods) mods(d, v) else 0.0) +
         (if (prefs.includePurchase) purchase(d, v) ?: 0.0 else 0.0)
-}
-
-/** The small fuel-economy line on dashboard vehicle cards (like the app's card graph). */
-object Sparkline {
-    private const val W = 120.0
-    private const val H = 32.0
-
-    /** SVG for the last [max] typical fill-ups, or null with fewer than 3. Colors come from CSS. */
-    fun svg(points: List<EconomyPoint>, max: Int = 12): String? {
-        val pts = GarageData.typical(points).takeLast(max)
-        if (pts.size < 3) return null
-        val lo = pts.minOf { it.mpg }
-        val hi = pts.maxOf { it.mpg }
-        val span = (hi - lo).takeIf { it > 1e-9 } ?: 1.0
-        val coords = pts.mapIndexed { i, p ->
-            val x = 2 + i * (W - 4) / (pts.size - 1)
-            val y = 2 + (H - 4) * (1 - (p.mpg - lo) / span)
-            "%.1f,%.1f".format(Locale.US, x, y)
-        }
-        val last = coords.last().split(',')
-        return """<svg class="spark" viewBox="0 0 ${W.toInt()} ${H.toInt()}" width="${W.toInt()}" height="${H.toInt()}" focusable="false">""" +
-            """<polyline class="spark-line" points="${coords.joinToString(" ")}" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>""" +
-            """<circle class="spark-dot" cx="${last[0]}" cy="${last[1]}" r="2.5"/></svg>"""
-    }
 }
