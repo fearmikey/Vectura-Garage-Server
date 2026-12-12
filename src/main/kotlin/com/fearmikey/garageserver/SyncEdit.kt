@@ -314,7 +314,7 @@ fun HTML.editHomePage(s: UserSession, sync: SyncStore, msg: String?) = page("Edi
                 }
                 div("row-actions") {
                     href?.let { a(it, classes = "btn tonal sm") { +"Open" } }
-                    a(garageHref("/sync/edit/vehicles/${enc(v.uuid)}"), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit" }
+                    a(garageHref("/sync/edit/vehicles/${encSeg(v.uuid)}"), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit" }
                 }
             }
         }
@@ -345,7 +345,7 @@ fun HTML.editRecordPage(
     errorBanner(error)
     posted?.getAll("__upload_error")?.forEach { errorBanner(it) }
     section("card") {
-        val action = garageHref("/sync/edit/${form.entity}/${existing?.let { enc(it.uuid) } ?: "new"}")
+        val action = garageHref("/sync/edit/${form.entity}/${existing?.let { encSeg(it.uuid) } ?: "new"}")
         form(action = action, method = FormMethod.post, classes = "stack edit-form", encType = if (form.multipart) FormEncType.multipartFormData else FormEncType.applicationXWwwFormUrlEncoded) {
             hiddenInput(name = "csrf") { value = s.csrf } // first, so uploads are only stored after it matched
             vehicleUuid?.let { hiddenInput(name = "vehicle") { value = it } }
@@ -370,7 +370,7 @@ fun HTML.editRecordPage(
                 button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
                 a(garageHref(back), classes = "btn outlined") { +"Cancel" }
                 if (existing != null) {
-                    a(garageHref("/sync/edit/${form.entity}/${enc(existing.uuid)}/delete?back=${enc(back)}"), classes = "btn text danger push-right") { icon("trash", "icon sm"); +"Delete" }
+                    a(garageHref("/sync/edit/${form.entity}/${encSeg(existing.uuid)}/delete?back=${enc(back)}"), classes = "btn text danger push-right") { icon("trash", "icon sm"); +"Delete" }
                 }
             }
         }
@@ -485,7 +485,7 @@ fun HTML.deleteConfirmPage(s: UserSession, sync: SyncStore, form: EditForm, r: S
             p { +"It is deleted on every phone after its next sync." }
         }
         p("muted small") { +"Garage Server keeps the backups it received; a deleted record that another device changes at the same time shows up in the conflict log." }
-        form(action = garageHref("/sync/edit/${form.entity}/${enc(r.uuid)}/delete"), method = FormMethod.post, classes = "form-actions") {
+        form(action = garageHref("/sync/edit/${form.entity}/${encSeg(r.uuid)}/delete"), method = FormMethod.post, classes = "form-actions") {
             hiddenInput(name = "csrf") { value = s.csrf }
             hiddenInput(name = "back") { value = back }
             button(classes = "btn filled danger") { type = ButtonType.submit; icon("trash", "icon sm"); +"Delete" }
@@ -508,9 +508,9 @@ class EditCtx(private val sync: SyncStore, val vehicleId: Long, val vehicleUuid:
         else -> id?.let { ids(entity)[it] }
     }
 
-    fun editHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${enc(uuid)}?back=${enc(back)}")
+    fun editHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${encSeg(uuid)}?back=${enc(back)}")
     fun edit(entity: String, id: Long?): String? = uuid(entity, id)?.let { editHref(entity, it) }
-    fun deleteHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${enc(uuid)}/delete?back=${enc(back)}")
+    fun deleteHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${encSeg(uuid)}/delete?back=${enc(back)}")
     fun delete(entity: String, id: Long?): String? = uuid(entity, id)?.let { deleteHref(entity, it) }
     /** The one-tap "Mark as missed fill-up" action for fuel record [id], or null when it isn't synced. */
     fun missed(id: Long?): String? = uuid("fuel_records", id)?.let { garageHref("/sync/edit/fuel_records/${enc(it)}/missed") }

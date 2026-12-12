@@ -236,6 +236,30 @@ All notable changes to Garage Server are recorded here. The format follows
 
 ### Fixed
 
+- **Sync data integrity** (audit of every way data could be lost between the app and the server):
+  - A phone pulling in pages could get records before their vehicle (a vehicle edited after its
+    records sorts after them), skip them and never ask again: a new phone could miss fill-ups,
+    services and the rest. `/changes` now sends each page's vehicles along when they only come in
+    a later page.
+  - Saving a browser edit form without touching a field changed it anyway: numbers rounded to the
+    shown decimals or through a km/L round trip, text longer than 500 characters cut, leading and
+    trailing spaces dropped, 0/1 checkboxes turned into true/false, "Your specs" entries with a
+    colon in the label split wrong, the price per gallon, trip distance and note date recomputed.
+    Fields posted as shown now keep the stored value exactly; computed columns and cross-field
+    checks only run when their inputs change.
+  - Retention could delete a photo the conflict log's overwritten version still used, so
+    "Restore" brought the record back without it. Files of a restorable version now count as used.
+  - Deleting a vehicle in the browser left a record a phone had stamped slightly in the future
+    (clock skew) alive as an invisible orphan; each record's delete is now stamped after its edit.
+  - "Keep one, remove N" deleted the copies for good. Every removed copy (and a copy's specs,
+    part numbers or registration the kept vehicle already had) is now in the conflict log, so
+    "Restore" brings it back for 7 days.
+  - A skipped schedule item (or recall status) whose name has a space, such as "Oil change",
+    couldn't be edited or deleted in the browser (404): its key was put in the link with "+" for
+    the space. Record keys in edit links are now encoded as path segments.
+  - New `SyncRoundTripTest`: one record per table of the newest bundled schema with every column
+    filled (files and future fields included) goes through push, the snapshot, every edit form
+    saved unchanged, a paged pull and retention 8 days later, and must come back byte for byte.
 - Fuel chart dots showed a question-mark cursor and only a late native tooltip (or none); the
   chart now shows its own tooltip card right away.
 - On phones, the hidden "Actions" heading of the edit buttons in the fuel and charging tables

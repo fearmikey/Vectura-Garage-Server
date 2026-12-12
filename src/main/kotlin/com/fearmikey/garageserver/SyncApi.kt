@@ -161,11 +161,14 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
             val since = call.request.queryParameters["since"]?.toLongOrNull() ?: 0
             val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 500).coerceIn(1, 1000)
             val (rows, more) = sync.changes(since, limit)
+            val next = rows.lastOrNull()?.seq ?: since
+            // Vehicles that only come in a later page go first, so no record arrives before its vehicle.
+            val parents = sync.parentsAfter(rows, next)
             sync.touchDevice(device, null, call.request.header("X-Garage-App"), call.schemaHeader(), pulled = true)
             call.respondJson(
                 buildJsonObject {
-                    put("records", buildJsonArray { rows.forEach { add(it.toJson()) } })
-                    put("next", rows.lastOrNull()?.seq ?: since)
+                    put("records", buildJsonArray { parents.forEach { add(it.toJson()) }; rows.forEach { add(it.toJson()) } })
+                    put("next", next)
                     put("more", more)
                 },
             )

@@ -295,7 +295,11 @@ Server-only: accent override, time zone, date format, sign-in password, app pass
 - **Idempotency**: `batchId` (UUID) responses are stored for 7 days; a retried push gets the same
   answer. Applying the same record twice is a no-op anyway (same `updatedAt` + device).
 - **Pagination**: pull loops while `more`; push sends batches of 500 in outbox order, vehicles
-  first so parents exist before children.
+  first so parents exist before children. A vehicle edited after its records has a higher `seq`
+  than they do, so `/changes` puts the current version of every live vehicle a page's records
+  belong to at the front of that page when the vehicle itself only comes later (`next` and `more`
+  still follow the page's own rows). A phone that applies page by page never meets a record before
+  its vehicle; the vehicle arriving again at its own `seq` is a no-op.
 - **Client cycle**: `info` → upload missing files referenced by outbox rows → push (apply any
   `stale` results: the server's newer version) → pull pages and apply → download missing
   files → save cursor. Applying skips rows still in the outbox (edited locally during the
@@ -339,7 +343,9 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 
 - **Conflict log**: entries older than **7 days** are deleted.
 - **Files**: a file no live record references (photo/scan columns `imageUri*`, `*ImageUri*`, the
-  pre-v39 `receiptUri`, and `attachments[].filename`) is marked `files.unreferenced_since`; the
+  pre-v39 `receiptUri`, and `attachments[].filename`) and no unrestored conflict-log version
+  references (so "Restore" brings a record back with its photos) is marked
+  `files.unreferenced_since`; the
   mark is cleared when a record uses it again. After **7 days** unused, its index row is deleted,
   then its blob once no other file name shares the same SHA-256. The next sync snapshot no
   longer contains it.
@@ -378,7 +384,9 @@ The server owns one set of matching rules (`Dedupe.kt`) and offers them two ways
 - **After the fact** (server): the Sync page lists **possible duplicates** among live records with
   the same rules and offers "Keep one, remove N". For vehicles, the copies' records move to the
   kept vehicle first (vehicle-keyed records only when the kept vehicle has none), then the copy
-  is deleted; all of it as `web` edits, so phones follow on their next sync.
+  is deleted; all of it as `web` edits, so phones follow on their next sync. Every removed copy is
+  written to the conflict log (and a copy's vehicle-keyed record that didn't move, as the
+  overwritten version of the kept vehicle's), so a wrong guess is restorable for 7 days.
 
 ## 9. Multi-device, deletes and safety
 
@@ -451,7 +459,14 @@ or table line. Details:
 
 - Units as displayed (km/L converted back to miles/US gallons), dates as local days (the time of
   day is kept when only other fields change), choices by the app's enum names.
-- Computed columns: fuel `pricePerGallon`, trip `calculatedDistance`, note `lastUpdated`.
+- **Saving never changes what you didn't change**: a field posted exactly as the form showed it
+  keeps the stored value byte for byte (no rounding to the shown decimals, no unit round trip, no
+  trimming or 500-character cut of text the app wrote, 0/1 checkboxes stay 0/1, the attachments
+  and "Your specs" JSON stay as stored, unchanged spec lines keep their entries). Fields the form
+  doesn't show are kept by the absent-field merge. `SyncRoundTripTest` saves every form unchanged
+  with every column filled and checks this.
+- Computed columns: fuel `pricePerGallon`, trip `calculatedDistance`, note `lastUpdated`, only
+  recomputed when one of their inputs changed (cross-field checks likewise).
 - Key tables: specs, parts and registration use the vehicle uuid (edit in place or create);
   skipped schedule items and recall states use `<vehicleUuid>/<taskName|campaignNumber>`, so
   their key field is read-only once saved (delete and add to change it).
@@ -475,7 +490,10 @@ or table line. Details:
   cascade delete / `applying` suppression.
 - **Server tests** (Ktor test host): push/pull/cursor paging, idempotent replay, stale push,
   conflict logged, clock clamp, absent-field merge, file upload with bad hash rejected, auth,
-  materialized snapshot renders the dashboard.
+  materialized snapshot renders the dashboard. `SyncRoundTripTest` is the loss regression test:
+  every column of every table of the newest bundled schema (files and unknown future fields
+  included) through push, snapshot, every edit form saved unchanged, a paged pull applied like the
+  app does, and retention with the clock 8 days ahead, compared byte for byte.
 - **End to end**: throwaway server container on another port + debug APK on the R340 emulator:
   edit on phone → visible on web; edit on web → visible on phone; conflicting edits → LWW and a
   conflict-log entry; delete vehicle → children gone on both sides.
