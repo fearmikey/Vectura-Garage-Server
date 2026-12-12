@@ -22,7 +22,16 @@ data class Config(
     fun garage(id: Long): GaragePaths = GaragePaths(dataDir, id)
 
     companion object {
-        fun fromEnv(env: Map<String, String> = System.getenv()): Config = Config(
+        /**
+         * Blank values count as unset: NAS app templates (Unraid, TrueNAS questions, CasaOS) pass
+         * every variable, often empty, and an empty GARAGE_BASE_URL used to break the setup link.
+         */
+        fun fromEnv(raw: Map<String, String> = System.getenv()): Config {
+            val env = raw.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() }
+            return fromSetEnv(env)
+        }
+
+        private fun fromSetEnv(env: Map<String, String>): Config = Config(
             dataDir = File(env["GARAGE_DATA_DIR"] ?: "/data"),
             importDir = File(env["GARAGE_IMPORT_DIR"] ?: "/import").takeIf { it.isDirectory },
             importFileName = env["GARAGE_IMPORT_FILE"] ?: BACKUP_FILE_NAME,
@@ -30,7 +39,7 @@ data class Config(
             keepSnapshots = (env["GARAGE_KEEP_SNAPSHOTS"]?.toIntOrNull() ?: 7).coerceIn(1, 100),
             maxUploadBytes = (env["GARAGE_MAX_UPLOAD_MB"]?.toLongOrNull() ?: 1024L) * 1024 * 1024,
             secureCookies = env["GARAGE_SECURE_COOKIES"]?.lowercase() in setOf("1", "true", "yes"),
-            baseUrl = env["GARAGE_BASE_URL"]?.trimEnd('/'),
+            baseUrl = env["GARAGE_BASE_URL"]?.trimEnd('/')?.takeIf { it.isNotEmpty() },
         )
     }
 }

@@ -139,6 +139,7 @@
   },
   "tests": {
     "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
+    "config": "src/test/kotlin/com/fearmikey/garageserver/ConfigTest.kt (blank GARAGE_* values fall back to defaults, values trimmed)",
     "project_links": "src/test/kotlin/com/fearmikey/garageserver/ProjectLinksTest.kt",
     "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",

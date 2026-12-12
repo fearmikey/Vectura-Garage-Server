@@ -6,6 +6,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Fixed
+
+- **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.
+
 ### Added
 
 - **Dark by default:** the web pages start in dark mode while no theme has been chosen. A theme picked in Settings › Appearance or changed on a phone still syncs and wins; a phone's never-changed "System" theme no longer switches the server to System on its first settings sync.

@@ -175,13 +175,11 @@ What the agent can do: bump `version` and the digest for each release (umbrelOS 
 when `version` changes), run Umbrel's linter, and prepare the official package and PR text when the time
 comes. It does not create the store repo or open PRs or issues on getumbrel.
 
-## Server changes worth making (not in this PR)
+## Server changes worth making
 
-These touch `src/`, which other work is changing right now, so they're only listed here:
-
-1. **Treat blank `GARAGE_*` variables as unset** (`Config.kt`). Unraid passes every template variable,
-   even empty ones, and today `GARAGE_BASE_URL=""` counts as set. That's why the Unraid template makes
-   Base URL required and leaves `GARAGE_IMPORT_FILE` out.
+1. ~~**Treat blank `GARAGE_*` variables as unset**~~ Done (`Config.fromEnv`, `ConfigTest`): an empty
+   or whitespace-only value now falls back to the default. The Unraid template still makes Base URL
+   required, because without it the logged setup link shows the container port.
 2. **First-run setup without the logs**, needed for the official Umbrel store and friendlier on every
    NAS. One option: an optional `GARAGE_SETUP_TOKEN` env var; Umbrel would set it to `${APP_PASSWORD}`
    with `deterministicPassword: true` and the setup page would ask for it.
