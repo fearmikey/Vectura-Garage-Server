@@ -65,7 +65,7 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
                     put("seq", sync.lastSeq())
                     put("retentionDays", SyncStore.RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE).forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE, MISSED_FUEL_UP_FEATURE).forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )

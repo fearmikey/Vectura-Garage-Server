@@ -53,7 +53,12 @@ data class FuelRecord(
     val totalCost: Double,
     val fullTank: Boolean,
     val grade: String?,
+    /** At least one fill-up before this one (since the previous logged one) wasn't logged (Garage v45+). */
+    val missedFuelUp: Boolean = false,
 )
+
+/** `/api/sync/v1/info` feature: the server understands fuel_records.missedFuelUp (Garage v45). */
+const val MISSED_FUEL_UP_FEATURE = "missedFuelUp"
 
 data class ChargingRecord(
     val id: Long,
@@ -69,9 +74,10 @@ data class Expiration(val label: String, val dateMs: Long)
 
 /**
  * One fill-up's economy: miles per US gallon since the previous full tank, plus the distance,
- * fuel and money that tank covered (partial fills in between included).
+ * fuel and money that tank covered (partial fills in between included). [recordId] is the
+ * full-tank fill-up the segment ends at.
  */
-data class EconomyPoint(val dateMs: Long, val mpg: Double, val miles: Double = 0.0, val gallons: Double = 0.0, val cost: Double = 0.0)
+data class EconomyPoint(val dateMs: Long, val mpg: Double, val miles: Double = 0.0, val gallons: Double = 0.0, val cost: Double = 0.0, val recordId: Long = 0)
 
 /**
  * Read-only access to one Garage snapshot (`garage.db` as written by the app's backup).
@@ -162,6 +168,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 totalCost = r.dbl("totalCost") ?: 0.0,
                 fullTank = r.bool("isFullTank") ?: true,
                 grade = r.str("fuelGrade")?.takeIf { it.isNotBlank() },
+                missedFuelUp = r.bool("missedFuelUp") ?: false,
             )
         }
 
@@ -281,7 +288,25 @@ class GarageData(private val dir: File) : AutoCloseable {
             return points.filterIndexed { i, _ -> !flags[i] }.ifEmpty { points }
         }
 
-        /** Economy per full fill-up, oldest first. Partial fills count toward the next full tank. */
+        /**
+         * Likely missed fill-ups: unusual points (see [isUnusual]) on the high side, above the
+         * vehicle's median. A UI hint only (offer "Mark as missed fill-up"); never changes data.
+         */
+        fun likelyMissed(points: List<EconomyPoint>): List<Boolean> {
+            if (points.isEmpty()) return emptyList()
+            val flags = isUnusual(points)
+            val median = points.map { it.mpg }.sorted()[points.size / 2]
+            return points.mapIndexed { i, p -> flags[i] && p.mpg > median }
+        }
+
+        /**
+         * Economy per full fill-up, oldest first: the only place the server computes MPG (stats
+         * tiles, dashboard averages, card graph and trend charts all use it). Partial fills count
+         * toward the next full tank. A record marked missedFuelUp (a fill-up before it wasn't
+         * logged) ends no segment: the fuel since the last full tank is dropped, and the record is
+         * the next baseline if it filled the tank; if it was partial, the next full tank is the
+         * baseline (same rule as the Garage app and LubeLogger).
+         */
         fun economy(fuel: List<FuelRecord>): List<EconomyPoint> {
             val sorted = fuel.sortedWith(compareBy({ it.miles }, { it.dateMs }))
             val out = mutableListOf<EconomyPoint>()
@@ -289,6 +314,12 @@ class GarageData(private val dir: File) : AutoCloseable {
             var gallonsSince = 0.0
             var costSince = 0.0
             for (r in sorted) {
+                if (r.missedFuelUp) {
+                    lastFull = r.takeIf { it.fullTank }
+                    gallonsSince = 0.0
+                    costSince = 0.0
+                    continue
+                }
                 if (lastFull == null) {
                     if (r.fullTank) lastFull = r
                     continue
@@ -297,7 +328,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 costSince += r.totalCost
                 if (r.fullTank) {
                     val dist = r.miles - lastFull.miles
-                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince, dist, gallonsSince, costSince)
+                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince, dist, gallonsSince, costSince, r.id)
                     lastFull = r
                     gallonsSince = 0.0
                     costSince = 0.0

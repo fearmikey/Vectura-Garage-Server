@@ -123,7 +123,7 @@ class RecurringCostsTest {
         val appPw = store.createAppPassword("Phone")
         val info = client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText()
         assertTrue("\"recurringCosts\"" in info, info)
-        assertTrue("\"knownSchema\":44" in info, info)
+        assertTrue("\"knownSchema\":${SchemaSupport.MAX_KNOWN}" in info, info)
 
         val start = ms(2025, 1, 15, ZoneId.systemDefault())
         val body = buildJsonObject {

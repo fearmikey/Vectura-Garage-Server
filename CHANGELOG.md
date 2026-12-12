@@ -26,6 +26,12 @@ All notable changes to Garage Server are recorded here. The format follows
   electric vehicles show energy use (kWh/100 mi or km) from charging and link to the Charging tab;
   vehicles with fewer than 3 readings get a short line saying what's needed. Screen readers get a
   one-sentence summary (`CardTrend.kt`).
+- **Missed fill-ups** (Garage DB v45, `fuel_records.missedFuelUp`; `/info` feature `missedFuelUp`).
+  A fill-up marked "missed a fill-up before this one" no longer produces a 50+ mpg spike: its
+  segment is left out of the economy values, averages, best/worst, the dashboard card graph and
+  the trend charts, and it starts the next segment when it filled the tank. The fuel tab shows a
+  "Missed fill-up" badge, and an unusually high value gets a one-tap **Mark as missed fill-up**
+  (synced vehicles). The fuel form has the checkbox too. Bundles schema 45 (MAX_KNOWN 45).
 - TrueNAS catalog prep (issue #13): the draft catalog app in `packaging/truenas/garage-server/` now
   follows the current truenas/apps guidelines (library 2.3.23, default port 30659, host network
   declared as a risk, generated `item.yaml`/README warnings, data storage description) and renders

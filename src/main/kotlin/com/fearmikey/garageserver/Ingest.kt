@@ -12,7 +12,7 @@ import java.util.zip.ZipFile
 /** Garage database schema versions this server knows (Room `user_version`). */
 object SchemaSupport {
     const val MIN = 30
-    const val MAX_KNOWN = 44
+    const val MAX_KNOWN = 45
 }
 
 sealed interface IngestResult {

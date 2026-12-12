@@ -173,6 +173,23 @@ private fun Route.editRoutes(
         rebuild(g.ctx.materializer)
         call.respondRedirect(s.g(withMsg(back, "Deleted. Phones get it on their next sync.")))
     }
+
+    // One-tap "Mark as missed fill-up" from the fuel tab's likely-missed hint: sets only that field.
+    post("/sync/edit/fuel_records/{uuid}/missed") {
+        val g = call.garage(Role.EDITOR) ?: return@post
+        val s = g.session
+        val sync = g.ctx.sync
+        val p = call.receiveParameters()
+        if (!call.checkCsrf(s, p["csrf"])) return@post
+        val form = EDIT_FORMS.getValue("fuel_records")
+        val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty())?.takeIf { !it.deleted }
+            ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val on = p["missed"] != "false"
+        sync.webEdit(form.entity, existing.uuid, JsonObject(mapOf("missedFuelUp" to JsonPrimitive(on))))
+        rebuild(g.ctx.materializer)
+        val back = backLink(sync, form, Target(existing.uuid, existing, existing.vehicleUuid), p["back"])
+        call.respondRedirect(s.g(withMsg(back, if (on) "Marked as a missed fill-up. Phones get it on their next sync." else "Saved. Phones get it on their next sync.")))
+    }
 }
 
 /** Which record a form edits: an existing uuid, or a new one (random, the vehicle's, or vehicle + key). */
@@ -495,6 +512,8 @@ class EditCtx(private val sync: SyncStore, val vehicleId: Long, val vehicleUuid:
     fun edit(entity: String, id: Long?): String? = uuid(entity, id)?.let { editHref(entity, it) }
     fun deleteHref(entity: String, uuid: String) = garageHref("/sync/edit/$entity/${enc(uuid)}/delete?back=${enc(back)}")
     fun delete(entity: String, id: Long?): String? = uuid(entity, id)?.let { deleteHref(entity, it) }
+    /** The one-tap "Mark as missed fill-up" action for fuel record [id], or null when it isn't synced. */
+    fun missed(id: Long?): String? = uuid("fuel_records", id)?.let { garageHref("/sync/edit/fuel_records/${enc(it)}/missed") }
     fun add(entity: String) = garageHref("/sync/edit/$entity/new?vehicle=${enc(vehicleUuid)}&back=${enc(back)}")
     /** 1:1 tables (specs, parts, registration): edit the record, or create it on first save. */
     fun one(entity: String) = if (sync.get(entity, vehicleUuid)?.deleted == false) editHref(entity, vehicleUuid) else add(entity)
