@@ -21,6 +21,9 @@
       "Main.kt (setup (account #1 + private garage #1) / login / logout routes, signed session cookie, DefaultHeaders CSP; main(args): reset-password, accounts-rollback)",
       "src/main/kotlin/com/fearmikey/garageserver/GarageAccess.kt (session validity: age, active user, users.sessions_valid_after; CSRF check; route classes)"
     ],
+    "project_links": [
+      "src/main/kotlin/com/fearmikey/garageserver/ProjectLinks.kt (ProjectLinks: F-Droid/GitHub app links, report-an-issue and buy-me-a-coffee URLs, appQrSvg via QrCode, phonePaired(devices, appPasswords); getAppCard() on the dashboard until a phone is paired; footer links in Pages.kt pageShell)"
+    ],
     "account_recovery_and_mfa": [
       "src/main/kotlin/com/fearmikey/garageserver/Auth.kt (RecoveryCodes: 10 x 80-bit Crockford base32 codes, SHA-256 hashed (why: high entropy), normalize/textFile; AuthStore: own WAL connection to server.db with busy_timeout, recovery_codes table, settings keys totp_secret/totp_pending_secret/totp_last_step/reset_token (sha256:expiresMs)/sessions_valid_after; ExpiringMap; PendingLogin)",
       "src/main/kotlin/com/fearmikey/garageserver/Totp.kt (Base32 RFC 4648; Totp RFC 6238 HMAC-SHA1 6 digits 30 s, +-1 step, replay guard via last used step, otpauth:// URI)",
@@ -136,6 +139,7 @@
   },
   "tests": {
     "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
+    "project_links": "src/test/kotlin/com/fearmikey/garageserver/ProjectLinksTest.kt",
     "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",
     "sync": [
