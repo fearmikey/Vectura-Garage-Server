@@ -80,7 +80,7 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
     val garage = session?.garage
     val theme = garage?.theme ?: runCatching { ThemeService.signIn?.invoke() }.getOrNull()
     // Settings › Appearance › Theme: app.css and /theme.css switch on this attribute (no inline styles).
-    val mode = theme?.mode ?: "system"
+    val mode = theme?.mode ?: SharedSetting.THEME.webDefault
     attributes["data-theme"] = mode
     head {
         meta(charset = "utf-8")

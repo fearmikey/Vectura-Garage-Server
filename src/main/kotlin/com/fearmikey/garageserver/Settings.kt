@@ -104,11 +104,15 @@ object VehicleTabs {
     fun serializeHidden(hidden: Set<String>): String = HIDEABLE.map { it.first }.filter { it in hidden }.joinToString(",")
 }
 
-/** Settings shared with the Garage app: key = the app's DataStore key, default = the app's default. */
-enum class SharedSetting(val key: String, val default: String) {
+/**
+ * Settings shared with the Garage app: key = the app's DataStore key, default = the app's default.
+ * [webDefault] is what the server shows while it has no value for the key (it is never sent to phones).
+ */
+enum class SharedSetting(val key: String, val default: String, val webDefault: String = default) {
     UNITS("units_type", "imperial"),
     CURRENCY("currency_code", "USD"),
-    THEME("theme_type", "system"),
+    // The web pages start dark; a theme picked on the server or a phone still wins.
+    THEME("theme_type", "system", webDefault = "dark"),
     INCLUDE_MODS("include_mods_in_cost", "false"),
     INCLUDE_PURCHASE("include_purchase_in_cost", "false"),
     MILEAGE_RATE("mileage_reimbursement_rate", "0.725"),
@@ -174,6 +178,9 @@ object SettingsSync {
             if (value == null || updatedAt == null || updatedAt < 0) { rejected += key; continue }
             val stamp = minOf(updatedAt, nowMs)
             val current = server[key]
+            // A value the phone never changed (updatedAt 0, the app's default) doesn't replace a
+            // server default of its own (theme: the web starts dark). The phone keeps its value.
+            if (current == null && stamp == 0L && setting.webDefault != setting.default && value == setting.default) continue
             if (current == null || stamp > current.updatedAt) changes[key] = Stamped(value, stamp)
         }
         return SettingsMerge(changes, ignored, rejected)
@@ -200,7 +207,7 @@ val DATE_FORMATS: List<Pair<String, String>> = listOf(
 
 /** Typed view of every setting, with the Garage app's defaults for anything not set. */
 class AppSettings(private val store: SettingsAccess) {
-    fun shared(s: SharedSetting): String = store.sharedSetting(s.key)?.value?.let(s::normalize) ?: s.default
+    fun shared(s: SharedSetting): String = store.sharedSetting(s.key)?.value?.let(s::normalize) ?: s.webDefault
     fun stamp(s: SharedSetting): Stamped? = store.sharedSetting(s.key)
 
     /**
