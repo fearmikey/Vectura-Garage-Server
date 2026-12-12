@@ -48,11 +48,12 @@ to it. Fix it with `chown -R 99:100 /mnt/user/appdata/garage-server` (or pick a 
 
 ### Why Base URL is required
 
-Unraid passes every variable in the template to the container, even empty ones, and Vectura Garage Server reads
-an empty `GARAGE_BASE_URL` as "set to empty" (`env["GARAGE_BASE_URL"]?.trimEnd('/')`), not as unset.
-The setup link and notification links would then have no host. A required field makes the user fill
-it in on the install page. (`GARAGE_IMPORT_FILE` is left out for the same reason: users who need it
-can add it as a variable.)
+Without `GARAGE_BASE_URL` the server can't know the address users open it at, so the setup link in the
+log reads `http://<this-server>:8080/setup?...` (the container port, not Unraid's 30659), and
+notification links have no host. A required field makes the user fill it in on the install page.
+Blank variables are safe: since Vectura Garage Server 1.0 an empty `GARAGE_*` value counts as unset,
+so leaving an optional field (like `GARAGE_IMPORT_FILE`, which users can add as a variable) empty
+falls back to the default.
 
 ## Installing it before it's in CA
 
