@@ -58,7 +58,7 @@ internal fun FlowContent.getAppCard(csrf: String) {
             div("qr") { unsafe { raw(ProjectLinks.appQrSvg) } }
             div {
                 p { +"This server shows what the free Vectura Garage app records on your Android phone: vehicles, service, fuel, documents and more. No phone is paired with this garage yet." }
-                p { +"Scan the code with your phone, or open the link, to install the app. Then connect it with an app password from Backups." }
+                p { +"Scan the code with your phone, or open the link, to install the app. Then connect it with the QR code under Settings › Connect a phone." }
                 div("actions") {
                     externalLink(ProjectLinks.APP_FDROID, "btn filled") { icon("download", "icon sm"); +"Get it on F-Droid" }
                     externalLink(ProjectLinks.APP_GITHUB, "btn outlined") { +"APK on GitHub" }
