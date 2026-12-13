@@ -963,6 +963,7 @@ body.auth {
   .ct-line, .ct-pt, .ct-halo { stroke: CanvasText; }
   .ct-area { fill: none; }
   .ct-delta { border: 1px solid CanvasText; }
+}
 
 /* ------------------------------------------------------------ service report export options (ReportExportPage.kt) */
 .report-title { margin: 0 0 1rem; font-size: 1.5rem; }

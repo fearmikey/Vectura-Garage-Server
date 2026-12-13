@@ -50,9 +50,11 @@ a migration.
 
 `assets/` holds what the reviewer uploads to the TrueNAS CDN:
 
-- `icon.svg` and `icon.png` (256 px): the Vectura Garage app's launcher icon (`ic_launcher_background.xml` +
-  `ic_launcher_foreground.xml` in fearmikey/Garage) converted to SVG, with rounded corners. It is
-  the same artwork as `src/main/resources/static/logo.png`.
+- `icon.svg` and `icon.png` (256 px): the Vectura Garage app's launcher icon (the gauge with a wrench
+  for a needle, `ic_launcher_background.xml` + `ic_launcher_foreground.xml` in fearmikey/Vectura-Garage)
+  as SVG, cropped to the middle 80 of its 108 units on a rounded square. It is the same artwork as the
+  web icons in `src/main/resources/static/` (`logo.png`, `favicon.png`, `icon-512.png`,
+  `icon-maskable-512.png`, `badge-96.png`).
 - `screenshot1-dashboard.png`, `screenshot2-vehicle.png`, `screenshot3-schedule.png`: 1280×800, light
   theme, generated demo data (no real user data).
 
@@ -67,7 +69,7 @@ Docker):
 
 ```sh
 git clone --depth 1 https://github.com/truenas/apps && cd apps
-cp -r <Garage-Server>/packaging/truenas/garage-server ix-dev/community/
+cp -r <Vectura-Garage-Server>/packaging/truenas/garage-server ix-dev/community/
 ./.github/scripts/ci.py --app garage-server --train community --test-file basic-values.yaml --render-only=true
 ./.github/scripts/ci.py --app garage-server --train community --test-file import-values.yaml --render-only=true
 ./.github/scripts/port_validation.py

@@ -18,7 +18,7 @@ RUN ./gradlew --no-daemon -q installDist -x test && chmod -R a+rX build/install
 FROM eclipse-temurin:21-jre
 LABEL org.opencontainers.image.title="Vectura Garage Server" \
       org.opencontainers.image.description="Self-hosted web dashboard for the Vectura Garage Android app" \
-      org.opencontainers.image.source="https://github.com/fearmikey/Garage-Server" \
+      org.opencontainers.image.source="https://github.com/fearmikey/Vectura-Garage-Server" \
       org.opencontainers.image.licenses="MIT"
 RUN groupadd --system --gid 10001 garage \
  && useradd --system --uid 10001 --gid 10001 --home-dir /data --no-create-home garage \

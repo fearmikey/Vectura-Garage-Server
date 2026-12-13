@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
     icon: "/static/logo.png",
-    badge: "/static/favicon.png",
+    badge: "/static/badge-96.png",
     tag: data.tag || "garage",
     renotify: true,
     data: { url: data.url || "/" },

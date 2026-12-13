@@ -9,7 +9,7 @@ their Garage data in a browser: vehicles, service history, fuel economy, costs, 
 attachments. The Android app stays the only place where data is entered and edited, and it stays
 fully usable offline with no server (README promise: "offline-first, your data stays yours").
 
-Requested in fearmikey/Garage#53 ("This could really replace LubeLogger").
+Requested in fearmikey/Vectura-Garage#53 ("This could really replace LubeLogger").
 
 **Not in phase 1:** editing in the browser, two-way sync, multiple users with separate data,
 hosting by the Garage author. These are phase 2+ (section 10).
@@ -187,7 +187,7 @@ About one week of agent work plus owner review, as small PRs:
 
 ## 12. Owner decisions (Dec 6, 2026)
 
-1. Name: **Garage-Server** (repo `fearmikey/Garage-Server`, image `ghcr.io/fearmikey/garage-server`).
+1. Name: **Garage-Server** (repo `fearmikey/Garage-Server`, since renamed to `fearmikey/Vectura-Garage-Server`; image `ghcr.io/fearmikey/garage-server`).
 2. All three ways in: **built-in WebDAV target, watched folder and manual upload**.
 3. Repo **private until the first release**, then public.
 4. The Vectura Garage app README mentions Vectura Garage Server once it's released.

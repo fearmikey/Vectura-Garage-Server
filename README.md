@@ -1,6 +1,6 @@
 # Vectura Garage Server
 
-A self-hosted **web dashboard and sync server** for the [Vectura Garage](https://github.com/fearmikey/Garage)
+A self-hosted **web dashboard and sync server** for the [Vectura Garage](https://github.com/fearmikey/Vectura-Garage)
 Android app. Run it on your own homelab, NAS or Raspberry Pi with Docker and see your vehicles,
 service history, fuel economy, costs and documents in a browser.
 
@@ -94,7 +94,7 @@ get submitted: [`packaging/STORES.md`](packaging/STORES.md).
 
 ```sh
 mkdir garage-server && cd garage-server
-curl -O https://raw.githubusercontent.com/fearmikey/Garage-Server/main/docker-compose.yml
+curl -O https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/docker-compose.yml
 docker compose up -d
 docker compose logs garage-server   # shows the one-time setup link
 ```
@@ -168,7 +168,7 @@ listed, search the **Apps** tab for Vectura Garage Server. Until then, load the 
 
    ```sh
    wget -O /boot/config/plugins/dockerMan/templates-user/my-garage-server.xml \
-     https://raw.githubusercontent.com/fearmikey/Garage-Server/main/packaging/unraid/garage-server.xml
+     https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/unraid/garage-server.xml
    ```
 
 2. **Docker › Add Container**, pick **garage-server** under Template, fill in **Base URL** (the address

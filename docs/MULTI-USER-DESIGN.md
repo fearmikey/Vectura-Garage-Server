@@ -658,7 +658,7 @@ account and their garages' membership changes. No secrets and no record contents
 Not part of the web version, but its data model is already in place: whole garages, per-garage
 `sync.db` with its own `seq`, app passwords with a `scope` column.
 
-### 15.1 What the app does today (fearmikey/Garage)
+### 15.1 What the app does today (fearmikey/Vectura-Garage)
 
 `GarageSyncApi` talks to `<server>/api/sync/v1` with HTTP Basic. `GarageSyncEngine` keeps **one**
 `cursor` in `sync_state`, a trigger-fed `sync_outbox` for every table, `collectAll()` pushes every

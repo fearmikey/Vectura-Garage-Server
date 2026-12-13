@@ -14,8 +14,8 @@ import kotlinx.html.unsafe
  */
 object ProjectLinks {
     const val APP_FDROID = "https://f-droid.org/packages/com.fearmikey.garage/"
-    const val APP_GITHUB = "https://github.com/fearmikey/Garage/releases/latest"
-    const val REPORT_ISSUE = "https://github.com/fearmikey/Garage-Server/issues"
+    const val APP_GITHUB = "https://github.com/fearmikey/Vectura-Garage/releases/latest"
+    const val REPORT_ISSUE = "https://github.com/fearmikey/Vectura-Garage-Server/issues"
     const val BUY_ME_A_COFFEE = "https://buymeacoffee.com/XimW7nXI1j"
 
     /** The F-Droid page as an SVG QR code, encoded once. */

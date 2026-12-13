@@ -101,10 +101,10 @@ x-casaos:
         Then add the environment variable GARAGE_BASE_URL with the address you open Vectura Garage Server at (for example http://192.168.1.10:30659, or your HTTPS address and GARAGE_SECURE_COOKIES=true behind a reverse proxy) so the WebDAV URL shown in the app and notification links are right.
 
         On the Backups & settings page, create an app password for your phone and enter the WebDAV URL, username and app password in Vectura Garage (Settings › Data, Backup & Sync › WebDAV Cloud Sync).
-  website: https://github.com/fearmikey/Garage-Server
-  repo: https://github.com/fearmikey/Garage-Server
-  support: https://github.com/fearmikey/Garage-Server/issues
-  docs: https://github.com/fearmikey/Garage-Server#readme
+  website: https://github.com/fearmikey/Vectura-Garage-Server
+  repo: https://github.com/fearmikey/Vectura-Garage-Server
+  support: https://github.com/fearmikey/Vectura-Garage-Server/issues
+  docs: https://github.com/fearmikey/Vectura-Garage-Server#readme
   version: "1.0.0"
   update_at: "2026-12-12"
   release_notes:
