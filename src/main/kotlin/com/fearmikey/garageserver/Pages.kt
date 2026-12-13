@@ -478,15 +478,15 @@ private fun FlowContent.onboardingSteps() {
         ol("steps") {
             li {
                 strong { +"Create an app password" }
-                p { +"On "; a(garageHref("/status#app-passwords")) { +"Backups" }; +", create one for your phone. It's separate from your sign-in password and can be revoked." }
+                p { +"Quickest: "; a(SettingsMenu.cardUrl("connect")) { +"Settings › Connect a phone" }; +" creates one and shows it as a QR code. Or create one on "; a(garageHref("/status#app-passwords")) { +"Backups" }; +". It's separate from your sign-in password and can be revoked." }
             }
             li {
-                strong { +"Enter it in Vectura Garage" }
-                p { +"In the app: Settings › Data, Backup & Sync › WebDAV Cloud Sync. Use the server URL and username shown on Backups." }
+                strong { +"Scan it with Vectura Garage" }
+                p { +"In the app: Settings › Data, Backup & Sync › Vectura Garage Server sync › Scan to connect. Or enter the server URL, username and password by hand (Vectura Garage Server sync, or WebDAV Cloud Sync for backups only)." }
             }
             li {
                 strong { +"Sync" }
-                p { +"Tap “Sync WebDAV now”. Vectura Garage then sends a backup on its normal schedule, and this page updates by itself." }
+                p { +"Turn on sync when the app offers it after the connection test (or tap “Sync WebDAV now” in WebDAV Cloud Sync for backups only). This page updates by itself." }
             }
         }
         p("muted small") { +"Prefer not to use WebDAV? Upload a backup ZIP on Backups, or let the server watch a folder." }
@@ -943,6 +943,7 @@ fun HTML.statusPage(
                     div("kv-row") { span("k") { +"Password" }; span { +"An app password (below)" } }
                 }
                 p("muted small") { icon("shield", "icon sm"); +" Use HTTPS (a reverse proxy) or a private network such as Tailscale if this server is reachable from outside your home." }
+                p("muted small") { +"Faster: "; a(SettingsMenu.cardUrl("connect")) { +"Settings › Connect a phone" }; +" shows a QR code that Vectura Garage scans to set all of this up (Settings › Data, Backup & Sync › Vectura Garage Server sync › Scan to connect)." }
             }
 
             section("card") {

@@ -252,6 +252,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             oldUrlRedirects()
         }
         settingsPages(limiter, nhtsa) { uid -> notifier(uid)?.activeChannels() }
+        connectPhonePages()
         accountRoutes(account)
         notificationPages(::notifier, config)
 
@@ -353,7 +354,8 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val s = g.session
             val created = call.request.queryParameters["created"]
             val message = call.request.queryParameters["msg"]
-            val davUrl = (config.baseUrl ?: "${call.request.local.scheme}://${call.request.headers[HttpHeaders.Host] ?: "localhost"}") + "/dav/"
+            val baseUrl = ConnectLink.baseUrl(config, call)
+            val davUrl = "$baseUrl/dav/"
             val appPasswords = call.web.instance.appPasswords(s.userId, g.ctx.id)
             val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
             call.respondHtml {

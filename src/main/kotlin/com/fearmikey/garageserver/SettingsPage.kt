@@ -217,6 +217,7 @@ fun HTML.settingsHome(
             "vehicles" -> SettingsMenu.vehiclesSummary(units)
             "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
             "security" -> security?.let { SettingsMenu.securitySummary(it.totpOn, it.codesLeft) } ?: "Sign-in password"
+            "connect" -> "Set up the Vectura Garage app with a QR code"
             "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern) + if (settings.nhtsaLookups) " · NHTSA lookups on" else ""
             else -> ""
         }

@@ -221,10 +221,10 @@ class AuthTest {
         assertTrue(codes.all { it in txt.bodyAsText() })
         // Not for anyone else: a fresh client is sent to sign in.
         assertEquals("/login", createClient { followRedirects = false }.get("/account/recovery-codes.txt").headers["Location"])
-        // CSRF is checked; "I saved them" forgets the codes and continues to Backups.
+        // CSRF is checked; "I saved them" forgets the codes and continues to Connect your phone (ConnectLinkTest).
         assertEquals(HttpStatusCode.Forbidden, b.submitForm("/account/recovery-codes/done", parameters { append("csrf", "nope"); append("next", "setup") }).status)
         val done = b.submitForm("/account/recovery-codes/done", parameters { append("csrf", csrfOf(html)); append("next", "setup") })
-        assertEquals("/g/1/status", done.headers["Location"])
+        assertTrue(done.headers["Location"]!!.startsWith("/settings/connect?created="), done.headers["Location"])
         assertTrue("already shown" in b.get("/account/recovery-codes").bodyAsText())
         assertEquals(HttpStatusCode.NotFound, b.get("/account/recovery-codes.txt").status)
         val settings = b.get("/settings/security").bodyAsText()
