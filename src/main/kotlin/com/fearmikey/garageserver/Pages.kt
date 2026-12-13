@@ -45,6 +45,7 @@ import kotlinx.html.ul
 import kotlinx.html.unsafe
 import java.net.URLEncoder
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 internal const val DAY = 86_400_000L
@@ -276,8 +277,16 @@ internal fun dateClass(ms: Long, windowDays: Int = 30, now: Long = System.curren
     else -> "ok"
 }
 
-internal fun dateWord(ms: Long): String {
-    val days = Math.floorDiv(ms - System.currentTimeMillis(), DAY)
+/**
+ * Whole calendar days from [nowMs] to [targetMs] in [zone] (the instance's time zone): 0 = today,
+ * 1 = tomorrow, -1 = yesterday. Counts dates, not 24-hour blocks, so the time of day and DST don't
+ * shift the result (the app's calendarDaysUntil; truncating millis came out one day short).
+ */
+internal fun calendarDaysUntil(targetMs: Long, nowMs: Long, zone: ZoneId): Long =
+    java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate(), Instant.ofEpochMilli(targetMs).atZone(zone).toLocalDate())
+
+internal fun dateWord(ms: Long, zone: ZoneId, now: Long = System.currentTimeMillis()): String {
+    val days = calendarDaysUntil(ms, now, zone)
     return when {
         days < -1 -> "expired ${-days} days ago"
         days == -1L -> "expired yesterday"
@@ -357,8 +366,9 @@ fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", nul
 
 private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null)
 
-fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true) = page("Vehicles", s, Nav.VEHICLES) {
+fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true, warn: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
+    warnBanner(warn)
     if (d == null || snap == null) {
         section("hero") {
             div("hero-text") {
@@ -376,7 +386,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
         val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) CardTrend.forVehicle(GarageData.economy(fuel), fuel.size, d.charging(v.id), units) else null, VehicleSchedule.of(d, v, units))
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) CardTrend.forVehicle(GarageData.economy(fuel), fuel.size, d.charging(v.id), units, VehicleRules.isPureEv(v, d.rows("vehicle_specs", v.id).firstOrNull())) else null, VehicleSchedule.of(d, v, units))
     }.let { list ->
         // Settings › Dashboard › Default vehicle: listed first.
         val default = units.prefs.defaultVehicle
@@ -510,6 +520,8 @@ fun HTML.vehiclePage(
     /** Online NHTSA lookups (Nhtsa.kt): Off, or the recall lookup for the Recalls tab. */
     recalls: RecallLookup = RecallLookup.Off,
     costRange: CostRange = CostRange.ALL_TIME,
+    /** A non-blocking notice from the last save (`?warn=`). */
+    warn: String? = null,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -520,6 +532,7 @@ fun HTML.vehiclePage(
 
     a(garageHref("/"), classes = "crumb state") { icon("arrow-left", "icon sm"); +"All vehicles" }
     messageBanner(msg)
+    warnBanner(warn)
     backupStatus(snap)
     section("vhero") {
         attributes["data-v"] = v.id.toString()
@@ -547,7 +560,7 @@ fun HTML.vehiclePage(
                     val cls = dateClass(e.dateMs, units.prefs.documentDays)
                     a(garageHref("/vehicles/${v.id}?tab=documents"), classes = "pill state $cls") {
                         icon(if (cls == "bad") "alert" else "clock", "icon sm")
-                        +"${e.label} ${dateWord(e.dateMs)}"
+                        +"${e.label} ${dateWord(e.dateMs, units.zone)}"
                     }
                 }
             }
@@ -896,7 +909,7 @@ internal fun FlowContent.datesList(dates: List<Expiration>, units: Units) = ul("
     for (e in dates) li(dateClass(e.dateMs, units.prefs.documentDays)) {
         span("dot-status") {}
         span("what") { strong { +e.label } }
-        span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs)})" }
+        span("when") { +"${units.date(e.dateMs)} (${dateWord(e.dateMs, units.zone)})" }
     }
 }
 

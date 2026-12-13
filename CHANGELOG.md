@@ -255,6 +255,26 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Vectura Garage 1.6.1 fixes on the web:**
+  - Switching Settings › Units between miles and kilometers now converts the mileage reimbursement
+    rate in the same save (0.725 per mile becomes 0.4505 per km, 4 decimals, and back), so phones no
+    longer get "0.725/km". UK and imperial (both miles) and currency changes keep the rate; a phone's
+    own units + rate change syncs as it is.
+  - Fuel economy skips a huge odometer jump between two full tanks (over 1,000 mi and over 3x the
+    vehicle's typical tank, or 2,500 mi with nothing to compare) like a missed fill-up: old imported
+    fill-ups next to new ones no longer show one 40,000-mile "tank" on the fuel tab, chart or card.
+  - Changing or clearing a vehicle's VIN in the browser drops the specs decoded from the old VIN
+    (Your specs and the fuel type stay); Decode VIN for the new VIN replaces them, and a decode with
+    no trim or drivetrain clears the old vehicle's instead of keeping it.
+  - "Expires in N days" counts calendar days in the server's time zone (it could say a day less in
+    the evening), on vehicle pages, Coming up and in notifications.
+  - The dashboard card of an electric vehicle without charging sessions says "No charging sessions
+    yet" instead of asking for fill-ups.
+  - Displacement shows one decimal ("3.0 L" instead of "2.998832712"; cc for motorcycles) on the
+    Specs tab, the Decode VIN preview and the service report.
+  - Saving a VIN that isn't 17 characters or that another vehicle already has, or an odometer reading
+    lower than the vehicle's latest one, now shows a notice after saving (saving still works, as in
+    the app).
 - **"Get the app" card can be closed:** a **Not now** button hides it for you (saved per person). The footer still links to the Android app.
 - **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.
 - **Sync data integrity** (audit of every way data could be lost between the app and the server):

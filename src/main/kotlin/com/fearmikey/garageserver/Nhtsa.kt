@@ -295,15 +295,22 @@ object Nhtsa {
      * decoded values replace the form's, blanks keep what was entered, and a motorcycle's
      * drivetrain becomes Unknown.
      */
-    fun prefill(form: Map<String, String>, info: VinInfo): Map<String, String> {
+    fun prefill(form: Map<String, String>, info: VinInfo, replaceStale: Boolean = false): Map<String, String> {
         val out = form.toMutableMap()
         out["vin"] = info.vin
         info.year?.let { out["year"] = it.toString() }
         if (info.make.isNotBlank()) out["make"] = info.make
         if (info.model.isNotBlank()) out["model"] = info.model
-        if (info.trim.isNotBlank()) out["trim"] = info.trim
+        // [replaceStale]: the form holds another VIN's values (app: VehicleFormRules.decodedText), so a
+        // blank decoded trim/drivetrain clears the old vehicle's instead of keeping it.
+        if (info.trim.isNotBlank()) out["trim"] = info.trim else if (replaceStale) out["trim"] = ""
         info.vehicleType?.let { out["vehicleType"] = it }
-        out["drivetrain"] = if (info.vehicleType == "MOTORCYCLE") "UNKNOWN" else info.drivetrain ?: form["drivetrain"].orEmpty()
+        out["drivetrain"] = when {
+            info.vehicleType == "MOTORCYCLE" -> "UNKNOWN"
+            info.drivetrain != null -> info.drivetrain
+            replaceStale -> "UNKNOWN"
+            else -> form["drivetrain"].orEmpty()
+        }
         return out
     }
 }

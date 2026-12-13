@@ -74,9 +74,10 @@ object CardTrend {
 
     /**
      * The graph for one vehicle: fuel economy when it has enough fill-ups, else energy use when it
-     * has enough charging sessions, else a [CardTrendTooFew] for whichever it logs (fuel when neither).
+     * has enough charging sessions, else a [CardTrendTooFew] for whichever it logs (fuel when neither,
+     * charging for a pure EV ([pureEv], VehicleRules.isPureEv), like the app's EV wording).
      */
-    fun forVehicle(economy: List<EconomyPoint>, fuelCount: Int, charging: List<ChargingRecord>, units: Units): CardTrendState {
+    fun forVehicle(economy: List<EconomyPoint>, fuelCount: Int, charging: List<ChargingRecord>, units: Units, pureEv: Boolean = false): CardTrendState {
         val fuel = summarize(
             CardTrendKind.FUEL,
             economy.map { CardReading(it.dateMs, it.mpg) },
@@ -97,6 +98,7 @@ object CardTrend {
             )
             if (ev is CardTrendSummary || fuelCount == 0) return ev
         }
+        if (pureEv && fuelCount == 0) return CardTrendTooFew(CardTrendKind.CHARGING, 0, 0)
         return fuel
     }
 
@@ -204,6 +206,7 @@ object CardTrend {
 
     /** The line for a vehicle without enough readings. */
     fun tooFewText(t: CardTrendTooFew): String = when {
+        t.kind == CardTrendKind.CHARGING && t.logged == 0 -> "No charging sessions yet. Log charges with the odometer to see energy use here."
         t.kind == CardTrendKind.CHARGING ->
             "${t.readings} of $MIN_READINGS charging readings so far. Log charges with the odometer to see energy use here."
         t.logged == 0 -> "No fill-ups yet. Log a few full tanks to see fuel economy here."

@@ -301,7 +301,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val snap = g.ctx.state.currentSnapshot()
                 val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id)) ||
                     g.settings.setting(ProjectLinks.GET_APP_DISMISSED) != null
-                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired) } }
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired, warn = call.request.queryParameters["warn"]?.take(300)) } }
             } finally {
                 d?.close()
             }
@@ -338,7 +338,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val units = g.units()
                 call.respondHtml {
                     ImageLinks.rendering(d.imagesDir) {
-                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]))
+                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300))
                     }
                 }
             }

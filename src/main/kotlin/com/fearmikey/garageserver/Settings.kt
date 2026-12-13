@@ -223,6 +223,24 @@ class AppSettings(private val store: SettingsAccess) {
         return true
     }
 
+    /**
+     * Saves a units choice made in the browser. The mileage reimbursement rate is money per distance
+     * unit shown (per mi or per km), so a switch between miles and km converts it in the same save
+     * (0.725/mi -> 0.4505/km), like the app's PreferencesManager.mileageRateAfterUnitChange. UK mixed
+     * and imperial both use miles, so that switch keeps the rate. Values a phone syncs arrive as a
+     * matching units + rate pair through [SettingsSync.merge] and are never converted here.
+     */
+    fun setUnitsFromWeb(raw: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val from = shared(SharedSetting.UNITS)
+        val oldRate = mileageRate
+        if (!setFromWeb(SharedSetting.UNITS, raw, nowMs)) return false
+        val to = shared(SharedSetting.UNITS)
+        if (distanceUnitOf(from) != distanceUnitOf(to)) {
+            setFromWeb(SharedSetting.MILEAGE_RATE, convertRatePerDistance(oldRate, from, to).toBigDecimal().stripTrailingZeros().toPlainString(), nowMs)
+        }
+        return true
+    }
+
     val metric get() = shared(SharedSetting.UNITS) == "metric"
     val ukMixed get() = shared(SharedSetting.UNITS) == "uk_mixed"
     val currency get() = AppCurrency.fromCode(shared(SharedSetting.CURRENCY))
@@ -279,6 +297,22 @@ class AppSettings(private val store: SettingsAccess) {
     companion object {
         const val TIME_ZONE = "time_zone"
         const val DATE_FORMAT = "date_format"
+        /** "km" for the app's metric units, "mi" for imperial and UK mixed (UnitSystem.distanceUnit). */
+        fun distanceUnitOf(units: String): String = if (units == "metric") "km" else "mi"
+
+        /**
+         * The app's UnitConverter.convertRatePerDistance: a money-per-distance rate after the distance
+         * unit changes, rounded to 4 decimals so mi -> km -> mi gives back the typed rate. Same
+         * distance unit (including UK mixed <-> imperial) = unchanged.
+         */
+        fun convertRatePerDistance(rate: Double, fromUnits: String, toUnits: String): Double {
+            val from = distanceUnitOf(fromUnits)
+            val to = distanceUnitOf(toUnits)
+            if (from == to) return rate
+            val converted = if (to == "km") rate / Units.KM_PER_MILE else rate * Units.KM_PER_MILE
+            return Math.round(converted * 10_000.0) / 10_000.0
+        }
+
         fun defaultZone(): ZoneId = runCatching { ZoneId.of(System.getenv("TZ") ?: "") }.getOrDefault(ZoneId.systemDefault())
 
         /** Region time zones for the Settings page, sorted. */

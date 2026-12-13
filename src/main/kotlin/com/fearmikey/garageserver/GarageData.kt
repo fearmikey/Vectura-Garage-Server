@@ -299,15 +299,51 @@ class GarageData(private val dir: File) : AutoCloseable {
             return points.mapIndexed { i, p -> flags[i] && p.mpg > median }
         }
 
+        /** No real tank covers this much; shorter segments are never gaps (app: FuelEconomyCalculator.GAP_MIN_MILES). */
+        const val GAP_MIN_MILES = 1_000.0
+        /** A segment longer than this many times the vehicle's typical (median) one is a gap. */
+        const val GAP_MEDIAN_FACTOR = 3.0
+        /** With no other segment to compare against, only a distance this long counts as a gap. */
+        const val GAP_MILES_WITHOUT_HISTORY = 2_500.0
+
+        /**
+         * The app's FuelEconomyCalculator.isOdometerGap: true when [miles] between two full tanks is
+         * too long to be one tank: over [GAP_MIN_MILES] and over [GAP_MEDIAN_FACTOR] x the median of
+         * the vehicle's other segments ([otherSegmentMiles]) that are [GAP_MIN_MILES] or shorter (all
+         * others when none is, so several gaps can't hide each other). No other segment: over
+         * [GAP_MILES_WITHOUT_HISTORY]. Such a segment (e.g. 2024 fill-ups at 45,000 mi next to 2026 ones
+         * at 85,000 mi) is left out like a missed fill-up.
+         */
+        fun isOdometerGap(miles: Double, otherSegmentMiles: List<Double>): Boolean {
+            if (miles <= GAP_MIN_MILES) return false
+            val reference = otherSegmentMiles.filter { it <= GAP_MIN_MILES }.ifEmpty { otherSegmentMiles }
+            if (reference.isEmpty()) return miles > GAP_MILES_WITHOUT_HISTORY
+            return miles > GAP_MEDIAN_FACTOR * median(reference)
+        }
+
+        /** The app's TrendStats.median (mean of the two middle values for an even count). */
+        fun median(values: List<Double>): Double {
+            val sorted = values.sorted()
+            val mid = sorted.size / 2
+            return if (sorted.size % 2 == 0) (sorted[mid - 1] + sorted[mid]) / 2.0 else sorted[mid]
+        }
+
         /**
          * Economy per full fill-up, oldest first: the only place the server computes MPG (stats
          * tiles, dashboard averages, card graph and trend charts all use it). Partial fills count
          * toward the next full tank. A record marked missedFuelUp (a fill-up before it wasn't
          * logged) ends no segment: the fuel since the last full tank is dropped, and the record is
          * the next baseline if it filled the tank; if it was partial, the next full tank is the
-         * baseline (same rule as the Garage app and LubeLogger).
+         * baseline (same rule as the Garage app and LubeLogger). Segments across an odometer gap
+         * ([isOdometerGap]) are left out the same way, as the app does.
          */
         fun economy(fuel: List<FuelRecord>): List<EconomyPoint> {
+            val all = segments(fuel)
+            val miles = all.map { it.miles }
+            return all.filterIndexed { i, e -> !isOdometerGap(e.miles, miles.filterIndexed { j, _ -> j != i }) }.sortedBy { it.dateMs }
+        }
+
+        private fun segments(fuel: List<FuelRecord>): List<EconomyPoint> {
             val sorted = fuel.sortedWith(compareBy({ it.miles }, { it.dateMs }))
             val out = mutableListOf<EconomyPoint>()
             var lastFull: FuelRecord? = null
@@ -334,7 +370,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                     costSince = 0.0
                 }
             }
-            return out.sortedBy { it.dateMs }
+            return out
         }
     }
 }
