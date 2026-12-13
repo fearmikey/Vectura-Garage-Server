@@ -30,6 +30,7 @@ import kotlinx.html.strong
 import kotlinx.html.UL
 import kotlinx.html.ul
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -195,11 +196,17 @@ data class VinDecodeView(
     val specs: Map<String, String> = emptyMap(),
     /** The vehicle already has specs: only the fuel type is updated on save, as in the app. */
     val hasSpecs: Boolean = false,
+    /** The VIN [specs] were decoded from, carried as `decoded_vin` so Save knows whether they still match. */
+    val decodedVin: String? = null,
+    /** The decode is for a different VIN than the saved one: it replaces the vehicle's old specs. */
+    val replacesSpecs: Boolean = false,
 )
 
 object VinDecodeForm {
     const val BUTTON = "decode_vin"
     const val SPEC_PREFIX = "spec_"
+    /** Hidden field: the VIN the carried `spec_` values belong to. */
+    const val DECODED_VIN = "decoded_vin"
 
     private val LABELS = mapOf("year" to "Year", "make" to "Make", "model" to "Model", "trim" to "Trim", "vehicleType" to "Type", "drivetrain" to "Drivetrain")
 
@@ -207,30 +214,67 @@ object VinDecodeForm {
     fun postedSpecs(p: Parameters): Map<String, String> =
         Nhtsa.SPEC_FIELDS.mapNotNull { (_, col) -> p["$SPEC_PREFIX$col"]?.trim()?.takeIf { it.isNotEmpty() }?.let { col to it.take(500) } }.toMap()
 
-    /** The form's values after a decode attempt, and what to show. Failed decodes keep the form as it was. */
-    fun apply(p: Parameters, result: VinLookup, hasSpecs: Boolean): Pair<Parameters, VinDecodeView> = when (result) {
-        VinLookup.Off -> p to VinDecodeView(false, error = "Online lookups are off. Turn them on in Settings › Server to decode VINs.", specs = postedSpecs(p), hasSpecs = hasSpecs)
-        is VinLookup.Failed -> p to VinDecodeView(true, error = result.message, specs = postedSpecs(p), hasSpecs = hasSpecs)
+    /** The VIN the posted `spec_` values were decoded from, or null (a page from before this field). */
+    fun postedDecodedVin(p: Parameters): String? = p[DECODED_VIN]?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
+
+    /** Two VINs are the same after the app's normalization (case, separators, I/O/Q). */
+    fun sameVin(a: String, b: String): Boolean = VehicleRules.normalizeVin(a) == VehicleRules.normalizeVin(b)
+
+    /**
+     * The form's values after a decode attempt, and what to show. Failed decodes keep the form as it was.
+     * [storedVin] is the vehicle's saved VIN ("" for a new one): a decode of a different VIN than the
+     * form's values came from (the last decode, else [storedVin]) clears the old trim and drivetrain
+     * when the decode has none (app: VehicleFormRules.replacesStaleValues).
+     */
+    fun apply(p: Parameters, result: VinLookup, hasSpecs: Boolean, storedVin: String = ""): Pair<Parameters, VinDecodeView> = when (result) {
+        VinLookup.Off -> p to VinDecodeView(false, error = "Online lookups are off. Turn them on in Settings › Server to decode VINs.", specs = postedSpecs(p), hasSpecs = hasSpecs, decodedVin = postedDecodedVin(p))
+        is VinLookup.Failed -> p to VinDecodeView(true, error = result.message, specs = postedSpecs(p), hasSpecs = hasSpecs, decodedVin = postedDecodedVin(p))
         is VinLookup.Decoded -> {
             val before = p.names().associateWith { p[it].orEmpty() }
-            val after = Nhtsa.prefill(before, result.info)
+            val baseline = postedDecodedVin(p) ?: storedVin
+            val after = Nhtsa.prefill(before, result.info, replaceStale = baseline.isNotBlank() && !sameVin(baseline, result.info.vin))
             val b = ParametersBuilder()
-            for (n in p.names()) if (!n.startsWith(SPEC_PREFIX) && n != BUTTON) b.appendAll(n, p.getAll(n).orEmpty())
-            for ((k, v) in after) if (!k.startsWith(SPEC_PREFIX) && k != BUTTON) b[k] = v
+            for (n in p.names()) if (!n.startsWith(SPEC_PREFIX) && n != BUTTON && n != DECODED_VIN) b.appendAll(n, p.getAll(n).orEmpty())
+            for ((k, v) in after) if (!k.startsWith(SPEC_PREFIX) && k != BUTTON && k != DECODED_VIN) b[k] = v
             for ((k, v) in result.info.specs) b["$SPEC_PREFIX$k"] = v
+            b[DECODED_VIN] = result.info.vin
             val filled = LABELS.filter { (k, _) -> after[k].orEmpty() != before[k].orEmpty() }.values.toList()
-            b.build() to VinDecodeView(true, filled, warning = result.warning, specs = result.info.specs, hasSpecs = hasSpecs)
+            val replaces = hasSpecs && storedVin.isNotBlank() && !sameVin(storedVin, result.info.vin)
+            b.build() to VinDecodeView(true, filled, warning = result.warning, specs = result.info.specs, hasSpecs = hasSpecs, decodedVin = result.info.vin, replacesSpecs = replaces)
         }
     }
 
     /**
-     * The vehicle_specs fields to save with the vehicle, like the app's AddEditVehicleViewModel:
-     * new specs from the decode when the vehicle has none, otherwise only the fuel type.
+     * The vehicle_specs fields to save with the vehicle (a patch: absent fields keep their stored
+     * value), following the app's VehicleFormRules.specsToSave:
+     * - no specs yet: the decode's specs when they belong to the VIN being saved;
+     * - unchanged VIN: the stored specs stay (they may have been edited on the Specs tab), only the
+     *   fuel type from a decode of this VIN is updated;
+     * - changed or cleared VIN: the old VIN's decoded specs are dropped, replaced by a decode of the
+     *   new VIN when there is one. The fuel type stays without a decode (the app keeps its form's
+     *   fuel type), and "Your specs" (customSpecs) and the row's sync uuid always stay.
+     * [decodedVin] null means a form from before the `decoded_vin` field: its specs count as the current VIN's.
      */
-    fun specsToSave(specs: Map<String, String>, existing: SyncRecord?): Map<String, JsonElement>? {
-        if (specs.isEmpty()) return null
-        if (existing != null && !existing.deleted) return specs["fuelType"]?.let { mapOf("fuelType" to JsonPrimitive(it)) }
-        return newRecordDefaults("vehicle_specs") + specs.mapValues { JsonPrimitive(it.value) }
+    fun specsToSave(
+        specs: Map<String, String>,
+        existing: SyncRecord?,
+        decodedVin: String? = null,
+        originalVin: String = "",
+        currentVin: String = originalVin,
+    ): Map<String, JsonElement>? {
+        val decoded = if (decodedVin == null) specs.isNotEmpty() else sameVin(decodedVin, currentVin)
+        val live = existing?.takeIf { !it.deleted }
+        if (live == null) {
+            if (!decoded || specs.isEmpty()) return null
+            return newRecordDefaults("vehicle_specs") + specs.mapValues { JsonPrimitive(it.value) }
+        }
+        if (sameVin(originalVin, currentVin)) {
+            if (!decoded) return null
+            return specs["fuelType"]?.let { mapOf("fuelType" to JsonPrimitive(it)) }
+        }
+        val cleared = Nhtsa.SPEC_COLUMNS.filter { it != "fuelType" || decoded }.associateWith { JsonNull as JsonElement }
+        val fresh = if (decoded) specs.mapValues { JsonPrimitive(it.value) as JsonElement } else emptyMap()
+        return (cleared + fresh).takeIf { patch -> patch.any { (k, v) -> live.fields[k] != v && !(v is JsonNull && live.fields[k] == null) } }
     }
 
     fun toJson(m: Map<String, JsonElement>, vehicleUuid: String) = JsonObject(m + ("vehicleUuid" to JsonPrimitive(vehicleUuid)))
@@ -258,6 +302,7 @@ internal fun FlowContent.vinDecodeControl(view: VinDecodeView) = div("field vin-
 internal fun FlowContent.vinDecodeResult(view: VinDecodeView) {
     // Enter in a field submits with the first submit button: keep that Save, not Decode VIN.
     if (view.enabled) button(classes = "default-submit") { type = ButtonType.submit; attributes["tabindex"] = "-1"; attributes["aria-hidden"] = "true"; +"Save" }
+    view.decodedVin?.let { hiddenInput(name = VinDecodeForm.DECODED_VIN) { value = it } }
     view.error?.let { div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } }
     if (view.error == null && (view.filled.isNotEmpty() || view.specs.isNotEmpty())) div("banner ok") {
         attributes["role"] = "status"; icon("check")
@@ -283,14 +328,17 @@ internal fun FlowContent.vinDecodeSpecs(view: VinDecodeView) {
         val rest = view.specs.filterKeys { it != "fuelType" }
         if (rest.isNotEmpty()) dl("spec-list") {
             for ((k, v) in rest) {
-                dt { +(SPEC_LABELS[k] ?: k) }
-                dd { +v }
+                dt { +(if (k == "displacementL") "Displacement" else SPEC_LABELS[k] ?: k) }
+                dd { +(if (k == "displacementL") VehicleRules.formatDisplacement(v, view.specs["vehicleType"].orEmpty().contains("motorcycle", ignoreCase = true)) else v) }
             }
         }
         for ((k, v) in rest) hiddenInput(name = "${VinDecodeForm.SPEC_PREFIX}$k") { value = v }
         p("hint") {
-            +(if (view.hasSpecs) "This vehicle already has specs, so only the fuel type is updated when you save, as in the app."
-            else "Saved on the Specs tab when you save the vehicle, as in the app.")
+            +(when {
+                view.replacesSpecs -> "This is a different VIN, so these replace the old VIN's specs when you save (Your specs stay), as in the app."
+                view.hasSpecs -> "This vehicle already has specs, so only the fuel type is updated when you save, as in the app."
+                else -> "Saved on the Specs tab when you save the vehicle, as in the app."
+            })
         }
     }
 }

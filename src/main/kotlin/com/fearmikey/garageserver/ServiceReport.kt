@@ -183,7 +183,7 @@ object ServiceReport {
         val drive = when (data.drivetrain) { null, "UNKNOWN" -> "Unknown"; "FOUR_WD" -> "4WD"; else -> data.drivetrain }
         labeled("DRIVETRAIN:", drive, x1, cardTop + 62f, false, w1)
         labeled("TRANSMISSION:", listOfNotNull(spec("transmissionStyle"), spec("transmissionSpeeds")?.let { "$it-Spd" }).joinToString(" ").ifBlank { "Standard" }, x2, cardTop + 62f, false, w2)
-        labeled("ENGINE:", listOfNotNull(spec("displacementL")?.let { "${it}L" }, spec("engineCylinders")?.let { "$it-Cyl" }, spec("engineHp")?.let { "($it hp)" }).joinToString(" ").ifBlank { "Standard Engine" }, x1, cardTop + 80f, false, w1)
+        labeled("ENGINE:", listOfNotNull(spec("displacementL")?.let { VehicleRules.formatDisplacement(it, v.type == "MOTORCYCLE") }, spec("engineCylinders")?.let { "$it-Cyl" }, spec("engineHp")?.let { "($it hp)" }).joinToString(" ").ifBlank { "Standard Engine" }, x1, cardTop + 80f, false, w1)
         labeled("FUEL TYPE:", spec("fuelType") ?: "Not specified", x2, cardTop + 80f, false, w2)
         labeled("PURCHASED:", when (data.purchasedNew) { true -> "New"; false -> "Used"; null -> "Not recorded" }, x1, cardTop + 98f, false, w1)
         labeled(if (metric) "INITIAL ODOMETER:" else "INITIAL MILEAGE:", v.initialMiles.takeIf { it > 0 }?.let(units::distance) ?: "Not recorded", x2, cardTop + 98f, false, w2)

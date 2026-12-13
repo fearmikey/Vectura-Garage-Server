@@ -91,7 +91,8 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
         fun bool(name: String) = if (p[name] == "on" || p[name] == "true") "true" else "false"
         when (section) {
             "units" -> {
-                set(SharedSetting.UNITS, p["units_type"])
+                // Converts the mileage rate too when km <-> miles changes (AppSettings.setUnitsFromWeb).
+                p["units_type"]?.let { settings.setUnitsFromWeb(it) }
                 set(SharedSetting.CURRENCY, p["currency_code"])
             }
             "appearance" -> {
@@ -264,7 +265,7 @@ fun HTML.settingsPage(
 private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, theme: ThemeService.Theme, vehicles: List<Vehicle>, units: Units) {
     // Units & currency
     settingsCard(s, "units", "gauge", "Units & currency", synced = true) {
-        field("Units", "units_type") {
+        field("Units", "units_type", "Switching between miles and kilometers converts the mileage reimbursement rate too.") {
             select {
                 name = "units_type"; attributes["id"] = "units_type"
                 option { value = "imperial"; selected = !units.metric && !units.ukMixed; +"Imperial (miles, US gallons)" }
@@ -368,9 +369,10 @@ private fun FlowContent.vehicleCards(s: UserSession, units: Units, customTasks: 
         field("Mileage reimbursement rate", "mileage_reimbursement_rate", "${units.currency} per ${if (units.metric) "km" else "mile"}. New trips start with this rate; each trip keeps its own.") {
             input(InputType.number, name = "mileage_reimbursement_rate") {
                 attributes["id"] = "mileage_reimbursement_rate"
-                min = "0"; step = "0.001"; required = true
+                // 4 decimals like the app: a km <-> mi switch converts the rate to 4 decimals (0.4505).
+                min = "0"; step = "0.0001"; required = true
                 attributes["inputmode"] = "decimal"
-                value = trimNum(units.prefs.mileageRate, 3).ifEmpty { "0" }
+                value = trimNum(units.prefs.mileageRate, 4).ifEmpty { "0" }
             }
         }
     }

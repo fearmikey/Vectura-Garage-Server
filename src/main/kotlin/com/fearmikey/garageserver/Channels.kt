@@ -38,13 +38,14 @@ object NoticeText {
             Alert.Status.OVERDUE -> "overdue" + (if (due.isNotEmpty()) " (due $due" + (a.odometerMiles?.takeIf { a.dueMiles != null }?.let { "; now ${units.distance(it)}" } ?: "") + ")" else "")
             Alert.Status.DUE_SOON -> "due soon" + if (due.isNotEmpty()) " ($due)" else ""
             Alert.Status.EXPIRED -> "expired" + (a.dueDateMs?.let { " on ${units.date(it)}" } ?: "")
-            Alert.Status.EXPIRING -> "expires" + (a.dueDateMs?.let { " on ${units.date(it)} (${daysWord(it, now)})" } ?: " soon")
+            Alert.Status.EXPIRING -> "expires" + (a.dueDateMs?.let { " on ${units.date(it)} (${daysWord(it, now, units)})" } ?: " soon")
         }
         return "${a.vehicleName}: ${a.item} $what"
     }
 
-    private fun daysWord(ms: Long, now: Long): String {
-        val days = Math.floorDiv(ms - now, DAY)
+    // Calendar days in the instance's time zone, like the app (24-hour blocks came out a day short).
+    private fun daysWord(ms: Long, now: Long, units: Units): String {
+        val days = calendarDaysUntil(ms, now, units.zone)
         return when (days) { 0L -> "today"; 1L -> "tomorrow"; else -> "in $days days" }
     }
 

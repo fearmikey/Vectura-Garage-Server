@@ -49,9 +49,11 @@ import kotlinx.html.span
 import kotlinx.html.strong
 import kotlinx.html.textArea
 import kotlinx.html.ul
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.util.Locale
@@ -67,7 +69,7 @@ fun Route.syncEditPages(app: Application, config: Config, nhtsa: NhtsaService? =
     // The vehicle form's Decode VIN button (NhtsaPages.kt); null for other forms.
     fun decodeView(sync: SyncStore, form: EditForm, vehicleUuid: String?, p: Parameters? = null): VinDecodeView? =
         if (form.entity != "vehicles") null
-        else VinDecodeView(nhtsa?.isEnabled == true, specs = p?.let(VinDecodeForm::postedSpecs).orEmpty(), hasSpecs = hasSpecs(sync, vehicleUuid))
+        else VinDecodeView(nhtsa?.isEnabled == true, specs = p?.let(VinDecodeForm::postedSpecs).orEmpty(), hasSpecs = hasSpecs(sync, vehicleUuid), decodedVin = p?.let(VinDecodeForm::postedDecodedVin))
 
     suspend fun rebuild(materializer: SyncMaterializer) {
         // Synchronously, so the page the user returns to already shows the change.
@@ -122,7 +124,7 @@ private fun Route.editRoutes(
             val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), null, null)
                 ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
             val result = withContext(Dispatchers.IO) { nhtsa?.decode(p["vin"].orEmpty()) ?: VinLookup.Off }
-            val (filled, view) = VinDecodeForm.apply(p, result, hasSpecs(sync, target.existing?.uuid))
+            val (filled, view) = VinDecodeForm.apply(p, result, hasSpecs(sync, target.existing?.uuid), storedVin(target.existing))
             return@post call.respondHtml { editRecordPage(s, form, target.existing, null, u, backLink(sync, form, target, p["back"]), null, filled, editSuggestions(sync, form), view) }
         }
         val result = form.parse(p, null, u, uploads) // key column check below needs the posted value
@@ -139,14 +141,21 @@ private fun Route.editRoutes(
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
         if (form.entity != "vehicles") fields = JsonObject(fields + ("vehicleUuid" to JsonPrimitive(target.vehicleUuid)))
+        // Non-blocking checks the app shows before saving (it saves after "Save anyway"): shown as a notice.
+        val notice = saveNotice(sync, form, target, fields, u)
         sync.webEdit(form.entity, target.uuid, fields)
-        // Specs decoded from the VIN are saved with the vehicle, as the app does.
-        if (form.entity == "vehicles") VinDecodeForm.specsToSave(VinDecodeForm.postedSpecs(p), sync.get("vehicle_specs", target.uuid))?.let {
-            sync.webEdit("vehicle_specs", target.uuid, VinDecodeForm.toJson(it, target.uuid))
+        // Specs decoded from the VIN are saved with the vehicle, as the app does; a changed VIN drops the
+        // old VIN's decoded specs (VinDecodeForm.specsToSave).
+        if (form.entity == "vehicles") {
+            val originalVin = storedVin(target.existing)
+            val currentVin = (fields["vin"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content ?: originalVin
+            VinDecodeForm.specsToSave(VinDecodeForm.postedSpecs(p), sync.get("vehicle_specs", target.uuid), VinDecodeForm.postedDecodedVin(p), originalVin, currentVin)?.let {
+                sync.webEdit("vehicle_specs", target.uuid, VinDecodeForm.toJson(it, target.uuid))
+            }
         }
         rebuild(g.ctx.materializer)
         val dest = if (form.entity == "vehicles" && target.existing == null) vehicleHref(sync, target.uuid) ?: "/" else back
-        call.respondRedirect(s.g(withMsg(dest, "Saved. Phones get it on their next sync.")))
+        call.respondRedirect(s.g(withMsg(dest, "Saved. Phones get it on their next sync.", notice)))
     }
 
     get("/sync/edit/{entity}/{uuid}/delete") {
@@ -217,6 +226,44 @@ private fun resolveTarget(sync: SyncStore, form: EditForm, uuidParam: String, ve
 
 private fun hasSpecs(sync: SyncStore, vehicleUuid: String?): Boolean = vehicleUuid != null && sync.get("vehicle_specs", vehicleUuid)?.deleted == false
 
+/** A vehicle record's saved VIN ("" for a new vehicle). */
+private fun storedVin(existing: SyncRecord?): String =
+    (existing?.takeIf { !it.deleted }?.fields?.get("vin") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content.orEmpty()
+
+private val ODOMETER_ENTITIES = setOf("maintenance_records", "fuel_records", "charging_records")
+
+/**
+ * The app's non-blocking checks before saving, as one line for the page the save lands on (null =
+ * nothing to say): a new or changed VIN that isn't 17 characters or that another vehicle already
+ * uses (VehicleRules.vinNotice), and an odometer reading lower than the vehicle's latest one
+ * (VehicleRules.isBelowLatest: highest service, fuel or charging reading, else the starting odometer).
+ */
+private fun saveNotice(sync: SyncStore, form: EditForm, target: Target, fields: JsonObject, units: Units): String? {
+    fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content.orEmpty()
+    fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
+    return when (form.entity) {
+        "vehicles" -> {
+            val others = sync.live("vehicles").filter { it.uuid != target.uuid }.map { r ->
+                val f = r.fields
+                listOf(f.text("year"), f.text("make"), f.text("model")).filter { it.isNotBlank() && it != "0" }.joinToString(" ").ifBlank { f.text("vin") } to f.text("vin")
+            }
+            VehicleRules.vinNotice(fields.text("vin"), storedVin(target.existing), others)
+        }
+        in ODOMETER_ENTITIES -> {
+            val miles = fields.num("mileage") ?: return null
+            val vehicle = target.vehicleUuid ?: return null
+            // Only a new or changed reading, so re-saving an old record doesn't warn every time.
+            if (target.existing?.deleted == false && target.existing.fields.num("mileage") == miles) return null
+            val readings = sync.allLive().filter { it.entity in ODOMETER_ENTITIES && it.vehicleUuid == vehicle && it.uuid != target.uuid }
+                .mapNotNull { it.fields.num("mileage")?.takeIf { m -> m > 0 } }
+            val latest = readings.maxOrNull() ?: sync.get("vehicles", vehicle)?.fields?.num("initialMileage")?.takeIf { it > 0 }
+            if (!VehicleRules.isBelowLatest(miles, latest)) return null
+            "${units.distance(miles)} is lower than the latest reading (${units.distance(latest!!)}). Saved anyway; fix it if it was a typo."
+        }
+        else -> null
+    }
+}
+
 internal fun vehicleHref(sync: SyncStore, vehicleUuid: String): String? = sync.idMap("vehicles")[vehicleUuid]?.let { "/vehicles/$it" }
 
 /** Where Save/Cancel/Delete go back to: the given page if it is one of ours, else the record's vehicle tab. */
@@ -229,9 +276,9 @@ private fun backLink(sync: SyncStore, form: EditForm, t: Target, requested: Stri
 internal fun safeBack(b: String): Boolean =
     b.length < 300 && (b == "/" || b.startsWith("/vehicles/") || b.startsWith("/sync")) && "//" !in b && '\\' !in b && b.none { it.isISOControl() }
 
-private fun withMsg(url: String, msg: String): String {
+private fun withMsg(url: String, msg: String, warn: String? = null): String {
     val base = url.substringBefore('#')
-    return base + (if ('?' in base) "&" else "?") + "msg=" + enc(msg)
+    return base + (if ('?' in base) "&" else "?") + "msg=" + enc(msg) + (warn?.let { "&warn=" + enc(it) } ?: "")
 }
 
 private val UPLOAD_TYPES = setOf("jpg", "jpeg", "png", "webp", "gif", "pdf")

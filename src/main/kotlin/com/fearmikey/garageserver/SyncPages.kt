@@ -109,6 +109,11 @@ internal fun FlowContent.messageBanner(msg: String?) {
     msg?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
 }
 
+/** A non-blocking notice after a save (e.g. a VIN or odometer check, `?warn=`). */
+internal fun FlowContent.warnBanner(msg: String?) {
+    msg?.let { div("banner warn") { attributes["role"] = "status"; icon("alert"); span { +it } } }
+}
+
 internal fun FlowContent.errorBanner(msg: String?) {
     msg?.let { div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } }
 }

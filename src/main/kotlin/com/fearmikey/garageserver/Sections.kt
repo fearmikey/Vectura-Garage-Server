@@ -71,7 +71,7 @@ private fun FlowContent.imageStrip(files: List<String?>) {
 
 /** An expiration date, flagged with the document window from Settings › Reminders. */
 private fun dateFact(label: String, ms: Long?, units: Units): Pair<String, Any?> =
-    label to ms?.let { DateFact("${units.date(it)} (${dateWord(it)})", dateClass(it, units.prefs.documentDays)) }
+    label to ms?.let { DateFact("${units.date(it)} (${dateWord(it, units.zone)})", dateClass(it, units.prefs.documentDays)) }
 
 // ---------------------------------------------------------------- Schedule
 
@@ -189,8 +189,12 @@ fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
     val custom = s?.str("customSpecs")?.let { parseLabelValues(it) }.orEmpty()
     section("card") {
         div("card-head") { h2 { icon("gauge"); +"Specifications" }; oneButton(ed, "vehicle_specs") }
+        val moto = v.type == "MOTORCYCLE"
         facts(listOf("VIN" to v.vin.ifBlank { null }, "Year" to v.year?.toString(), "Make" to v.make.ifBlank { null }, "Model" to v.model.ifBlank { null }, "Trim" to v.trim.ifBlank { null }) +
-            SPEC_LABELS.map { (c, l) -> l to s?.str(c) })
+            SPEC_LABELS.map { (c, l) ->
+                // Displacement is stored in liters, often unrounded from NHTSA (2.998832712): shown like the app.
+                if (c == "displacementL") "Displacement" to s?.str(c)?.let { VehicleRules.formatDisplacement(it, moto) } else l to s?.str(c)
+            })
         if (s == null && v.vin.isBlank()) emptyState("gauge", "No specifications", "Vectura Garage fills these in when you decode the VIN.", compact = true)
     }
     if (custom.isNotEmpty()) section("card") {
