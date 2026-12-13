@@ -24,12 +24,13 @@ object SettingsMenu {
         val path: String get() = "/settings/$id"
     }
 
-    /** In menu order. "notifications" is NotificationsPage.kt's page; the others are SettingsPage.kt's. */
+    /** In menu order. "notifications" is NotificationsPage.kt's page, "connect" ConnectPhonePage.kt's; the others are SettingsPage.kt's. */
     val PAGES = listOf(
         Page("general", "General", "sliders", listOf("units", "appearance", "dashboard")),
         Page("vehicles", "Vehicles & reminders", "car", listOf("vehicles", "reminders", "custom-tasks", "costs")),
         Page("notifications", "Notifications", "bell", listOf("notifications")),
         Page("security", "Sign-in & security", "shield", listOf("password", "two-step", "recovery-codes")),
+        Page("connect", "Connect a phone", "phone", listOf("connect")),
         Page("server", "Server", "globe", listOf("server", "online-lookups")),
     )
 

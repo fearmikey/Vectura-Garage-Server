@@ -482,6 +482,50 @@ or table line. Details:
 - Dashboard ids are stable (`local_ids` table in sync.db), so `/vehicles/3` keeps pointing at the
   same vehicle after edits, and a web edit rebuilds the dashboard before redirecting.
 
+### 12.1 Scan to connect (Dec 2026)
+
+Pairing a phone in one step. The server shows a QR code with this link (`ConnectLink.kt`, drawn by
+`QrCode.kt`, no request leaves the server):
+
+```
+vecturagarage://connect?v=1&url=<base URL>&user=<username>&pass=<app password>
+```
+
+- `v`: payload version, `1`. The app refuses other versions ("update the app") and ignores
+  unknown extra parameters, so later fields can be added within version 1.
+- `url`: the server's base URL without a trailing slash; the sync API is `<url>/api/sync/v1`,
+  WebDAV is `<url>/dav/`. It is `GARAGE_BASE_URL` when set, else the scheme, host and port the
+  browser used (`X-Forwarded-*` from a reverse proxy count, as everywhere else), default ports
+  left out. A loopback address (`localhost`, `127.x`, `::1`) is still encoded, with a warning
+  that a phone can't reach it. The page prints the encoded address.
+- `user`, `pass`: the signed-in username and a new app password.
+- Values are percent-encoded (RFC 3986, space as `%20`). A typical link is about 110 bytes; the
+  encoder takes up to 213 (version 10-M). A longer one shows the values to type in instead.
+
+**Where (owner decision, Dec 12, 2026): only two places**, both creating a fresh app password
+for the code because app passwords are never shown again (`ConnectPhonePage.kt`):
+
+1. Right after first-run setup: finishing the recovery codes creates "Phone (QR)" and opens
+   `/settings/connect?first=1` ("Connect your phone"), with a "Skip, I'll do this later" link to
+   the dashboard. The password stays listed under app passwords (revocable) when skipped.
+2. **Settings › Connect a phone** (`/settings/connect`, the private garage like the other settings
+   pages): **Create QR code** (POST + CSRF) creates "Phone (QR code)". GET alone never creates one.
+
+The new password waits in memory under a random key until the page shows it once
+(`Cache-Control: no-store`); reloading or leaving the page hides it. The page says the code works
+for one phone and how to revoke it. The Backups page's app-password reveal has no QR code; it
+links to Settings › Connect a phone. The page also offers the link itself ("Open in Vectura
+Garage") for a browser on the phone.
+
+The app (Settings › Data, Backup & Sync › Vectura Garage Server sync › **Scan to connect**, or the
+tapped link) parses the link (rejects other schemes and versions, non-http(s) URLs, URLs with
+credentials, missing fields), shows a confirmation sheet (address, username, masked password,
+the plain-HTTP warning for non-LAN hosts) and saves nothing before **Connect**. Connect writes the
+same settings as manual entry, runs the normal connection test and offers to turn on sync, which
+goes through the unchanged first-sync flow (Replace / Merge / Cancel). When WebDAV Cloud Sync is
+not set up yet, its address (`<url>/dav/`) and the same app password are filled in, with backups
+left off (an immediate upload would become a new dashboard snapshot before the user chose sync).
+
 ## 13. Testing
 
 - **App JVM tests**: wire mapping (row ↔ JSON, `vehicleId` ↔ `vehicleUuid`, derived keys),

@@ -583,6 +583,13 @@ form.has-file .dropzone { border-color: var(--primary); border-style: solid; }
 .secret-box { display: flex; flex-direction: column; gap: .4rem; padding: .85rem; margin-bottom: .9rem; border-radius: var(--shape-md); background: var(--success-container); color: var(--on-success-container); }
 .secret-box .muted { color: var(--on-success-container); }
 code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surface-container-lowest); color: var(--on-surface); user-select: all; }
+/* Scan to connect: the QR code after setup and in Settings › Connect a phone (ConnectPhonePage.kt). */
+.connect-qr { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1rem; align-items: center; margin: .4rem 0 1rem; }
+.connect-qr-text p { margin: 0 0 .45rem; overflow-wrap: anywhere; }
+.connect-qr .qr-svg { width: 200px; height: 200px; }
+.connect-qr a.connect-link { color: inherit; font-weight: 600; }
+.connect-warn { display: flex; gap: .35rem; align-items: flex-start; padding: .5rem .6rem; border-radius: var(--shape-sm, 8px); background: var(--warning-container); color: var(--on-warning-container); }
+@media (max-width: 640px) { .connect-qr { grid-template-columns: minmax(0, 1fr); } .connect-qr .qr { margin: 0 auto; } }
 
 /* Backup status (the place future sync details will go). */
 .sync-status { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem 1rem; align-items: center; }

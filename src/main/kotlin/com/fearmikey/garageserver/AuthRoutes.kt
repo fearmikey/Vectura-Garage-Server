@@ -218,7 +218,13 @@ private fun Route.securityRoutes(acc: Account, instance: InstanceStore, limiter:
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         acc.shownCodes.remove(s.csrf)
-        call.respondRedirect(if (p["next"] == "setup") s.g("/status") else settingsBack("Recovery codes saved.", "recovery-codes"))
+        if (p["next"] == "setup") {
+            // First-run setup ends with Scan to connect: a new app password shown once as a QR code (ConnectPhonePage.kt).
+            val gid = s.garage?.id ?: return@post call.respondRedirect(s.g("/status"))
+            val key = ConnectPhone.create(instance, s.userId, s.user, gid, ConnectPhone.SETUP_LABEL, "setup")
+            return@post call.respondRedirect(ConnectPhone.url(key, first = true))
+        }
+        call.respondRedirect(settingsBack("Recovery codes saved.", "recovery-codes"))
     }
     post("/settings/recovery-codes") {
         val s = call.auth() ?: return@post

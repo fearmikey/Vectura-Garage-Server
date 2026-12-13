@@ -224,7 +224,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                     }
                     li {
                         strong { +"Turn on sync in Vectura Garage" }
-                        p { +"Settings › Data, Backup & Sync › Vectura Garage Server sync: this server's address, username "; code { +s.user }; +" and the app password." }
+                        p { +"Settings › Data, Backup & Sync › Vectura Garage Server sync › Scan to connect, and scan the QR code from this server's Settings › Connect a phone. Or enter this server's address, username "; code { +s.user }; +" and the app password by hand." }
                     }
                     li {
                         strong { +"Sync" }

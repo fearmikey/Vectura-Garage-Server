@@ -24,6 +24,14 @@
     "project_links": [
       "src/main/kotlin/com/fearmikey/garageserver/ProjectLinks.kt (ProjectLinks: F-Droid/GitHub app links, report-an-issue and buy-me-a-coffee URLs, appQrSvg via QrCode, phonePaired(devices, appPasswords); getAppCard() on the dashboard until a phone is paired; footer links in Pages.kt pageShell)"
     ],
+    "scan_to_connect": [
+      "src/main/kotlin/com/fearmikey/garageserver/ConnectLink.kt (Scan to connect, docs/SYNC-DESIGN.md 12.1: ConnectLink.uri(baseUrl, user, password) = vecturagarage://connect?v=1&url=&user=&pass= percent-encoded; qrSvg (null when too long for QrCode v10-M); baseUrl(config, call) = GARAGE_BASE_URL else request origin (XForwardedHeaders), default ports dropped; isLoopback)",
+      "src/main/kotlin/com/fearmikey/garageserver/ConnectPhonePage.kt (the only two places with the QR code, each creating a fresh app password: ConnectPhone.create/take keep it in memory under a one-time key; GET/POST /settings/connect = Settings > Connect a phone, 'Create QR code' POST + CSRF, GET alone creates nothing; firstRunConnectPage after setup (/settings/connect?first=1, 'Skip, I'll do this later'); connectQr() = QR, encoded address, localhost warning, one-phone/revoke/hidden-on-leave notes, 'Open in Vectura Garage' link)",
+      "src/main/kotlin/com/fearmikey/garageserver/AuthRoutes.kt (POST /account/recovery-codes/done with next=setup creates the 'Phone (QR)' app password and redirects to the first-run connect page)",
+      "src/main/kotlin/com/fearmikey/garageserver/SettingsMenu.kt (Page 'connect' between security and server; static/app.js SETTINGS_MOVED mirrors it)",
+      "src/main/kotlin/com/fearmikey/garageserver/Main.kt (GET /status: WebDAV address from ConnectLink.baseUrl; connectPhonePages() registered next to settingsPages)",
+      "src/main/resources/static/app.css (.connect-qr, .connect-qr-text, .connect-warn)"
+    ],
     "account_recovery_and_mfa": [
       "src/main/kotlin/com/fearmikey/garageserver/Auth.kt (RecoveryCodes: 10 x 80-bit Crockford base32 codes, SHA-256 hashed (why: high entropy), normalize/textFile; AuthStore: own WAL connection to server.db with busy_timeout, recovery_codes table, settings keys totp_secret/totp_pending_secret/totp_last_step/reset_token (sha256:expiresMs)/sessions_valid_after; ExpiringMap; PendingLogin)",
       "src/main/kotlin/com/fearmikey/garageserver/Totp.kt (Base32 RFC 4648; Totp RFC 6238 HMAC-SHA1 6 digits 30 s, +-1 step, replay guard via last used step, otpauth:// URI)",
@@ -141,6 +149,7 @@
     "unit_and_http": "src/test/kotlin/com/fearmikey/garageserver/GarageServerTest.kt",
     "config": "src/test/kotlin/com/fearmikey/garageserver/ConfigTest.kt (blank GARAGE_* values fall back to defaults, values trimmed)",
     "project_links": "src/test/kotlin/com/fearmikey/garageserver/ProjectLinksTest.kt",
+    "scan_to_connect": "src/test/kotlin/com/fearmikey/garageserver/ConnectLinkTest.kt (link encoding/escaping round trip, QR fits/too long, base URL from parts/proxy headers/GARAGE_BASE_URL, loopback warning, QR after setup shown once and its password authenticates /api/sync/v1/info, Settings creates a password only on POST with CSRF, Backups reveal has no QR)",
     "fixtures": "src/test/kotlin/com/fearmikey/garageserver/Fixtures.kt (builds garage.db from schema/<v>.json createSql)",
     "demo_data": "/opt/data/tools/garage-demo/make_demo_backup.py (Hermes host only): fake backup filling every section, for screenshots",
     "sync": [
