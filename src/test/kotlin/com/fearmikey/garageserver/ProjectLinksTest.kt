@@ -27,6 +27,7 @@ class ProjectLinksTest {
     fun unpairedDashboardSuggestsTheAppWithAQrCode() {
         val html = createHTML().html { dashboardPage(session, null, null, units, phonePaired = false) }
         assertTrue("id=\"get-app\"" in html && "Get the Vectura Garage app" in html, html)
+        assertTrue("Not now" in html && "name=\"csrf\" value=\"csrf-token\"" in html, "dismiss form")
         assertTrue("class=\"qr-svg\"" in html)
         assertTrue("href=\"${ProjectLinks.APP_FDROID}\"" in html && "href=\"${ProjectLinks.APP_GITHUB}\"" in html)
         assertFalse("style=" in html)

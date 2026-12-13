@@ -405,6 +405,26 @@ class SettingsTest {
     }
 
     @Test
+    fun getAppCardCanBeDismissed() = testApplication {
+        application { garageServer(config) }
+        val (store, _) = setUp()
+        Ingestor(config, store).ingestFile(backup(), "Upload")
+        val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies); followRedirects = false }
+        browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
+        val home = browser.get("/g/1/").bodyAsText()
+        assertTrue("id=\"get-app\"" in home && "action=\"/g/1/get-app/dismiss\"" in home, home)
+        val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(home)!!.groupValues[1]
+        assertEquals(HttpStatusCode.Forbidden, browser.submitForm("/g/1/get-app/dismiss", parameters { append("csrf", "nope") }).status)
+        assertTrue("id=\"get-app\"" in browser.get("/g/1/").bodyAsText())
+        val r = browser.submitForm("/g/1/get-app/dismiss", parameters { append("csrf", csrf) })
+        assertEquals(HttpStatusCode.Found, r.status)
+        assertEquals("/g/1/", r.headers["Location"])
+        val after = browser.get("/g/1/").bodyAsText()
+        assertFalse("id=\"get-app\"" in after)
+        assertTrue(ProjectLinks.APP_FDROID in after.substringAfter("<footer"), "footer keeps the app link")
+    }
+
+    @Test
     fun newRecordsStartWithSettingDefaults() = testApplication {
         application { garageServer(config) }
         val (store, _) = setUp()

@@ -366,12 +366,12 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
                 p { +"Vectura Garage Server shows the vehicles, service history and fuel log from your Vectura Garage app. Connect the app once and it keeps this page up to date." }
             }
         }
-        if (!phonePaired) getAppCard()
+        if (!phonePaired) getAppCard(s.csrf)
         onboardingSteps()
         return@page
     }
     backupStatus(snap)
-    if (!phonePaired) getAppCard()
+    if (!phonePaired) getAppCard(s.csrf)
     val summaries = d.vehicles().map { v ->
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
