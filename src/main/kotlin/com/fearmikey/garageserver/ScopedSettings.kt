@@ -36,6 +36,7 @@ object SettingScope {
     val USER_PLAIN: Set<String> = setOf(
         ThemeService.APPEARANCE_SETTING, ThemeService.ACCENT_SETTING, AppSettings.TIME_ZONE, AppSettings.DATE_FORMAT,
         NotificationService.INTERVAL, NotificationService.LAST_CHECK, NotificationService.LAST_RESULT,
+        ProjectLinks.GET_APP_DISMISSED,
     )
 
     /** #15's per-user keys: they move to `user_auth` and `users.sessions_valid_after` (migration step 7). */

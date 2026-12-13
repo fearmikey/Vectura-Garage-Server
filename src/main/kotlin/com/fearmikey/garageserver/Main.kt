@@ -298,11 +298,22 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val d = g.ctx.data()
             try {
                 val snap = g.ctx.state.currentSnapshot()
-                val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id))
+                val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id)) ||
+                    g.settings.setting(ProjectLinks.GET_APP_DISMISSED) != null
                 call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired) } }
             } finally {
                 d?.close()
             }
+        }
+
+        // "Not now" on the Get the app card: a personal choice, so any member may make it.
+        post("/get-app/dismiss") {
+            val g = call.garage(Role.VIEWER) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            g.settings.setSetting(ProjectLinks.GET_APP_DISMISSED, System.currentTimeMillis().toString())
+            call.respondRedirect(s.g("/"))
         }
 
         get("/vehicles/{id}") {

@@ -254,6 +254,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **"Get the app" card can be closed:** a **Not now** button hides it for you (saved per person). The footer still links to the Android app.
 - **Blank settings count as unset:** an empty or whitespace-only `GARAGE_*` environment variable now falls back to its default instead of being used as-is. NAS app templates (Unraid, CasaOS) pass every variable, often empty; an empty `GARAGE_BASE_URL` used to give a setup link with no address.
 - **Sync data integrity** (audit of every way data could be lost between the app and the server):
   - A phone pulling in pages could get records before their vehicle (a vehicle edited after its
