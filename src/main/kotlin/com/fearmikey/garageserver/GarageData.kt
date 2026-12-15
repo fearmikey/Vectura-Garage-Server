@@ -65,6 +65,12 @@ const val MISSED_FUEL_UP_FEATURE = "missedFuelUp"
 /** `/api/sync/v1/info` feature: the server understands fuel_records.notes (Garage v46). */
 const val FUEL_NOTES_FEATURE = "fuelNotes"
 
+/** `/api/sync/v1/info` feature: the server understands modification_records.partNumber (Garage v47, issue #45). */
+const val MOD_PART_NUMBER_FEATURE = "modPartNumber"
+
+/** A mod's part number (Garage v47+, issue #45); null when unset or on older schemas. */
+fun Map<String, Any?>.modPartNumber(): String? = (this["partNumber"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
 data class ChargingRecord(
     val id: Long,
     val vehicleId: Long,

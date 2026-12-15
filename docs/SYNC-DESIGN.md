@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp` and `fuelNotes`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes` and `modPartNumber`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -238,6 +238,13 @@ an ordinary field: old apps ignore it and old servers keep it. The fuel tab show
 fill-up's date (HTML-escaped, line breaks kept), and the fuel form has a Notes box. While a phone still
 reports schema 45, the sync snapshot is built without the column, so the notes are stored and synced
 but not shown until the app is on v46.
+
+**Mod part numbers (additive, Dec 2026, feature `modPartNumber`; issue #45).** Garage DB v47 adds
+`modification_records.partNumber` (`TEXT NOT NULL DEFAULT ''`, like `supply_records.partNumber`). It
+syncs as an ordinary field: old apps ignore it and old servers keep it. The Mods tab shows it, the
+service report puts it in front of the description, the mods CSV has a `part_number` column and the
+mod form a Part number box. The duplicate finder (`Dedupe`) leaves it out of a mod's fingerprint, so a
+v46 phone (no field) and a v47 phone still match the same mod on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
