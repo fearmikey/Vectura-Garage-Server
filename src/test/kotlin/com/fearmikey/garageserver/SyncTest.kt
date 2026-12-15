@@ -308,6 +308,7 @@ class SyncTest {
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/sync/v1/info") { basicAuth("mike", "a-long-password!") }.status)
         val info = SyncStore.parseObject(client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText())
         assertEquals(SYNC_API_VERSION, info["apiVersion"]!!.jsonPrimitive.content.toInt())
+        assertEquals(SERVER_VERSION, info["serverVersion"]!!.jsonPrimitive.content)
         assertEquals(true, info["empty"]!!.jsonPrimitive.content.toBoolean())
 
         val body = buildJsonObject {

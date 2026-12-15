@@ -31,7 +31,14 @@ import java.util.concurrent.ConcurrentHashMap
 /** Sync API version (docs/SYNC-DESIGN.md section 6). Bump only for breaking changes, served side by side. */
 const val SYNC_API_VERSION = 1
 const val SYNC_MIN_API_VERSION = 1
-const val SERVER_VERSION = "0.2.0"
+
+/** The build's version (`version` in build.gradle.kts), read from the generated version.properties. */
+val SERVER_VERSION: String = loadServerVersion()
+
+private fun loadServerVersion(): String =
+    object {}.javaClass.getResourceAsStream("/version.properties")?.use { input ->
+        java.util.Properties().apply { load(input) }.getProperty("version")?.trim()
+    }?.takeIf { it.isNotEmpty() && '$' !in it } ?: "dev"
 
 private const val MAX_PUSH_RECORDS = 500
 private const val MAX_SETTINGS = 200

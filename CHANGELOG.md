@@ -258,6 +258,9 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Version shown:** the page footer and the sync API's `serverVersion` said 0.2.0 on the 1.0.0
+  image. The version now comes from `version` in `build.gradle.kts` (set to 1.0.0), so it can't fall
+  behind a release again; a test keeps it equal to the TrueNAS `app_version` (#43).
 - **Vectura Garage 1.6.1 fixes on the web:**
   - Switching Settings › Units between miles and kilometers now converts the mileage reimbursement
     rate in the same save (0.725 per mile becomes 0.4505 per km, 4 decimals, and back), so phones no
