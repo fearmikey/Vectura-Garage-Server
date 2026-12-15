@@ -169,6 +169,7 @@ strong { font-weight: 600; }
 code { font-family: var(--mono); font-size: .88em; background: var(--surface-container-high); padding: .15rem .45rem; border-radius: var(--shape-xs); word-break: break-all; }
 .muted { color: var(--on-surface-variant); }
 .small { font-size: .85rem; }
+.fuel-notes { white-space: pre-line; overflow-wrap: anywhere; max-width: 40ch; margin-top: .15rem; }
 .mono { font-family: var(--mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

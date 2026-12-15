@@ -55,10 +55,15 @@ data class FuelRecord(
     val grade: String?,
     /** At least one fill-up before this one (since the previous logged one) wasn't logged (Garage v45+). */
     val missedFuelUp: Boolean = false,
+    /** Plain-text notes on the fill-up (Garage v46+, issue #103); empty when none. */
+    val notes: String = "",
 )
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.missedFuelUp (Garage v45). */
 const val MISSED_FUEL_UP_FEATURE = "missedFuelUp"
+
+/** `/api/sync/v1/info` feature: the server understands fuel_records.notes (Garage v46). */
+const val FUEL_NOTES_FEATURE = "fuelNotes"
 
 data class ChargingRecord(
     val id: Long,
@@ -169,6 +174,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 fullTank = r.bool("isFullTank") ?: true,
                 grade = r.str("fuelGrade")?.takeIf { it.isNotBlank() },
                 missedFuelUp = r.bool("missedFuelUp") ?: false,
+                notes = r.str("notes")?.trim().orEmpty(),
             )
         }
 

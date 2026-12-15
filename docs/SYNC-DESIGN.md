@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts` and `missedFuelUp`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp` and `fuelNotes`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -231,6 +231,13 @@ unusual value on the high side (above the vehicle's median, `GarageData.likelyMi
 that tap. The fuel form has a "Missed a fill-up before this one" checkbox. While a phone still
 reports schema 44, the sync snapshot is built without the column, so the flag is stored and synced
 but doesn't affect the server's economy until the app is on v45.
+
+**Fill-up notes (additive, Dec 2026, feature `fuelNotes`; Garage issue #103).** Garage DB v46 adds
+`fuel_records.notes` (`TEXT NOT NULL DEFAULT ''`, plain text, a JSON string on the wire). It syncs as
+an ordinary field: old apps ignore it and old servers keep it. The fuel tab shows the notes under the
+fill-up's date (HTML-escaped, line breaks kept), and the fuel form has a Notes box. While a phone still
+reports schema 45, the sync snapshot is built without the column, so the notes are stored and synced
+but not shown until the app is on v46.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

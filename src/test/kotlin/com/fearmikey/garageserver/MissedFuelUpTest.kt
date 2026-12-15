@@ -93,7 +93,7 @@ class MissedFuelUpTest {
 
     @Test
     fun schema45IsReadAndOlderSchemasWithoutTheColumnStillOpen() {
-        assertEquals(45, SchemaSupport.MAX_KNOWN)
+        assertTrue(SchemaSupport.MAX_KNOWN >= 45)
         val fuelTable = SyncMaterializer.loadSchema(45)!!.tables.single { it.name == "fuel_records" }
         assertTrue(fuelTable.columns.any { it.name == "missedFuelUp" && it.notNull && it.default == "0" })
 
@@ -146,7 +146,7 @@ class MissedFuelUpTest {
         val appPw = store.createAppPassword("Phone")
         val info = client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText()
         assertTrue("\"$MISSED_FUEL_UP_FEATURE\"" in info, info)
-        assertTrue("\"knownSchema\":45" in info, info)
+        assertTrue("\"knownSchema\":${SchemaSupport.MAX_KNOWN}" in info, info)
 
         // 300 mi per 10 gal (30 mpg), except f4 (600 mi: an unlogged fill-up, not marked) and
         // f6 (600 mi, marked missed in the app).
