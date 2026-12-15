@@ -655,6 +655,8 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .form-grid .field.wide, .form-grid .check-field.wide, .form-grid fieldset { grid-column: 1 / -1; }
 .check-field { display: flex; align-items: center; gap: .65rem; min-height: 48px; font-weight: 500; font-size: .95rem; cursor: pointer; }
 .check-field input { width: 20px; height: 20px; min-height: 0; accent-color: var(--primary); }
+.supply-qty input { width: 6rem; text-align: right; } /* Supplies used on the service form (issue #46) */
+.supplies-used .hint { margin: 0 0 .5rem; }
 .req { color: var(--error); }
 .form-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .hero-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }

@@ -277,6 +277,10 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         out
     }
 
+    /** Several browser edits as one transaction: if [block] throws, none of them is kept. */
+    @Synchronized
+    fun <T> webTransaction(block: () -> T): T = transaction(block)
+
     /**
      * Keeps [keepUuid] and deletes the duplicate [copies] as browser edits. For vehicles, the
      * copies' records move to the kept vehicle first (records keyed by the vehicle move only when
