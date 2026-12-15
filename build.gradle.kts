@@ -4,7 +4,9 @@ plugins {
 }
 
 group = "com.fearmikey.garageserver"
-version = "0.1.0-poc"
+// The one place the server version lives: shown in the page footer and sent as serverVersion by
+// /api/sync/v1/info (written to version.properties below). Keep it equal to the release tag.
+version = "1.0.0"
 
 repositories {
     mavenCentral()
@@ -44,6 +46,9 @@ application {
 // Room schema exports, read at runtime to build the dashboard database from the sync store.
 tasks.processResources {
     from("schema") { into("schema") }
+    val serverVersion = project.version.toString()
+    inputs.property("serverVersion", serverVersion)
+    filesMatching("version.properties") { expand("serverVersion" to serverVersion) }
 }
 
 tasks.test {
