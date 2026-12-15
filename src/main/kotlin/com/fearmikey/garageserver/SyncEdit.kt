@@ -103,7 +103,7 @@ private fun Route.editRoutes(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null)) }
+        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -135,15 +135,27 @@ private fun Route.editRoutes(
         }
         val parsed = form.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
-        if (parsed.error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, parsed.error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p)) }
+        // Supplies used (service records only, issue #46): quantities to take out of stock on save.
+        val (supplyRequests, supplyError) = if (form.entity == SuppliesUsed.FORM_ENTITY) SuppliesUsed.requests(p) else emptyList<SuppliesUsed.Request>() to null
+        val error = parsed.error ?: supplyError
+        if (error != null || p.getAll("__upload_error") != null) {
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid)) }
         }
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
         if (form.entity != "vehicles") fields = JsonObject(fields + ("vehicleUuid" to JsonPrimitive(target.vehicleUuid)))
         // Non-blocking checks the app shows before saving (it saves after "Save anyway"): shown as a notice.
-        val notice = saveNotice(sync, form, target, fields, u)
-        sync.webEdit(form.entity, target.uuid, fields)
+        var notice = saveNotice(sync, form, target, fields, u)
+        var savedMsg = "Saved. Phones get it on their next sync."
+        if (form.entity == SuppliesUsed.FORM_ENTITY && supplyRequests.isNotEmpty()) {
+            // The record and the supply quantities are written in one transaction.
+            val storedNotes = (target.existing?.takeIf { !it.deleted }?.fields?.get("notes") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content.orEmpty()
+            val outcome = SuppliesUsed.save(sync, target.uuid, fields, target.vehicleUuid!!, storedNotes, supplyRequests)
+            outcome.message?.let { savedMsg = "Saved. $it Phones get it on their next sync." }
+            outcome.warning?.let { w -> notice = listOfNotNull(notice, w).joinToString(" ") }
+        } else {
+            sync.webEdit(form.entity, target.uuid, fields)
+        }
         // Specs decoded from the VIN are saved with the vehicle, as the app does; a changed VIN drops the
         // old VIN's decoded specs (VinDecodeForm.specsToSave).
         if (form.entity == "vehicles") {
@@ -155,7 +167,7 @@ private fun Route.editRoutes(
         }
         rebuild(g.ctx.materializer)
         val dest = if (form.entity == "vehicles" && target.existing == null) vehicleHref(sync, target.uuid) ?: "/" else back
-        call.respondRedirect(s.g(withMsg(dest, "Saved. Phones get it on their next sync.", notice)))
+        call.respondRedirect(s.g(withMsg(dest, savedMsg, notice)))
     }
 
     get("/sync/edit/{entity}/{uuid}/delete") {
@@ -223,6 +235,10 @@ private fun resolveTarget(sync: SyncStore, form: EditForm, uuidParam: String, ve
     val existing = if (form.key == KeyKind.RANDOM) null else sync.get(form.entity, uuid)?.takeIf { !it.deleted }
     return Target(uuid, existing, vehicle)
 }
+
+/** The record's vehicle's supplies for the service record form's picker (issue #46). */
+private fun suppliesFor(sync: SyncStore, form: EditForm, vehicleUuid: String?): List<SuppliesUsed.Supply> =
+    if (form.entity == SuppliesUsed.FORM_ENTITY) SuppliesUsed.supplies(sync, vehicleUuid) else emptyList()
 
 private fun hasSpecs(sync: SyncStore, vehicleUuid: String?): Boolean = vehicleUuid != null && sync.get("vehicle_specs", vehicleUuid)?.deleted == false
 
@@ -381,6 +397,8 @@ fun HTML.editRecordPage(
     suggestions: Map<String, List<Pair<String, String>>> = emptyMap(),
     /** The vehicle form's Decode VIN button and result (NhtsaPages.kt). */
     vinDecode: VinDecodeView? = null,
+    /** The service record form's "Supplies used" picker (SuppliesUsed.kt); empty for other forms. */
+    supplies: List<SuppliesUsed.Supply> = emptyList(),
 ) = page(form.title, s, Nav.VEHICLES) {
     a(garageHref(back), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("hero compact") {
@@ -413,6 +431,7 @@ fun HTML.editRecordPage(
                 }
             }
             vinDecode?.let { vinDecodeSpecs(it) }
+            suppliesUsedPicker(supplies, posted)
             div("form-actions") {
                 button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
                 a(garageHref(back), classes = "btn outlined") { +"Cancel" }
