@@ -400,7 +400,8 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
         "modification_records", "Mod",
         listOf(
             text("title", "Title", required = true), select("category", "Category", MOD_CATEGORY_CHOICES), date("date", "Date", required = true),
-            money("cost", "Cost", required = true), text("productUrl", "Product page"), long("description", "Description"),
+            money("cost", "Cost", required = true), text("partNumber", "Part number"), text("productUrl", "Product page"),
+            long("description", "Description"),
             file("imageUri", "Cover photo", section = "Photos"), file("imageUri2", "Photo 2"), file("imageUri3", "Photo 3"),
             file("imageUri4", "Photo 4"), file("imageUri5", "Photo 5"), file("imageUri6", "Photo 6"),
         ),

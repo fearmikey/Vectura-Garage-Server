@@ -35,7 +35,7 @@ class FuelNotesTest {
 
     @Test
     fun schema46IsReadAndOlderSchemasWithoutTheColumnStillOpen() {
-        assertEquals(46, SchemaSupport.MAX_KNOWN)
+        assertTrue(SchemaSupport.MAX_KNOWN >= 46)
         val fuelTable = SyncMaterializer.loadSchema(46)!!.tables.single { it.name == "fuel_records" }
         assertTrue(fuelTable.columns.any { it.name == "notes" && it.notNull && it.default == "''" }, fuelTable.columns.toString())
 
@@ -78,7 +78,7 @@ class FuelNotesTest {
         val appPw = store.createAppPassword("Phone")
         val info = client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText()
         assertTrue("\"$FUEL_NOTES_FEATURE\"" in info, info)
-        assertTrue("\"knownSchema\":46" in info, info)
+        assertTrue("\"knownSchema\":${SchemaSupport.MAX_KNOWN}" in info, info)
 
         val body = buildJsonObject {
             put("batchId", "batch-0001")

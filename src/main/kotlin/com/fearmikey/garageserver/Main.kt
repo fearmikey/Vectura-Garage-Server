@@ -388,10 +388,10 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                         vehicles.values.flatMap { v -> d.charging(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.kwh, r.totalCost, r.vendor.orEmpty()) } },
                     )
                     "mods" -> csv(
-                        listOf("vehicle", "date", "title", "category", "description", "cost"),
+                        listOf("vehicle", "date", "title", "category", "description", "cost", "part_number"),
                         vehicles.values.flatMap { v ->
                             d.rows("modification_records", v.id).map { m ->
-                                listOf(v.name, (m["date"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(::iso).orEmpty(), (m["title"] as? String).orEmpty(), (m["category"] as? String).orEmpty(), (m["description"] as? String).orEmpty(), (m["cost"] as? Number)?.toDouble() ?: 0.0)
+                                listOf(v.name, (m["date"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(::iso).orEmpty(), (m["title"] as? String).orEmpty(), (m["category"] as? String).orEmpty(), (m["description"] as? String).orEmpty(), (m["cost"] as? Number)?.toDouble() ?: 0.0, m.modPartNumber().orEmpty())
                             }
                         },
                     )

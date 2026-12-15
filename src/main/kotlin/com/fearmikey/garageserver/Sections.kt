@@ -325,6 +325,7 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = 
                         m.str("category")?.let { span("tag") { +(MOD_CATEGORIES[it] ?: categoryLabel(it)) } }
                         m.date("date")?.let { span { icon("calendar", "icon sm"); +" ${units.date(it)}" } }
                         m.num("cost")?.takeIf { it > 0 }?.let { span { icon("dollar", "icon sm"); +" ${units.money(it)}" } }
+                        m.modPartNumber()?.let { span("mono") { attributes["title"] = "Part number"; +"#$it" } }
                     }
                     m.str("description")?.let { p("record-desc pre") { +it } }
                     m.str("productUrl")?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { url ->

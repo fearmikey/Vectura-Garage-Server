@@ -281,7 +281,9 @@ object ServiceReport {
                 page.text(date?.let(units::date) ?: "", LEFT + 8f, y + 10f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit((m["title"] as? String).orEmpty(), 154f, 9.5f, true), LEFT + 70f, y + 10f, 9.5f, true, SLATE_900)
                 page.text(PdfWriter.fit((m["category"] as? String)?.let { modCategory(it) }.orEmpty(), 86f, 9f), LEFT + 230f, y + 10f, 9f, false, SLATE_700)
-                page.text(PdfWriter.fit((m["description"] as? String).orEmpty().replace('\n', ' '), 164f, 9f), LEFT + 320f, y + 10f, 9f, false, SLATE_700)
+                // Like the app's report: the part number (v47+) leads the description column.
+                val desc = listOfNotNull(m.modPartNumber()?.let { "#$it" }, (m["description"] as? String)?.replace('\n', ' ')?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                page.text(PdfWriter.fit(desc, 164f, 9f), LEFT + 320f, y + 10f, 9f, false, SLATE_700)
                 page.text(money((m["cost"] as? Number)?.toDouble() ?: 0.0), RIGHT - 8f, y + 10f, 9.5f, true, SLATE_900, "right")
                 y += 18f
             }

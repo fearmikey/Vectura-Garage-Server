@@ -38,6 +38,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 - **Fill-up notes** (Garage DB v46, `fuel_records.notes`; `/info` feature `fuelNotes`; Vectura Garage
   issue #103). Notes written on a fill-up in the app show under its date on the fuel tab (line breaks
   kept, text escaped), and the fuel form has a Notes box. Bundles schema 46 (MAX_KNOWN 46).
+- **Mod part numbers** (Garage DB v47, `modification_records.partNumber`; `/info` feature `modPartNumber`;
+  issue #45). A mod's part number shows on the Mods tab, leads the description column of the service
+  report, is the last column of the mods CSV, and the mod form has a Part number box. Bundles schema 47
+  (MAX_KNOWN 47).
 - **Service report export options** (parity with the Garage app's seller report): the Service tab
   and the dashboard now open `GET /g/<gid>/vehicles/{id}/report`, the app's "Seller Report
   Generator" without JavaScript: summary preview, the four "Included sections" switches with the
