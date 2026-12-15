@@ -54,7 +54,7 @@
       "Main.kt watchImportFolder (polls GARAGE_IMPORT_DIR every 30 s, ingests once stable)"
     ],
     "garage_data": [
-      "src/main/kotlin/com/fearmikey/garageserver/GarageData.kt (read-only snapshot access, column-tolerant across schema 30+, attachments JSON or legacy receiptUri, economy calc: GarageData.economy is the only MPG calculation and honors fuel_records.missedFuelUp (v45; the segment ending at a marked record is dropped, a marked full tank is the next baseline; segments across an odometer gap (isOdometerGap = app FuelEconomyCalculator: > 1,000 mi and > 3x the median of the other segments <= 1,000 mi, all others when none, 2,500 mi with no other segment) are dropped the same way); likelyMissed = high-side isUnusual hint)"
+      "src/main/kotlin/com/fearmikey/garageserver/GarageData.kt (read-only snapshot access, FuelRecord.notes = fuel_records.notes (v46, plain text, shown under the date on the fuel tab with .fuel-notes pre-line; /info feature fuelNotes), column-tolerant across schema 30+, attachments JSON or legacy receiptUri, economy calc: GarageData.economy is the only MPG calculation and honors fuel_records.missedFuelUp (v45; the segment ending at a marked record is dropped, a marked full tank is the next baseline; segments across an odometer gap (isOdometerGap = app FuelEconomyCalculator: > 1,000 mi and > 3x the median of the other segments <= 1,000 mi, all others when none, 2,500 mi with no other segment) are dropped the same way); likelyMissed = high-side isUnusual hint)"
     ],
     "display": [
       "src/main/kotlin/com/fearmikey/garageserver/Units.kt (miles/US gal storage -> imperial or metric display, money as currency symbol + amount, dates in the chosen format and zone, prefs = DisplayPrefs from settings)",
@@ -179,7 +179,7 @@
     "images": "src/test/kotlin/com/fearmikey/garageserver/ImageVariantsTest.kt (resize math, width allowlist, EXIF orientation parse + all 8 orientations end to end, metadata stripped, PNG alpha, non-image/corrupt -> null, cache hit/miss + concurrent single write + no temp files, corrupt tried once, sweep + LRU cap, ETag/304/Cache-Control, route class viewer, login redirect, corrupt JPEG served as original, page markup srcset/sizes/lazy/versioned links)",
     "report_export": "src/test/kotlin/com/fearmikey/garageserver/ReportExportTest.kt (recall list sources and saved-state merge, option defaults/legacy query/form/All buttons, query round trip, preview wording, all 16 option combinations: sections present and in the app order, recall statuses + verified/unverified banner rule, photo shrink and single XObject, options page + PDF end to end with NHTSA off (0 requests) and on (cached), auth)"
   },
-  "schema": "schema/<version>.json copied from Vectura Garage app/schemas (38-45; 42 adds custom_tasks, 43 recurring_costs, 44 is data only, 45 fuel_records.missedFuelUp)",
+  "schema": "schema/<version>.json copied from Vectura Garage app/schemas (38-46; 42 adds custom_tasks, 43 recurring_costs, 44 is data only, 45 fuel_records.missedFuelUp, 46 fuel_records.notes)",
   "packaging": {
     "Dockerfile": "multi-stage JDK 21 build -> temurin 21 JRE, uid 10001 by default (any uid that can write /data works; TrueNAS uses 568), /data volume, sqlite tmpdir /data/tmp, HEALTHCHECK curl /healthz on $GARAGE_PORT",
     "docker-compose.yml": "sample: read_only, no-new-privileges, ./data:/data, optional /import",

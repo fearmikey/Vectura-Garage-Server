@@ -329,6 +329,7 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
             EditField("gallons", "Fuel", FieldKind.VOLUME, required = true), money("totalCost", "Total cost", required = true),
             bool("isFullTank", "Filled the tank", defaultOn = true), bool("missedFuelUp", "Missed a fill-up before this one"), select("fuelGrade", "Grade", FUEL_GRADES, required = false),
+            long("notes", "Notes"),
         ),
         tab = "fuel",
     ),

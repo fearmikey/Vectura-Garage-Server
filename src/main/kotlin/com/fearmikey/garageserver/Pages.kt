@@ -763,6 +763,7 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                             +units.date(r.dateMs)
                             if (!r.fullTank) span("tag warn") { +"Partial" }
                             if (r.missedFuelUp) span("tag") { attributes["title"] = "A fill-up before this one wasn't logged, so this tank has no economy."; +"Missed fill-up" }
+                            if (r.notes.isNotEmpty()) div("muted small fuel-notes") { +r.notes }
                         }
                         td("hide-sm") { +units.distance(r.miles) }
                         td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }

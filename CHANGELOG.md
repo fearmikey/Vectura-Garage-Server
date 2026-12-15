@@ -35,6 +35,9 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   the trend charts, and it starts the next segment when it filled the tank. The fuel tab shows a
   "Missed fill-up" badge, and an unusually high value gets a one-tap **Mark as missed fill-up**
   (synced vehicles). The fuel form has the checkbox too. Bundles schema 45 (MAX_KNOWN 45).
+- **Fill-up notes** (Garage DB v46, `fuel_records.notes`; `/info` feature `fuelNotes`; Vectura Garage
+  issue #103). Notes written on a fill-up in the app show under its date on the fuel tab (line breaks
+  kept, text escaped), and the fuel form has a Notes box. Bundles schema 46 (MAX_KNOWN 46).
 - **Service report export options** (parity with the Garage app's seller report): the Service tab
   and the dashboard now open `GET /g/<gid>/vehicles/{id}/report`, the app's "Seller Report
   Generator" without JavaScript: summary preview, the four "Included sections" switches with the
