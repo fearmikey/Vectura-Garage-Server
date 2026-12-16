@@ -766,7 +766,7 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                             if (r.notes.isNotEmpty()) div("muted small fuel-notes") { +r.notes }
                         }
                         td("hide-sm") { +units.distance(r.miles) }
-                        td { +units.volume(r.gallons); r.grade?.let { span("tag") { +it } } }
+                        td { +units.volume(r.gallons); r.grade?.let { span("tag") { +fuelGradeLabel(it) } } }
                         td("num") { +units.money(r.totalCost) }
                         td("num muted hide-sm") { +units.pricePerVolume(r.totalCost, r.gallons) }
                         td("num") {
