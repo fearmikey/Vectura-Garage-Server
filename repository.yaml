@@ -1,0 +1,5 @@
+# Home Assistant add-on repository: add https://github.com/fearmikey/Vectura-Garage-Server under
+# Settings › Add-ons › Add-on Store › ⋮ › Repositories. The add-on is in packaging/homeassistant/.
+name: Vectura Garage Server
+url: https://github.com/fearmikey/Vectura-Garage-Server
+maintainer: fearmikey

@@ -1,0 +1,97 @@
+# Lints the Home Assistant add-on in packaging/homeassistant/ and runs it the way the Supervisor does
+# (root-owned /data with options.json). Nothing is pushed anywhere.
+name: Home Assistant add-on
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homeassistant-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint + version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: frenck/action-addon-linter@v2
+        with:
+          path: packaging/homeassistant/garage-server
+      - name: Add-on version equals the server version
+        run: |
+          server=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)
+          addon=$(sed -n 's/^version: "\(.*\)"$/\1/p' packaging/homeassistant/garage-server/config.yaml)
+          echo "server=$server addon=$addon"
+          [ -n "$server" ] && [ "$server" = "$addon" ] || {
+            echo "::error::config.yaml version ($addon) must equal build.gradle.kts ($server): run packaging/homeassistant/set-version.sh"
+            exit 1
+          }
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            [ "${GITHUB_REF_NAME#v}" = "$addon" ] || { echo "::error::tag $GITHUB_REF_NAME != add-on $addon"; exit 1; }
+          fi
+
+  run:
+    name: Run like the Supervisor
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build the server image from this commit under the tag the add-on asks for, so the add-on
+      # build uses it instead of pulling the published one.
+      - name: Build server image and add-on
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' packaging/homeassistant/garage-server/config.yaml)
+          docker build -t "ghcr.io/fearmikey/garage-server:${version}" .
+          docker build --pull=false --build-arg BUILD_VERSION="${version}" --build-arg BUILD_ARCH=amd64 \
+            -t garage-server-addon packaging/homeassistant/garage-server
+
+      - name: Root-owned /data with options.json
+        run: |
+          data=$(mktemp -d)
+          sudo chown root:root "$data"
+          echo '{"base_url": "http://homeassistant.local:8080/", "secure_cookies": false}' | sudo tee "$data/options.json"
+          echo "DATA=$data" >> "$GITHUB_ENV"
+
+      - name: Start, health, user, ownership, setup link
+        run: |
+          wait_healthy() {
+            for i in $(seq 1 60); do
+              status=$(docker inspect -f '{{.State.Health.Status}}' gsha)
+              [ "$status" = healthy ] && break
+              [ "$(docker inspect -f '{{.State.Running}}' gsha)" = true ] || break
+              sleep 2
+            done
+            docker logs gsha
+            echo "Health: $status"
+            [ "$status" = healthy ]
+          }
+          # Like the Supervisor: TZ set, /data bind-mounted, the add-on port published.
+          docker run -d --name gsha -e TZ=America/Chicago -v "$DATA:/data" -p 8080:8080 garage-server-addon
+          wait_healthy
+          curl -fsS http://127.0.0.1:8080/healthz
+          docker logs gsha 2>&1 | grep -F "Finish setup at: http://homeassistant.local:8080/setup?token="
+          # PID 1 (init: false) is the server's JVM, running as 10001:10001.
+          docker exec gsha sh -c 'cat /proc/1/comm; grep -E "^(Uid|Gid):" /proc/1/status'
+          [ "$(docker exec gsha cat /proc/1/comm)" = java ]
+          docker exec gsha grep -qE '^Uid:\s+10001\s+10001\s+10001\s+10001$' /proc/1/status
+          docker exec gsha grep -qE '^Gid:\s+10001\s+10001\s+10001\s+10001$' /proc/1/status
+          echo "Files in /data:"; sudo ls -lnR "$DATA" | head -40
+          [ -z "$(sudo find "$DATA" -mindepth 1 ! -name options.json \( ! -uid 10001 -o ! -gid 10001 \))" ]
+          # Restart (options rewritten by the Supervisor as root) must come back healthy too.
+          docker stop gsha
+          echo '{"base_url": "", "secure_cookies": true}' | sudo tee "$DATA/options.json"
+          docker start gsha
+          wait_healthy
+          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep '^GARAGE_' | sort
+          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx 'GARAGE_SECURE_COOKIES=true'
+          docker rm -f gsha

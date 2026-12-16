@@ -1,0 +1,29 @@
+# Home Assistant add-on. It wraps the regular image (ghcr.io/fearmikey/garage-server:<version>, see
+# Dockerfile); `version` must equal `version` in build.gradle.kts (the Home Assistant workflow checks it).
+name: Vectura Garage Server
+version: "1.0.0"
+slug: garage_server
+description: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
+url: https://github.com/fearmikey/Vectura-Garage-Server
+arch:
+  - amd64
+  - aarch64
+init: false
+# SQLite databases: stop the add-on while Home Assistant backs it up so the copy is consistent.
+backup: cold
+backup_exclude:
+  - "tmp/*"
+  - "garages/*/tmp/*"
+  - "garages/*/cache/*"
+ports:
+  8080/tcp: 8080
+ports_description:
+  8080/tcp: Web interface, WebDAV and sync for the phone
+webui: "http://[HOST]:[PORT:8080]/"
+# Health: the image's HEALTHCHECK on /healthz, which the Supervisor's watchdog uses.
+options:
+  base_url: ""
+  secure_cookies: false
+schema:
+  base_url: str?
+  secure_cookies: bool

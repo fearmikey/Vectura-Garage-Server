@@ -11,6 +11,7 @@ submitting, they change.
 | ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready once the image is public |
 | Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready once the image is public (plus digest) |
 | Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: new apps go to community stores first, and setup must work without the logs |
+| Home Assistant add-on | [`homeassistant/`](homeassistant/) + `repository.yaml` at the repo root | this repo (users add its URL) | none | Live once merged; bump its version with each release, see [`homeassistant/README.md`](homeassistant/README.md) |
 
 ## Before any store
 
