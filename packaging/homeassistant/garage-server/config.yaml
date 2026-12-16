@@ -9,8 +9,6 @@ arch:
   - amd64
   - aarch64
 init: false
-startup: application
-boot: auto
 # SQLite databases: stop the add-on while Home Assistant backs it up so the copy is consistent.
 backup: cold
 backup_exclude:
@@ -22,7 +20,7 @@ ports:
 ports_description:
   8080/tcp: Web interface, WebDAV and sync for the phone
 webui: "http://[HOST]:[PORT:8080]/"
-watchdog: "http://[HOST]:[PORT:8080]/healthz"
+# Health: the image's HEALTHCHECK on /healthz, which the Supervisor's watchdog uses.
 options:
   base_url: ""
   secure_cookies: false

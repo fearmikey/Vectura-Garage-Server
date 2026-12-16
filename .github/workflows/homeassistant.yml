@@ -80,8 +80,11 @@ jobs:
           wait_healthy
           curl -fsS http://127.0.0.1:8080/healthz
           docker logs gsha 2>&1 | grep -F "Finish setup at: http://homeassistant.local:8080/setup?token="
-          docker top gsha -eo uid,args
-          [ -z "$(docker top gsha -eo uid,args | awk 'NR>1 && /java/ && $1 != 10001')" ]
+          # PID 1 (init: false) is the server's JVM, running as 10001:10001.
+          docker exec gsha sh -c 'cat /proc/1/comm; grep -E "^(Uid|Gid):" /proc/1/status'
+          [ "$(docker exec gsha cat /proc/1/comm)" = java ]
+          docker exec gsha grep -qE '^Uid:\s+10001\s+10001\s+10001\s+10001$' /proc/1/status
+          docker exec gsha grep -qE '^Gid:\s+10001\s+10001\s+10001\s+10001$' /proc/1/status
           echo "Files in /data:"; sudo ls -lnR "$DATA" | head -40
           [ -z "$(sudo find "$DATA" -mindepth 1 ! -name options.json \( ! -uid 10001 -o ! -gid 10001 \))" ]
           # Restart (options rewritten by the Supervisor as root) must come back healthy too.
