@@ -264,6 +264,9 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Fuel grades:** the fuel tab showed the stored name of a preset grade (`PREMIUM`, `MIDGRADE`)
+  instead of its label; it now shows Premium, Mid-grade and so on, also for grades imported as text
+  in another letter case. The fill-up form offers E85 like the app does.
 - **Version shown:** the page footer and the sync API's `serverVersion` said 0.2.0 on the 1.0.0
   image. The version now comes from `version` in `build.gradle.kts` (set to 1.0.0), so it can't fall
   behind a release again; a test keeps it equal to the TrueNAS `app_version` (#43).

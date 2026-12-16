@@ -284,7 +284,20 @@ private val MOD_CATEGORY_CHOICES = listOf(
     "INTERIOR" to "Interior & Comfort", "LIGHTING" to "Lighting", "WHEELS_TIRES" to "Wheels & Tires",
     "AUDIO_ELECTRICAL" to "Audio & Electrical", "EXHAUST" to "Exhaust", "OTHER" to "Other",
 )
-private val FUEL_GRADES = listOf("" to "Not set", "REGULAR" to "Regular", "MIDGRADE" to "Mid-grade", "PREMIUM" to "Premium", "DIESEL" to "Diesel")
+/** The app's preset fuel grades (FuelGrade): stored name to label. Anything else is the user's own text. */
+internal val FUEL_GRADE_PRESETS = listOf("REGULAR" to "Regular", "MIDGRADE" to "Mid-grade", "PREMIUM" to "Premium", "DIESEL" to "Diesel", "E85" to "E85")
+
+private val FUEL_GRADES = listOf("" to "Not set") + FUEL_GRADE_PRESETS
+
+/**
+ * Label for a stored fuel grade: the preset's label for its name ("PREMIUM" -> "Premium"), also when it
+ * was stored as the label or in another letter case (CSV imports); custom text is shown as it is.
+ */
+internal fun fuelGradeLabel(stored: String): String {
+    val v = stored.trim()
+    return FUEL_GRADE_PRESETS.firstOrNull { (name, label) -> name.equals(v, ignoreCase = true) || label.equals(v, ignoreCase = true) }?.second ?: v
+}
+
 private val CHARGER_SPEEDS = listOf("LEVEL_2" to "Level 2 (240V)", "LEVEL_1" to "Level 1 (120V)", "DC_FAST" to "DC Fast Charging")
 private val CHARGER_VENDOR_TYPES = listOf("HOME" to "Home", "PUBLIC" to "Public")
 private val TRIP_CATEGORIES = listOf("BUSINESS" to "Business", "PERSONAL" to "Personal", "COMMUTE" to "Commute", "MEDICAL" to "Medical", "CHARITY" to "Charity", "OTHER" to "Other")
