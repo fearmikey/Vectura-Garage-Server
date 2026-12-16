@@ -193,7 +193,8 @@
     "stores": "packaging/STORES.md (per-store submission steps for the owner and what the agent may do: TrueNAS, Unraid CA, ZimaOS/CasaOS, Umbrel; server follow-ups; per-release upkeep)",
     "unraid": "packaging/unraid (garage-server.xml Community Applications template v2: ghcr :latest, port 30659->8080, /data -> /mnt/user/appdata/garage-server, --user 99:100 --read-only; ca_profile.xml; README with the any-uid check and the support thread draft)",
     "casaos": "packaging/casaos/GarageServer/docker-compose.yml (Apps/GarageServer for IceWhaleTech/CasaOS-AppStore: x-casaos metadata, $PUID:$PGID, port 30659 with GARAGE_PORT=30659, init container chowns /data; assets copied from packaging/truenas/assets at submission)",
-    "umbrel": "packaging/umbrel (community app store: umbrel-app-store.yml id fearmikey, fearmikey-garage-server/ umbrel-app.yml + docker-compose.yml with app_proxy port 30659, auth whitelist /dav and /api/sync, user 1000:1000)"
+    "umbrel": "packaging/umbrel (community app store: umbrel-app-store.yml id fearmikey, fearmikey-garage-server/ umbrel-app.yml + docker-compose.yml with app_proxy port 30659, auth whitelist /dav and /api/sync, user 1000:1000)",
+    "homeassistant": "repository.yaml (repo root = Home Assistant add-on repository) + packaging/homeassistant/garage-server (add-on: config.yaml slug garage_server, version = build.gradle.kts version (packaging/homeassistant/set-version.sh), amd64/aarch64, port 8080, options base_url/secure_cookies, backup cold; Dockerfile FROM ghcr.io/fearmikey/garage-server:${BUILD_VERSION} built by the Supervisor, run.sh chowns the root-owned /data to 10001, maps options.json to GARAGE_BASE_URL/GARAGE_SECURE_COOKIES, setpriv to 10001; DOCS.md, README.md, translations/en.yaml, icon/logo); .github/workflows/homeassistant.yml lints it (frenck/action-addon-linter), checks the version, and runs it like the Supervisor; no Ingress"
   },
   "docs": [
     "README.md",

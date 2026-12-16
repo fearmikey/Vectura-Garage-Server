@@ -86,6 +86,7 @@ Any of these, and you can use several:
 | Unraid | [Installing on Unraid](#installing-on-unraid); a Community Applications listing is planned |
 | ZimaOS / CasaOS | [Installing on ZimaOS or CasaOS](#installing-on-zimaos-or-casaos); an App Store listing is planned |
 | Umbrel | [Installing on Umbrel](#installing-on-umbrel); a community app store is planned |
+| Home Assistant OS / Supervised | [Installing as a Home Assistant add-on](#installing-as-a-home-assistant-add-on) |
 
 The image (`ghcr.io/fearmikey/garage-server`) is multi-arch (amd64, arm64). Store packages and how they
 get submitted: [`packaging/STORES.md`](packaging/STORES.md).
@@ -195,6 +196,19 @@ there. It opens at `http://umbrel.local:30659` behind your Umbrel login, and the
 app's logs (**Settings › Troubleshoot**). The phone's WebDAV and sync paths skip the Umbrel login and
 use an app password instead.
 
+## Installing as a Home Assistant add-on
+
+This repository is also a Home Assistant add-on repository (Home Assistant OS or Supervised):
+
+1. **Settings › Add-ons › Add-on Store › ⋮ › Repositories**, add
+   `https://github.com/fearmikey/Vectura-Garage-Server`.
+2. Install **Vectura Garage Server**, set **Base URL** on the **Configuration** tab (e.g.
+   `http://homeassistant.local:8080`), start it and follow the setup link in the **Log** tab.
+
+It listens on port 8080 (changeable under **Network**) with its own login, not in the Home Assistant
+sidebar, and its data is part of Home Assistant backups. Each add-on version runs the server release
+with the same number. Details: [`packaging/homeassistant/garage-server/DOCS.md`](packaging/homeassistant/garage-server/DOCS.md).
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -209,8 +223,8 @@ use an app password instead.
 | `GARAGE_DATA_DIR` | `/data` | Where everything is stored (`server.db`, `sync.db`, `snapshots/`, `blobs/`, `tmp/`). The only folder the server writes to. |
 | `TZ` | system | Default time zone for dates (Settings › Server can override it). |
 
-These names and the `/data` and `/import` paths stay stable: the TrueNAS, Unraid, ZimaOS/CasaOS and
-Umbrel packages set them.
+These names and the `/data` and `/import` paths stay stable: the TrueNAS, Unraid, ZimaOS/CasaOS,
+Umbrel and Home Assistant packages set them.
 
 ## Security
 

@@ -1,0 +1,14 @@
+configuration:
+  base_url:
+    name: Base URL
+    description: >-
+      The address you open the add-on at, e.g. http://homeassistant.local:8080 or
+      https://garage.example.com behind a reverse proxy. Used in the setup link, the phone's
+      "Scan to connect" code and the WebDAV address shown in the UI. Leave empty to use the
+      address the page was opened with.
+  secure_cookies:
+    name: Secure cookies
+    description: >-
+      Turn on when the add-on is reached only over HTTPS (through a reverse proxy).
+network:
+  8080/tcp: Web interface, WebDAV and sync for the phone
