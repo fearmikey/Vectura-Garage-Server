@@ -6,7 +6,7 @@ plugins {
 group = "com.fearmikey.garageserver"
 // The one place the server version lives: shown in the page footer and sent as serverVersion by
 // /api/sync/v1/info (written to version.properties below). Keep it equal to the release tag.
-version = "1.0.0"
+version = "1.1.0"
 
 repositories {
     mavenCentral()

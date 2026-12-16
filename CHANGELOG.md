@@ -6,10 +6,33 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
 ### Added
 
 - **Home Assistant add-on** ([#49](https://github.com/fearmikey/Vectura-Garage-Server/issues/49)): add this repository's URL under Settings › Add-ons › Add-on Store › Repositories and install Vectura Garage Server like any add-on (amd64 and aarch64). It runs the same image (`ghcr.io/fearmikey/garage-server`, the add-on version picks the server release), on port 8080 with the server's own login, with Base URL and Secure cookies options, Home Assistant's time zone, and its data in Home Assistant backups (taken with the add-on stopped). Files: `repository.yaml`, `packaging/homeassistant/`; the add-on version must equal the server version (`packaging/homeassistant/set-version.sh`, checked by the new Home Assistant add-on workflow). No Ingress yet.
 - **Supplies used on service records** ([#46](https://github.com/fearmikey/Vectura-Garage-Server/issues/46)): the service record form (add and edit) lists the vehicle's supplies with a quantity box each. Saving takes that many out of stock (never below 0; a notice says when there wasn't enough) as a normal supply edit that phones get on their next sync, and adds a "Used: 1x Oil filter kit (PN 123)" line per supply to the record's notes, all in one transaction. Stock isn't restored when the record is edited or deleted, and the picker starts at 0 each time, so nothing is counted twice.
+- **Fill-up notes** (Garage DB v46, `fuel_records.notes`; `/info` feature `fuelNotes`; Vectura Garage
+  issue #103). Notes written on a fill-up in the app show under its date on the fuel tab (line breaks
+  kept, text escaped), and the fuel form has a Notes box. Bundles schema 46 (MAX_KNOWN 46).
+- **Mod part numbers** (Garage DB v47, `modification_records.partNumber`; `/info` feature `modPartNumber`;
+  issue #45). A mod's part number shows on the Mods tab, leads the description column of the service
+  report, is the last column of the mods CSV, and the mod form has a Part number box. Bundles schema 47
+  (MAX_KNOWN 47).
+
+### Fixed
+
+- **Fuel grades:** the fuel tab showed the stored name of a preset grade (`PREMIUM`, `MIDGRADE`)
+  instead of its label; it now shows Premium, Mid-grade and so on, also for grades imported as text
+  in another letter case. The fill-up form offers E85 like the app does.
+- **Version shown:** the page footer and the sync API's `serverVersion` said 0.2.0 on the 1.0.0
+  image. The version now comes from `version` in `build.gradle.kts`, so it can't fall
+  behind a release again; a test keeps it equal to the TrueNAS `app_version` (#43).
+
+## [1.0.0] - 2026-12-13
+
+### Added
+
 - **Scan to connect** (Vectura Garage): a QR code that Vectura Garage scans (Settings › Data, Backup & Sync › Vectura Garage Server sync › Scan to connect) to fill in the server address, username and a new app password in one step. It appears right after first-run setup ("Connect your phone", with "Skip, I'll do this later") and in the new **Settings › Connect a phone** page (**Create QR code**). Each code creates its own app password (revocable under app passwords) and is shown only once (`Cache-Control: no-store`). On the phone itself, "Open in Vectura Garage" does the same. The code uses `GARAGE_BASE_URL`, else the address the page was opened with (reverse-proxy headers count), prints the encoded address and warns when it is `localhost`. Link format: `docs/SYNC-DESIGN.md` section 12.1. The WebDAV address on Backups now also honors `X-Forwarded-Proto`/`-Host` behind a reverse proxy.
 - **Dark by default:** the web pages start in dark mode while no theme has been chosen. A theme picked in Settings › Appearance or changed on a phone still syncs and wins; a phone's never-changed "System" theme no longer switches the server to System on its first settings sync.
 - **Get the app** (Vectura Garage): until a phone is paired with the garage (no sync device and no used app password), the dashboard shows a "Get the Vectura Garage app" card with a QR code for its F-Droid page (drawn by the server, nothing is fetched) and links to F-Droid and the GitHub APK. Every page's footer links to the Android app, **Report an issue** (GitHub issues) and **Buy me a coffee**.
@@ -37,13 +60,6 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   the trend charts, and it starts the next segment when it filled the tank. The fuel tab shows a
   "Missed fill-up" badge, and an unusually high value gets a one-tap **Mark as missed fill-up**
   (synced vehicles). The fuel form has the checkbox too. Bundles schema 45 (MAX_KNOWN 45).
-- **Fill-up notes** (Garage DB v46, `fuel_records.notes`; `/info` feature `fuelNotes`; Vectura Garage
-  issue #103). Notes written on a fill-up in the app show under its date on the fuel tab (line breaks
-  kept, text escaped), and the fuel form has a Notes box. Bundles schema 46 (MAX_KNOWN 46).
-- **Mod part numbers** (Garage DB v47, `modification_records.partNumber`; `/info` feature `modPartNumber`;
-  issue #45). A mod's part number shows on the Mods tab, leads the description column of the service
-  report, is the last column of the mods CSV, and the mod form has a Part number box. Bundles schema 47
-  (MAX_KNOWN 47).
 - **Service report export options** (parity with the Garage app's seller report): the Service tab
   and the dashboard now open `GET /g/<gid>/vehicles/{id}/report`, the app's "Seller Report
   Generator" without JavaScript: summary preview, the four "Included sections" switches with the
@@ -264,12 +280,6 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
-- **Fuel grades:** the fuel tab showed the stored name of a preset grade (`PREMIUM`, `MIDGRADE`)
-  instead of its label; it now shows Premium, Mid-grade and so on, also for grades imported as text
-  in another letter case. The fill-up form offers E85 like the app does.
-- **Version shown:** the page footer and the sync API's `serverVersion` said 0.2.0 on the 1.0.0
-  image. The version now comes from `version` in `build.gradle.kts` (set to 1.0.0), so it can't fall
-  behind a release again; a test keeps it equal to the TrueNAS `app_version` (#43).
 - **Vectura Garage 1.6.1 fixes on the web:**
   - Switching Settings › Units between miles and kilometers now converts the mileage reimbursement
     rate in the same save (0.725 per mile becomes 0.4505 per km, 4 decimals, and back), so phones no
