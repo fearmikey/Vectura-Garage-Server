@@ -92,6 +92,6 @@ jobs:
           echo '{"base_url": "", "secure_cookies": true}' | sudo tee "$DATA/options.json"
           docker start gsha
           wait_healthy
-          docker exec gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep '^GARAGE_' | sort
-          docker exec gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx 'GARAGE_SECURE_COOKIES=true'
+          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep '^GARAGE_' | sort
+          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx 'GARAGE_SECURE_COOKIES=true'
           docker rm -f gsha
