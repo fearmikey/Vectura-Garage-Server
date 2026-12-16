@@ -29,6 +29,8 @@ No telemetry and no outbound connections unless you turn on notifications or NHT
   <Screenshot>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png</Screenshot>
   <License>MIT</License>
   <Changes>
+### 1.1.0
+- Fill-up notes and mod part numbers (Vectura Garage 1.7.0), supplies used on service records, fuel grade labels.
 ### 1.0.0
 - First release in Community Applications.
   </Changes>
