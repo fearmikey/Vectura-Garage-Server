@@ -12,6 +12,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 - **Erase all data in a garage** ([#57](https://github.com/fearmikey/Vectura-Garage-Server/issues/57)): a Danger zone at the bottom of the Backups page lets the garage owner delete every backup, the backup history, synced records, photos and files, and the activity list, after typing the garage name to confirm. The garage, its members and roles, and its settings stay. Every app password for the garage is revoked (for all members), so phones syncing with it are disconnected and must be paired again with Connect a phone.
 - **Single sign-on (OpenID Connect)** for the web pages, off by default: add Authentik, Keycloak, Authelia, Pocket ID or another OIDC provider under Settings › Server › Single sign-on (several allowed), or one with the `GARAGE_OIDC_*` variables. The sign-in page gets "Sign in with ..." buttons. Existing accounts link their provider account under Settings › Sign-in & security (accounts are never matched by email or username); optionally the first sign-in of someone new creates a member account, and members of an admin group become admins. An optional **SSO only** switch hides the password form; `garage-server sso-only off` and reset links are the way back in. Phones keep using app passwords, so Connect a phone, sync and WebDAV work as before. Single sign-on skips this server's two-step sign-in (the provider does MFA). Setup guide: `docs/OIDC.md`.
 - `garage-server reset-password <username>` makes a reset link for a given account (without a username it still picks the first account).
+- Garage driver's license (#54): save your license once on the dashboard (server only, not synced to
+  phones); its expiration shows in Coming up and reminders as "Driver's license (garage)". The Add
+  vehicle form has a "Use my driver's license" box that copies it into the new vehicle, and a
+  vehicle's Driver's license card has a Clear button. Existing vehicles are not changed.
 
 ## [1.1.0] - 2026-12-16
 

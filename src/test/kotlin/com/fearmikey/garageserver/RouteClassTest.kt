@@ -60,7 +60,7 @@ class RouteClassTest {
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/backup") || route.startsWith("/g/{gid}/erase") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
-                route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
+                route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") || route.startsWith("/g/{gid}/license") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
             }
         }
     }
@@ -111,6 +111,9 @@ class RouteClassTest {
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(bert.get("/g/$h/status").bodyAsText())!!.groupValues[1]
         assertEquals(HttpStatusCode.Forbidden, bert.submitForm("/g/$h/sync/edit/vehicle_notes/new", parameters { append("csrf", csrf); append("vehicle", "v1"); append("title", "x") }).status)
         assertEquals(HttpStatusCode.Forbidden, bert.submitForm("/g/$h/app-passwords", parameters { append("csrf", csrf) }).status)
+        assertEquals(HttpStatusCode.Forbidden, bert.get("/g/$h/license").status)
+        assertEquals(HttpStatusCode.Forbidden, bert.submitForm("/g/$h/license", parameters { append("csrf", csrf); append("number", "x") }).status)
+        assertEquals(HttpStatusCode.NotFound, carl.get("/g/$h/license").status)
         assertEquals(HttpStatusCode.NotFound, bert.submitForm("/g/$h/snapshots/1/activate", parameters { append("csrf", csrf) }).status)
         assertEquals(HttpStatusCode.NotFound, bert.submitForm("/g/$h/sync/devices/x/forget", parameters { append("csrf", csrf) }).status)
         // Admin pages: 404 for others.
