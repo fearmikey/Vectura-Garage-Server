@@ -35,12 +35,12 @@ private fun Map<String, Any?>.long(c: String): Long? = (this[c] as? Number)?.toL
 private fun Map<String, Any?>.date(c: String): Long? = long(c)?.takeIf { it > 0 }
 
 /** A date shown in a facts grid, with its status (expired / expiring soon / ok). */
-private data class DateFact(val text: String, val status: String) {
+internal data class DateFact(val text: String, val status: String) {
     override fun toString() = text
 }
 
 /** A label/value grid that skips empty values; nothing is rendered when all are empty. Values are text or a [DateFact]. */
-private fun FlowContent.facts(items: List<Pair<String, Any?>>) {
+internal fun FlowContent.facts(items: List<Pair<String, Any?>>) {
     val shown = items.filter { !it.second?.toString().isNullOrBlank() }
     if (shown.isEmpty()) return
     div("facts") {
@@ -70,7 +70,7 @@ private fun FlowContent.imageStrip(files: List<String?>) {
 }
 
 /** An expiration date, flagged with the document window from Settings › Reminders. */
-private fun dateFact(label: String, ms: Long?, units: Units): Pair<String, Any?> =
+internal fun dateFact(label: String, ms: Long?, units: Units): Pair<String, Any?> =
     label to ms?.let { DateFact("${units.date(it)} (${dateWord(it, units.zone)})", dateClass(it, units.prefs.documentDays)) }
 
 // ---------------------------------------------------------------- Schedule
@@ -348,11 +348,16 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
     if (ed != null) div("tab-actions") {
         oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents"); addButton(ed, RecurringCosts.ENTITY)
     }
-    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null, entity: String = "custom_documents") {
+    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null, entity: String = "custom_documents", clearHref: String? = null) {
         if (editId == null && items.all { it.second?.toString().isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
         any = true
         section("card doc") {
-            div("card-head") { h2 { icon(iconName); +" $title" }; if (editId != null) rowEditButtons(ed, entity, editId, title) }
+            div("card-head") {
+                h2 { icon(iconName); +" $title" }
+                if (editId != null) rowEditButtons(ed, entity, editId, title)
+                // Driver's license: empty its fields only (issue #54).
+                clearHref?.let { a(it, classes = "btn text sm danger") { attributes["aria-label"] = "Clear $title"; icon("trash", "icon sm"); +"Clear" } }
+            }
             facts(items)
             imageStrip(images)
         }
@@ -386,7 +391,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
             group("Driver's license", "phone", listOf(
                 "Number" to r.str("driversLicenseNumber"), "State" to r.str("driversLicenseState"),
                 dateFact("Expires", r.date("driversLicenseExpiration"), units), "Notes" to r.str("driversLicenseNotes"),
-            ))
+            ), clearHref = ed?.clearLicense())
         }
         for (c in custom) group(c.str("title") ?: "Document", "file", listOf(
             "Reference" to c.str("referenceNumber"), dateFact("Expires", c.date("expiration"), units),

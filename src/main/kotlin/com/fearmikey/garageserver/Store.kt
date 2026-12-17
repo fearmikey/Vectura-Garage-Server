@@ -42,6 +42,11 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
             )
             // The garage's own short change list for members (section 6.3).
             st.executeUpdate("CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, user_id INTEGER, action TEXT NOT NULL, detail TEXT)")
+            // The garage's own driver's license (issue #54): server-only, never synced to phones.
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS drivers_license(id INTEGER PRIMARY KEY CHECK(id=1), number TEXT, state TEXT, " +
+                    "expiration INTEGER, notes TEXT, updated_at INTEGER NOT NULL)",
+            )
         }
     }
 
@@ -109,6 +114,34 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
             conn.rollback(); throw e
         } finally {
             conn.autoCommit = true
+        }
+    }
+
+    // The garage's driver's license (GarageLicense.kt)
+
+    @Synchronized
+    fun driversLicense(): GarageLicense? = conn.createStatement().use { st ->
+        st.executeQuery("SELECT number,state,expiration,notes,updated_at FROM drivers_license WHERE id=1").use { rs ->
+            if (!rs.next()) return@use null
+            GarageLicense(rs.getString(1).orEmpty(), rs.getString(2).orEmpty(), rs.getLong(3).takeIf { !rs.wasNull() && it > 0 }, rs.getString(4).orEmpty(), rs.getLong(5))
+                .takeIf { !it.isEmpty }
+        }
+    }
+
+    /** Saves the garage's driver's license; an empty one (or null) removes it. */
+    @Synchronized
+    fun putDriversLicense(l: GarageLicense?) {
+        if (l == null || l.isEmpty) {
+            conn.createStatement().use { it.executeUpdate("DELETE FROM drivers_license") }
+            return
+        }
+        conn.prepareStatement(
+            "INSERT INTO drivers_license(id,number,state,expiration,notes,updated_at) VALUES(1,?,?,?,?,?) " +
+                "ON CONFLICT(id) DO UPDATE SET number=excluded.number, state=excluded.state, expiration=excluded.expiration, notes=excluded.notes, updated_at=excluded.updated_at",
+        ).use {
+            it.setString(1, l.number); it.setString(2, l.state)
+            if (l.expirationMs == null) it.setNull(3, java.sql.Types.INTEGER) else it.setLong(3, l.expirationMs)
+            it.setString(4, l.notes); it.setLong(5, l.updatedAt); it.executeUpdate()
         }
     }
 

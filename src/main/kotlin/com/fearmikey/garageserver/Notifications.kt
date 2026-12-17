@@ -26,6 +26,8 @@ class NotificationService(
     private val mailer: (SmtpSettings) -> Mailer = { Mailer(it) },
     /** The garage whose items are checked; links in messages point into it (`/g/<id>/...`). */
     private val garageId: Long? = null,
+    /** The garage's driver's license (GarageLicense.kt), reminded like a vehicle document. */
+    private val license: () -> GarageLicense? = { null },
 ) {
     private val log = LoggerFactory.getLogger(NotificationService::class.java)
 
@@ -148,7 +150,7 @@ class NotificationService(
         val channels = activeChannels()
         if (channels.isEmpty()) return CheckResult(0, 0, "No channel is on.")
         val u = units()
-        val alerts = data()?.use { Alerts.build(it, u, now, garageId) } ?: return CheckResult(0, 0, "No Vectura Garage data yet.")
+        val alerts = data()?.use { Alerts.build(it, u, now, garageId, runCatching { license() }.getOrNull()) } ?: return CheckResult(0, 0, "No Vectura Garage data yet.")
         val notified = notes.notified()
         val current = alerts.associate { it.key to it.status.wire }
         val fresh = fresh(alerts, notified)

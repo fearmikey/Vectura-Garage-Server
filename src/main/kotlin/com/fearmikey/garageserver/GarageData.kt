@@ -81,7 +81,12 @@ data class ChargingRecord(
     val vendor: String?,
 )
 
-data class Expiration(val label: String, val dateMs: Long)
+data class Expiration(
+    val label: String,
+    val dateMs: Long,
+    /** The document's number where one identifies it (a driver's license), to spot copies of the garage license. */
+    val ref: String? = null,
+)
 
 /**
  * One fill-up's economy: miles per US gallon since the previous full tank, plus the distance,
@@ -206,7 +211,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 r.long("emissionsExpiration")?.let { Expiration("Emissions", it) },
                 r.long("inspectionStickerExpiration")?.let { Expiration("Inspection sticker", it) },
                 r.long("tollPassParkingExpiration")?.let { Expiration("Toll pass / parking", it) },
-                r.long("driversLicenseExpiration")?.let { Expiration("Driver's license", it) },
+                r.long("driversLicenseExpiration")?.let { Expiration("Driver's license", it, r.str("driversLicenseNumber")) },
             )
         }.flatten().plus(
             // Like the app's DocumentExpirationEngine.checkAll: user-named documents expire too.
