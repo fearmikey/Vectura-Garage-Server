@@ -6,6 +6,13 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- Garage driver's license (#54): save your license once on the dashboard (server only, not synced to
+  phones); its expiration shows in Coming up and reminders as "Driver's license (garage)". The Add
+  vehicle form has a "Use my driver's license" box that copies it into the new vehicle, and a
+  vehicle's Driver's license card has a Clear button. Existing vehicles are not changed.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added

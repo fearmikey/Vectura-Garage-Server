@@ -366,7 +366,11 @@ fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", nul
 
 private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null)
 
-fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true, warn: String? = null) = page("Vehicles", s, Nav.VEHICLES) {
+fun HTML.dashboardPage(
+    s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true, warn: String? = null,
+    /** The garage's driver's license (GarageLicense.kt) and whether this member may edit it (editor or owner). */
+    license: GarageLicense? = null, licenseEditable: Boolean = false,
+) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
     warnBanner(warn)
     if (d == null || snap == null) {
@@ -405,7 +409,7 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     val docDays = units.prefs.documentDays
     val horizon = maxOf(60, docDays)
     // Document dates within the horizon plus overdue / due-soon service from the schedule (ComingUp.kt).
-    val upcoming = ComingUp.entries(summaries.map { Triple(it.vehicle, it.dates, it.schedule) }, units, now)
+    val upcoming = ComingUp.entries(summaries.map { Triple(it.vehicle, it.dates, it.schedule) }, units, now, license)
     val expired = upcoming.count { it.status == "bad" }
     // Settings › Dashboard › Fleet overview (off by default, like the app).
     if (units.prefs.showFleetOverview) div("tiles") {
@@ -450,17 +454,19 @@ fun HTML.dashboardPage(s: UserSession, snap: Snapshot?, d: GarageData?, units: U
     h2("section-title") { +"Coming up" }
     section("card") {
         if (upcoming.isEmpty()) {
-            emptyState("calendar", "Nothing due in the next $horizon days", "Service due from the schedule, and registration, insurance and document dates from Vectura Garage show up here.", compact = true)
+            emptyState("calendar", "Nothing due in the next $horizon days", "Service due from the schedule, registration, insurance and document dates from Vectura Garage, and your driver's license show up here.", compact = true)
         } else {
             ul("datelist") {
                 for (e in upcoming) li(e.status) {
                     span("dot-status") {}
-                    a(e.href, classes = "what") { strong { +e.label }; span("muted") { +e.vehicle.name } }
+                    a(e.href, classes = "what") { strong { +e.label }; span("muted") { +(e.vehicle?.name ?: "Garage") } }
                     span("when") { +e.whenText }
                 }
             }
         }
     }
+    // The garage's own driver's license (issue #54).
+    garageLicenseCard(license, units, licenseEditable)
     div("exports") {
         span("label") { +"Export CSV" }
         a(garageHref("/export/service.csv"), classes = "btn outlined sm") { icon("download", "icon sm"); +"Service history" }
