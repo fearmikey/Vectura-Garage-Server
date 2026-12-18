@@ -306,7 +306,7 @@ class SettingsTest {
             "general" to (listOf("units", "appearance", "dashboard") to 3),
             "vehicles" to (listOf("vehicles", "reminders", "custom-tasks", "costs") to 3), // custom tasks need sync data for forms
             "security" to (listOf("password", "two-step", "recovery-codes") to 3),
-            "server" to (listOf("server", "online-lookups", "server-links") to 2),
+            "server" to (listOf("server", "online-lookups", "server-links", "sso-providers") to 3), // + the SSO only form (OidcPages.kt)
         )
         var html = ""
         for ((page, want) in expected) {

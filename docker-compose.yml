@@ -19,6 +19,12 @@ services:
       # GARAGE_BASE_URL: https://garage.example.com
       # Set to true when the server is only reached over HTTPS (reverse proxy).
       # GARAGE_SECURE_COOKIES: "true"
+      # Optional single sign-on (Authentik, Keycloak, Authelia, Pocket ID): docs/OIDC.md.
+      # Providers can also be added in Settings › Server › Single sign-on instead.
+      # GARAGE_OIDC_ISSUER: https://auth.example.com/application/o/garage/
+      # GARAGE_OIDC_CLIENT_ID: garage
+      # GARAGE_OIDC_CLIENT_SECRET: change-me
+      # GARAGE_OIDC_NAME: Authentik
     # The image runs as uid 10001 by default. Any uid/gid works as long as it can write ./data.
     # user: "1000:1000"
     read_only: true

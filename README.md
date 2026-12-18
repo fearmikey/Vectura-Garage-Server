@@ -61,6 +61,10 @@ everything in the browser too.
   trim and specs.
 - **Notifications (optional, off by default)** when service is due or overdue and when a document
   is about to expire: browser push, ntfy, Gotify, a webhook or email. See [Notifications](#notifications).
+- **Single sign-on (optional, off by default)** for the web pages with Authentik, Keycloak, Authelia,
+  Pocket ID or another OpenID Connect provider: "Sign in with ..." buttons on the sign-in page, linking
+  from Settings (never matched by email), optional account creation and admin group, and an optional
+  "SSO only" mode. Phones keep using app passwords. See [docs/OIDC.md](docs/OIDC.md).
 - Works on phones; light and dark mode follow the system unless you pick one; can be added to the
   Home Screen.
 
@@ -222,6 +226,11 @@ with the same number. Details: [`packaging/homeassistant/garage-server/DOCS.md`]
 | `GARAGE_PORT` | `8080` | Port inside the container. |
 | `GARAGE_DATA_DIR` | `/data` | Where everything is stored (`server.db`, `sync.db`, `snapshots/`, `blobs/`, `tmp/`). The only folder the server writes to. |
 | `TZ` | system | Default time zone for dates (Settings › Server can override it). |
+| `GARAGE_OIDC_ISSUER` | (none) | Optional single sign-on provider: its issuer URL. Needs `GARAGE_OIDC_CLIENT_ID`; providers can also be added in Settings › Server. |
+| `GARAGE_OIDC_CLIENT_ID` | (none) | Client ID of that provider. |
+| `GARAGE_OIDC_CLIENT_SECRET` | (none) | Its client secret (empty for a public client). |
+| `GARAGE_OIDC_NAME` | `SSO` | Button label: "Sign in with <name>". |
+| `GARAGE_OIDC_ID`, `GARAGE_OIDC_SCOPES`, `GARAGE_OIDC_AUTO_CREATE`, `GARAGE_OIDC_ADMIN_GROUP`, `GARAGE_OIDC_GROUPS_CLAIM`, `GARAGE_OIDC_ALLOW_INSECURE` | | Redirect URI id (`sso`), scopes (`openid profile email`), account creation (`false`), admin group, groups claim (`groups`), plain-http issuers (`false`). See [docs/OIDC.md](docs/OIDC.md). |
 
 These names and the `/data` and `/import` paths stay stable: the TrueNAS, Unraid, ZimaOS/CasaOS,
 Umbrel and Home Assistant packages set them.
@@ -235,9 +244,13 @@ Umbrel and Home Assistant packages set them.
   forms are CSRF-protected; failed sign-ins are rate limited.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
   (Settings › Sign-in & security). The Vectura Garage app keeps using its app password either way.
+- Optional **single sign-on** (OpenID Connect, Authorization Code + PKCE, signed ID tokens checked
+  against the provider's keys). Single sign-on skips this server's two-step sign-in: the provider does
+  MFA. [docs/OIDC.md](docs/OIDC.md).
 - The server makes **no outbound connections** unless you turn on a notification channel, and then
   only to the targets you entered (and your browsers' push services), or turn on online lookups
-  (then only the year, make and model for recalls, or the VIN you decode, go to NHTSA). No telemetry, no analytics,
+  (then only the year, make and model for recalls, or the VIN you decode, go to NHTSA), or add a single
+  sign-on provider (then only its discovery document, keys and token endpoint). No telemetry, no analytics,
   no update checks, no CDNs.
 - It speaks plain HTTP inside the container. **Put it behind HTTPS** (Nginx Proxy Manager, Caddy,
   Traefik) or reach it over a private network such as Tailscale, and set
@@ -295,7 +308,12 @@ It prints `<GARAGE_BASE_URL>/reset?token=...` (or `http://localhost:<port>/...` 
 `GARAGE_BASE_URL` isn't set: replace the host with your server's address). The page sets a new
 password and signs out every session. Two-step sign-in stays on unless you tick **Also turn off
 two-step sign-in** (for a lost phone). Using the link is written to the server log. Running the
-command again replaces the earlier link.
+command again replaces the earlier link. With several accounts, add the username:
+`garage-server reset-password <username>`.
+
+**Single sign-on broken?** If **SSO only** is on and the provider is down, run
+`garage-server sso-only off` the same way (password sign-in works again), or use a reset link: with
+SSO only on it signs you in right away.
 
 ## Notifications
 

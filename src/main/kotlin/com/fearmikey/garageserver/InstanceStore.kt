@@ -97,6 +97,12 @@ object InstanceSchema {
                 "CREATE TABLE IF NOT EXISTS notified_alerts(user_id INTEGER NOT NULL, garage_id INTEGER NOT NULL, item_key TEXT NOT NULL, " +
                     "status TEXT NOT NULL, notified_at INTEGER NOT NULL, PRIMARY KEY(user_id, garage_id, item_key))",
             )
+            // OIDC sign-in (Oidc.kt, docs/OIDC.md): an identity is (issuer, subject), linked to one user; one per user and issuer.
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS user_identities(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, provider_id TEXT NOT NULL, " +
+                    "issuer TEXT NOT NULL, subject TEXT NOT NULL, email TEXT, created INTEGER NOT NULL, last_login INTEGER, " +
+                    "UNIQUE(issuer, subject), UNIQUE(user_id, issuer))",
+            )
             st.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor_user INTEGER, actor_name TEXT, " +
                     "garage_id INTEGER, action TEXT NOT NULL, target TEXT, detail TEXT, ip TEXT)",
@@ -277,8 +283,28 @@ class InstanceStore(file: File) : AutoCloseable {
      */
     @Synchronized
     fun createAccount(username: String, password: String, isAdmin: Boolean, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long> = tx {
-        val uid = conn.prepareStatement("INSERT INTO users(username,pw_hash,is_admin,status,created) VALUES(?,?,?,'active',?)").use {
-            it.setString(1, username); it.setString(2, Passwords.hash(password)); it.setInt(3, if (isAdmin) 1 else 0); it.setLong(4, nowMs); it.executeUpdate()
+        insertAccount(username, Passwords.hash(password), isAdmin, null, nowMs)
+    }
+
+    /**
+     * An account made on its first single sign-on (Oidc.kt, provider setting "create accounts"):
+     * the same user + private garage + owner membership as [createAccount], with no usable password
+     * ([NO_PASSWORD]), and the identity linked in the same transaction. Null when the identity was
+     * linked meanwhile (two callbacks at once).
+     */
+    @Synchronized
+    fun createSsoAccount(username: String, displayName: String?, isAdmin: Boolean, providerId: String, issuer: String, subject: String, email: String?, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long>? {
+        if (identityUser(issuer, subject) != null) return null
+        return tx {
+            val ids = insertAccount(username, NO_PASSWORD, isAdmin, displayName, nowMs)
+            insertIdentity(ids.first, providerId, issuer, subject, email, nowMs)
+            ids
+        }
+    }
+
+    private fun insertAccount(username: String, pwHash: String, isAdmin: Boolean, displayName: String?, nowMs: Long): Pair<Long, Long> {
+        val uid = conn.prepareStatement("INSERT INTO users(username,pw_hash,is_admin,status,created,display_name) VALUES(?,?,?,'active',?,?)").use {
+            it.setString(1, username); it.setString(2, pwHash); it.setInt(3, if (isAdmin) 1 else 0); it.setLong(4, nowMs); it.setString(5, displayName?.take(80)); it.executeUpdate()
             lastId()
         }
         val orphan = conn.createStatement().use { st ->
@@ -293,7 +319,70 @@ class InstanceStore(file: File) : AutoCloseable {
             insertGarage("private", privateName(username), uid, nowMs)
         }
         insertMembership(gid, uid, Role.OWNER, nowMs)
-        uid to gid
+        return uid to gid
+    }
+
+    /** False for accounts made by single sign-on that never set a password ([NO_PASSWORD]). */
+    fun hasPassword(userId: Long): Boolean = user(userId)?.let { userHash(it.username) }?.startsWith("argon2id$") == true
+
+    @Synchronized
+    fun setAdmin(userId: Long, admin: Boolean) {
+        conn.prepareStatement("UPDATE users SET is_admin=? WHERE id=?").use { it.setInt(1, if (admin) 1 else 0); it.setLong(2, userId); it.executeUpdate() }
+    }
+
+    @Synchronized
+    fun activeAdminCount(): Int = conn.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM users WHERE is_admin=1 AND status='active'").use { it.next(); it.getInt(1) } }
+
+    // ------------------------------------------------------------ single sign-on identities (Oidc.kt)
+
+    data class Identity(val userId: Long, val providerId: String, val issuer: String, val subject: String, val email: String?, val createdMs: Long, val lastLoginMs: Long?)
+
+    private fun java.sql.ResultSet.identity() = Identity(getLong(1), getString(2), getString(3), getString(4), getString(5), getLong(6), getLong(7).takeIf { !wasNull() })
+    private val identityCols = "user_id,provider_id,issuer,subject,email,created,last_login"
+
+    /** The user an (issuer, subject) is linked to. */
+    @Synchronized
+    fun identityUser(issuer: String, subject: String): Long? = conn.prepareStatement("SELECT user_id FROM user_identities WHERE issuer=? AND subject=?").use { ps ->
+        ps.setString(1, issuer); ps.setString(2, subject); ps.executeQuery().use { if (it.next()) it.getLong(1) else null }
+    }
+
+    @Synchronized
+    fun identities(userId: Long): List<Identity> = conn.prepareStatement("SELECT $identityCols FROM user_identities WHERE user_id=? ORDER BY id").use { ps ->
+        ps.setLong(1, userId); ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.identity()) } }
+    }
+
+    enum class LinkResult { LINKED, ALREADY_LINKED, OTHER_USER, ISSUER_TAKEN }
+
+    /**
+     * Links (issuer, subject) to [userId]. Refused when the identity belongs to another user, or when
+     * [userId] already has another identity from this issuer (unlink it first).
+     */
+    @Synchronized
+    fun linkIdentity(userId: Long, providerId: String, issuer: String, subject: String, email: String?, nowMs: Long = System.currentTimeMillis()): LinkResult {
+        val owner = identityUser(issuer, subject)
+        if (owner == userId) return LinkResult.ALREADY_LINKED
+        if (owner != null) return LinkResult.OTHER_USER
+        if (identities(userId).any { it.issuer == issuer }) return LinkResult.ISSUER_TAKEN
+        insertIdentity(userId, providerId, issuer, subject, email, nowMs)
+        return LinkResult.LINKED
+    }
+
+    private fun insertIdentity(userId: Long, providerId: String, issuer: String, subject: String, email: String?, nowMs: Long) {
+        conn.prepareStatement("INSERT INTO user_identities(user_id,provider_id,issuer,subject,email,created) VALUES(?,?,?,?,?,?)").use {
+            it.setLong(1, userId); it.setString(2, providerId); it.setString(3, issuer); it.setString(4, subject); it.setString(5, email?.take(200)); it.setLong(6, nowMs); it.executeUpdate()
+        }
+    }
+
+    /** Removes [userId]'s identities from [issuer]; true when there was one. */
+    @Synchronized
+    fun unlinkIdentity(userId: Long, issuer: String): Boolean =
+        conn.prepareStatement("DELETE FROM user_identities WHERE user_id=? AND issuer=?").use { it.setLong(1, userId); it.setString(2, issuer); it.executeUpdate() } > 0
+
+    @Synchronized
+    fun touchIdentity(issuer: String, subject: String, providerId: String, email: String?, nowMs: Long = System.currentTimeMillis()) {
+        conn.prepareStatement("UPDATE user_identities SET last_login=?, provider_id=?, email=COALESCE(?, email) WHERE issuer=? AND subject=?").use {
+            it.setLong(1, nowMs); it.setString(2, providerId); it.setString(3, email?.take(200)); it.setString(4, issuer); it.setString(5, subject); it.executeUpdate()
+        }
     }
 
     private fun lastId(): Long = conn.createStatement().use { st -> st.executeQuery("SELECT last_insert_rowid()").use { rs -> rs.next(); rs.getLong(1) } }
@@ -421,5 +510,7 @@ class InstanceStore(file: File) : AutoCloseable {
 
     companion object {
         fun privateName(username: String) = "$username's garage"
+        /** pw_hash of an account made by single sign-on: never matches a password ([Passwords.verify] needs an argon2id hash). */
+        const val NO_PASSWORD = "!sso"
     }
 }

@@ -14,13 +14,16 @@ Rules for AI agents and contributors working on Vectura Garage Server.
 
 - **No outbound network connections** except to notification and email targets the admin explicitly
   configured: push service endpoints registered by the admin's own browsers (Web Push), ntfy, Gotify
-  and webhook URLs, and the SMTP server; and NHTSA (api.nhtsa.gov, vpic.nhtsa.dot.gov) when the
+  and webhook URLs, and the SMTP server; NHTSA (api.nhtsa.gov, vpic.nhtsa.dot.gov) when the
   admin turns on Settings › Server › Online lookups, sending only a year/make/model or a VIN
-  (`Nhtsa.kt`). All of them are off by default. Still no telemetry, analytics, update checks, CDNs
+  (`Nhtsa.kt`); and the OpenID Connect issuers the admin configures for single sign-on
+  (Settings › Server › Single sign-on or `GARAGE_OIDC_*`), only their discovery document, JWKS and
+  token endpoint (`Oidc.kt`). All of them are off by default. Still no telemetry, analytics, update checks, CDNs
   or web fonts. Tests never reach the network: outbound HTTP goes through injectable fetchers.
-- **Secure by default:** every page except `/healthz`, `/login`, `/setup`, `/static` and the static
+- **Secure by default:** every page except `/healthz`, `/login`, `/login/oidc/<id>` (starts a single sign-on), `/setup`, `/static` and the static
   `/sw.js` and `/manifest.webmanifest` needs a session; WebDAV needs an app password. Never add default credentials. The account recovery
-  pages are public too but need a secret: `/login/totp` (pending sign-in cookie), `/recover`
+  and sign-in pages are public too but need a secret: `/login/totp` (pending sign-in cookie),
+  `/login/oidc/<id>/callback` (the pending single sign-on cookie, single use, with a matching state), `/recover`
   (a recovery code) and `/reset` (a one-time token from `garage-server reset-password`).
 - **Garage isolation:** every route is declared in exactly one route class (`RouteClassTest` fails
   otherwise), and garage data is reached only through `call.garage(role)`, which checks membership

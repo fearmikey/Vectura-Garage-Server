@@ -6,6 +6,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- **Single sign-on (OpenID Connect)** for the web pages, off by default: add Authentik, Keycloak, Authelia, Pocket ID or another OIDC provider under Settings › Server › Single sign-on (several allowed), or one with the `GARAGE_OIDC_*` variables. The sign-in page gets "Sign in with ..." buttons. Existing accounts link their provider account under Settings › Sign-in & security (accounts are never matched by email or username); optionally the first sign-in of someone new creates a member account, and members of an admin group become admins. An optional **SSO only** switch hides the password form; `garage-server sso-only off` and reset links are the way back in. Phones keep using app passwords, so Connect a phone, sync and WebDAV work as before. Single sign-on skips this server's two-step sign-in (the provider does MFA). Setup guide: `docs/OIDC.md`.
+- `garage-server reset-password <username>` makes a reset link for a given account (without a username it still picks the first account).
+
 ## [1.1.0] - 2026-12-16
 
 ### Added

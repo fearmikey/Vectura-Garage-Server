@@ -29,9 +29,9 @@ object SettingsMenu {
         Page("general", "General", "sliders", listOf("units", "appearance", "dashboard")),
         Page("vehicles", "Vehicles & reminders", "car", listOf("vehicles", "reminders", "custom-tasks", "costs")),
         Page("notifications", "Notifications", "bell", listOf("notifications")),
-        Page("security", "Sign-in & security", "shield", listOf("password", "two-step", "recovery-codes")),
+        Page("security", "Sign-in & security", "shield", listOf("password", "two-step", "recovery-codes", "sso")),
         Page("connect", "Connect a phone", "phone", listOf("connect")),
-        Page("server", "Server", "globe", listOf("server", "online-lookups")),
+        Page("server", "Server", "globe", listOf("server", "online-lookups", "sso-providers")),
     )
 
     fun page(id: String): Page? = PAGES.firstOrNull { it.id == id }

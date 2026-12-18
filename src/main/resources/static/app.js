@@ -17,9 +17,11 @@ const SETTINGS_MOVED = {
   "password": "/settings/security#password",
   "two-step": "/settings/security#two-step",
   "recovery-codes": "/settings/security#recovery-codes",
+  "sso": "/settings/security#sso",
   "connect": "/settings/connect",
   "server": "/settings/server#server",
   "online-lookups": "/settings/server#online-lookups",
+  "sso-providers": "/settings/server#sso-providers",
 };
 (() => {
   if (!/^\/settings\/?$/.test(location.pathname) || !location.hash) return;

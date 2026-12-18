@@ -29,7 +29,14 @@ import java.io.PrintStream
 private val log = LoggerFactory.getLogger("GarageServer")
 
 /** Server-side state for sign-in: the auth store (per user: [AuthStore.forUser]) plus the short-lived in-memory parts. */
-class Account(val config: Config, val instance: InstanceStore, val auth: AuthStore, val limiter: RateLimiter) {
+class Account(
+    val config: Config,
+    val instance: InstanceStore,
+    val auth: AuthStore,
+    val limiter: RateLimiter,
+    /** Single sign-on (OidcRoutes.kt): providers, pending sign-ins, "SSO only". */
+    val sso: SsoService = SsoService(config, instance, OidcClient(HttpOidcFetcher(), config.oidcAllowInsecure)),
+) {
     /** Sign-ins that passed the password and wait for the authenticator code (5 minutes). */
     val pendingLogins = ExpiringMap<PendingLogin>(5 * 60_000L)
 
@@ -115,7 +122,7 @@ private fun Route.secretLinkRoutes(acc: Account) {
             if (pending.failures >= Account.MAX_SECOND_STEP_FAILURES) {
                 acc.pendingLogins.remove(token)
                 call.response.cookies.append(acc.mfaCookie("", 0))
-                return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Too many wrong codes. Sign in again.") }
+                return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Too many wrong codes. Sign in again.", sso = acc.sso.loginOptions()) }
             }
             return@post call.respondHtml(HttpStatusCode.Unauthorized) { totpLoginPage("That code didn't work. Check the time on your phone, or use a recovery code.") }
         }
@@ -134,9 +141,12 @@ private fun Route.secretLinkRoutes(acc: Account) {
 
     get("/recover") {
         if (!instance.hasUser()) return@get call.respondRedirect("/setup")
+        // With "SSO only" a recovery code would be a password sign-in by another name; reset-password stays as break-glass.
+        if (acc.sso.ssoOnly()) return@get call.respondHtml(HttpStatusCode.Forbidden) { recoverPage(SSO_ONLY_RECOVER) }
         call.respondHtml { recoverPage(null) }
     }
     post("/recover") {
+        if (acc.sso.ssoOnly()) return@post call.respondHtml(HttpStatusCode.Forbidden) { recoverPage(SSO_ONLY_RECOVER) }
         val ip = call.request.local.remoteAddress
         // Same limiter and key as the sign-in form: guesses here count against the same budget.
         val wait = limiter.blockedForSeconds("login:$ip")
@@ -189,6 +199,13 @@ private fun Route.secretLinkRoutes(acc: Account) {
         acc.signOutEverywhere(auth.userId)
         instance.audit("password_reset", auth.userId, username, detail = if (disableMfa) "two-step turned off" else null, ip = ip)
         log.warn("Password reset link used from {}; two-step sign-in {}; all sessions signed out", ip, if (disableMfa) "turned off" else if (auth.totpEnabled()) "kept on" else "is off")
+        // Break-glass with "SSO only" on: the password form is hidden, so the reset link signs in
+        // right away (still with the second step when two-step sign-in is on).
+        if (acc.sso.ssoOnly()) {
+            val user = instance.user(auth.userId)?.takeIf { it.active } ?: return@post call.respondRedirect("/login")
+            log.warn("SSO only is on: signed {} in with the reset link. Turn SSO only off in Settings › Server if single sign-on is broken.", username)
+            return@post acc.passwordAccepted(call, user)
+        }
         call.respondRedirect("/login?done=reset")
     }
 }
@@ -312,6 +329,8 @@ private fun Route.securityRoutes(acc: Account, instance: InstanceStore, limiter:
     }
 }
 
+private const val SSO_ONLY_RECOVER = "Password sign-in is off on this server (SSO only), so recovery codes don't work here. Use single sign-on, or ask whoever runs the server for a reset link (garage-server reset-password)."
+
 private fun setupError(code: String): String? = when (code) {
     "password" -> "The current password is wrong."
     "code" -> "That code didn't work. Check that the time on your phone is right, then try the next code."
@@ -323,7 +342,7 @@ private fun setupError(code: String): String? = when (code) {
  * `garage-server reset-password`: stores a one-time reset token (30 minutes) and prints the link.
  * Runs next to a running server on the same data dir (SQLite WAL + busy timeout). Returns the exit code.
  */
-fun resetPasswordCommand(config: Config, out: PrintStream = System.out, nowMs: Long = System.currentTimeMillis()): Int {
+fun resetPasswordCommand(config: Config, out: PrintStream = System.out, nowMs: Long = System.currentTimeMillis(), username: String? = null): Int {
     if (!config.serverDb.isFile) {
         out.println("No server.db in ${config.dataDir.absolutePath}. Set GARAGE_DATA_DIR to the server's data folder.")
         return 1
@@ -333,7 +352,14 @@ fun resetPasswordCommand(config: Config, out: PrintStream = System.out, nowMs: L
         out.println("Start the server once so it can finish its upgrade, then run this again.")
         return 1
     }
-    val first = InstanceStore(config.serverDb).use { it.firstUser() }
+    // Without a username: the first account (setup's), as before accounts.
+    val first = InstanceStore(config.serverDb).use { store ->
+        if (username == null) return@use store.firstUser()
+        store.userByName(username) ?: run {
+            out.println("No account named \"$username\". Accounts: ${store.users().joinToString { it.username }}")
+            return 1
+        }
+    }
     AuthStore(config.serverDb, first?.id ?: 1).use { auth ->
         val user = first?.username
         if (user == null) {

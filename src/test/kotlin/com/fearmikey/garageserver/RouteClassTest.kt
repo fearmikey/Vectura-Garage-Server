@@ -53,6 +53,10 @@ class RouteClassTest {
                 route.startsWith("/dav") || route.startsWith("/api/sync/v1") -> assertEquals(RouteClass.BASIC_AUTH, c, route)
                 route.startsWith("/settings/server") -> assertEquals(RouteClass.ADMIN, c, route)
                 route.startsWith("/static") || route.startsWith("/healthz") -> assertEquals(RouteClass.PUBLIC, c, route)
+                // Single sign-on: starting is public, the callback needs the browser's pending sign-in cookie, linking needs a session.
+                route.startsWith("/login/oidc") && route.endsWith("/callback") -> assertEquals(RouteClass.SECRET_LINK, c, route)
+                route.startsWith("/login/oidc") -> assertEquals(RouteClass.PUBLIC, c, route)
+                route.startsWith("/settings/sso") -> assertEquals(RouteClass.USER, c, route)
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
