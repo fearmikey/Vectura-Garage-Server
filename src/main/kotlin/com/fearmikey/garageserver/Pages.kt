@@ -349,10 +349,16 @@ fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NON
     }
 }
 
-fun HTML.loginPage(error: String?, notice: String? = null) = page("Sign in", null, Nav.NONE, "auth") {
+/** [sso]: "Sign in with <name>" buttons (OidcPages.kt); with "SSO only" the password form is left out. */
+fun HTML.loginPage(error: String?, notice: String? = null, sso: LoginSso = LoginSso()) = page("Sign in", null, Nav.NONE, "auth") {
     authCard("Vectura Garage Server", "Sign in to see your vehicles.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         notice?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
+        ssoLoginButtons(sso)
+        if (sso.ssoOnly) {
+            p("muted small auth-links") { +"Password sign-in is turned off on this server. Locked out? Whoever runs the server can run garage-server sso-only off." }
+            return@authCard
+        }
         form(action = "/login", method = FormMethod.post, classes = "stack") {
             label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
             label("field") { span { +"Password" }; passwordInput("password", "current-password") }

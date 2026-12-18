@@ -12,6 +12,10 @@ data class Config(
     val maxUploadBytes: Long,
     val secureCookies: Boolean,
     val baseUrl: String?,
+    /** The single sign-on provider defined by GARAGE_OIDC_* variables (Oidc.fromEnv), shown read-only in Settings. */
+    val oidcEnv: OidcProvider? = null,
+    /** GARAGE_OIDC_ALLOW_INSECURE: accept plain-http issuers on any host (default: https, or http only for localhost). */
+    val oidcAllowInsecure: Boolean = false,
 ) {
     /** Native libraries (sqlite-jdbc, jansi) unpack here; uploads use each garage's own tmp/ ([GaragePaths.tmpDir]). */
     val tmpDir: File get() = File(dataDir, "tmp")
@@ -40,6 +44,8 @@ data class Config(
             maxUploadBytes = (env["GARAGE_MAX_UPLOAD_MB"]?.toLongOrNull() ?: 1024L) * 1024 * 1024,
             secureCookies = env["GARAGE_SECURE_COOKIES"]?.lowercase() in setOf("1", "true", "yes"),
             baseUrl = env["GARAGE_BASE_URL"]?.trimEnd('/')?.takeIf { it.isNotEmpty() },
+            oidcEnv = Oidc.fromEnv(env),
+            oidcAllowInsecure = env["GARAGE_OIDC_ALLOW_INSECURE"]?.lowercase() in setOf("1", "true", "yes"),
         )
     }
 }

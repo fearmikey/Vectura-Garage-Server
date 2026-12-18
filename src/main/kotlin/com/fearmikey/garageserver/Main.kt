@@ -59,11 +59,13 @@ fun main(args: Array<String> = emptyArray()) {
     when (args.firstOrNull()) {
         null -> {}
         // Prints a one-time password reset link (AuthRoutes.kt); safe to run while the server runs.
-        "reset-password" -> kotlin.system.exitProcess(resetPasswordCommand(config))
+        "reset-password" -> kotlin.system.exitProcess(resetPasswordCommand(config, username = args.getOrNull(1)))
+        // Turns "SSO only" off when single sign-on is broken (OidcRoutes.kt); safe to run while the server runs.
+        "sso-only" -> kotlin.system.exitProcess(ssoOnlyCommand(config, args.getOrNull(1)))
         // Turns garage 1 back into the layout from before garages (Migration.kt); the server must be stopped.
         "accounts-rollback" -> kotlin.system.exitProcess(AccountsRollback.run(config, dropOthers = "--drop-others" in args))
         else -> {
-            println("Usage: garage-server [reset-password | accounts-rollback [--drop-others]]")
+            println("Usage: garage-server [reset-password [username] | sso-only [off | status] | accounts-rollback [--drop-others]]")
             kotlin.system.exitProcess(2)
         }
     }
@@ -77,8 +79,8 @@ fun main(args: Array<String> = emptyArray()) {
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { garageServer(config) }.start(wait = true)
 }
 
-/** [nhtsaFetcher]: how online NHTSA lookups reach the network (tests pass canned JSON). */
-fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNhtsaFetcher()) {
+/** [nhtsaFetcher]: how online NHTSA lookups reach the network (tests pass canned JSON); [oidcFetcher]: how single sign-on reaches the configured issuer (tests pass a fake provider). */
+fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNhtsaFetcher(), oidcFetcher: OidcFetcher = HttpOidcFetcher()) {
     config.dataDir.mkdirs()
     // Native libraries (sqlite-jdbc, jansi) unpack here: the root filesystem and /tmp may be read-only or noexec.
     config.tmpDir.mkdirs()
@@ -90,7 +92,10 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     // Opt-in NHTSA recall lookup and VIN decode (Settings › Server › Online lookups, off by default).
     val nhtsa = NhtsaService({ instance.setting(Nhtsa.SETTING) == "true" }, nhtsaFetcher)
     // Recovery codes, reset links and two-step sign-in (AuthRoutes.kt).
-    val account = Account(config, instance, AuthStore(config.serverDb), limiter)
+    // Single sign-on (OIDC, off until the admin adds a provider or sets GARAGE_OIDC_*): Oidc.kt, OidcRoutes.kt.
+    val sso = SsoService(config, instance, OidcClient(oidcFetcher, config.oidcAllowInsecure))
+    val account = Account(config, instance, AuthStore(config.serverDb), limiter, sso)
+    if (sso.ssoOnlySetting() && sso.enabled().isEmpty()) log.warn("SSO only is on, but no single sign-on provider is enabled: password sign-in stays available.")
     val web = Web(config, instance, registry, account)
     attributes.put(Web.KEY, web)
     val signKey = HexFormat.of().parseHex(instance.settingOrPut("session_key") { HexFormat.of().formatHex(Passwords.token(32).toByteArray()) })
@@ -107,7 +112,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     // The app sends PROPFIND to "/dav/" (with the slash).
     install(IgnoreTrailingSlash)
     install(AutoHeadResponse)
-    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" } }
+    // Single sign-on routes log their own outcome (OidcRoutes.kt): the default line would print the redirect to the provider with its state and nonce.
+    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" && !it.request.path().startsWith("/login/oidc/") } }
     install(DefaultHeaders) {
         header("X-Content-Type-Options", "nosniff")
         header("Referrer-Policy", "no-referrer")
@@ -186,17 +192,20 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                     "reset" -> "New password set. Sign in with it."
                     else -> null
                 }
-                call.respondHtml { loginPage(null, notice) }
+                call.respondHtml { loginPage(null, notice, sso.loginOptions()) }
             }
             post("/login") {
+                val opts = sso.loginOptions()
+                // "SSO only" (Settings › Server): password sign-in is refused; reset-password links still work (AuthRoutes.kt).
+                if (opts.ssoOnly) return@post call.respondHtml(HttpStatusCode.Forbidden) { loginPage("Password sign-in is turned off on this server. Use single sign-on.", sso = opts) }
                 val ip = call.request.local.remoteAddress
                 val wait = limiter.blockedForSeconds("login:$ip")
-                if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { loginPage("Too many attempts. Try again in $wait seconds.") }
+                if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { loginPage("Too many attempts. Try again in $wait seconds.", sso = opts) }
                 val p = call.receiveParameters()
                 val user = instance.checkUser(p["username"].orEmpty(), p["password"].orEmpty())
                 if (user == null) {
                     limiter.failure("login:$ip")
-                    return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.") }
+                    return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.", sso = opts) }
                 }
                 limiter.success("login:$ip")
                 account.passwordAccepted(call, user)
@@ -254,6 +263,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         settingsPages(limiter, nhtsa) { uid -> notifier(uid)?.activeChannels() }
         connectPhonePages()
         accountRoutes(account)
+        ssoRoutes(account) { uid -> notifier(uid) }
         notificationPages(::notifier, config)
 
         route("/g/{gid}") {

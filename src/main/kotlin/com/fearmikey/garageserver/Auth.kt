@@ -234,6 +234,14 @@ class ExpiringMap<V>(private val ttlMs: Long, private val now: () -> Long = Syst
         map[key] = Entry(value, now() + ttlMs)
     }
 
+    /** Like [put], but refuses (false) while [max] unexpired entries are waiting: a flood can't grow it without bound. */
+    fun put(key: String, value: V, max: Int): Boolean {
+        if (map.size >= max) map.entries.removeIf { it.value.expiresMs < now() }
+        if (map.size >= max) return false
+        map[key] = Entry(value, now() + ttlMs)
+        return true
+    }
+
     fun get(key: String?): V? {
         if (key == null) return null
         val e = map[key] ?: return null
@@ -242,6 +250,13 @@ class ExpiringMap<V>(private val ttlMs: Long, private val now: () -> Long = Syst
     }
 
     fun remove(key: String?) { if (key != null) map.remove(key) }
+
+    /** Removes and returns the value in one step (single use even with two requests at once); null when missing or expired. */
+    fun take(key: String?): V? {
+        if (key == null) return null
+        val e = map.remove(key) ?: return null
+        return if (e.expiresMs < now()) null else e.value
+    }
     fun clear() = map.clear()
 }
 

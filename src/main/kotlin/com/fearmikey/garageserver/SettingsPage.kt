@@ -58,7 +58,12 @@ internal val DOCUMENT_DAY_OPTIONS = listOf(7, 14, 30, 60, 90)
 
 fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notifyChannels: ((Long) -> List<String>?)? = null) {
     fun back(msg: String, section: String, error: Boolean = false) = SettingsMenu.back(section, msg, error)
-    fun security(call: io.ktor.server.application.ApplicationCall, userId: Long) = call.web.account.auth.forUser(userId).let { SecurityState(it.totpEnabled(), it.recoveryCodesLeft()) }
+    fun security(call: io.ktor.server.application.ApplicationCall, userId: Long) = call.web.account.let { acc ->
+        val auth = acc.auth.forUser(userId)
+        val hasPassword = acc.instance.hasPassword(userId)
+        val sso = acc.sso
+        SecurityState(auth.totpEnabled(), auth.recoveryCodesLeft(), SsoUserState(sso.enabled(), sso.providers(), acc.instance.identities(userId), hasPassword, sso.ssoOnly()), hasPassword)
+    }
 
     // Until garage settings move to /g/<gid>/settings (household garages), these pages show the
     // person's own settings and their private garage's (currency, mileage rate, hidden tabs, custom tasks).
@@ -67,7 +72,7 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
             val g = call.privateGarage() ?: return@get
             val s = g.session
             val q = call.request.queryParameters
-            call.respondHtml { settingsHome(s, g.app, q["msg"]?.take(200), q["kind"] == "error", security(call, s.userId), notifyChannels?.invoke(s.userId)) }
+            call.respondHtml { settingsHome(s, g.app, q["msg"]?.take(200), q["kind"] == "error", security(call, s.userId), notifyChannels?.invoke(s.userId), call.web.account.sso.enabled().isNotEmpty()) }
         }
 
         // The category pages; /settings/notifications is notificationPages' (NotificationsPage.kt), /settings/server is admin-only (below).
@@ -189,7 +194,10 @@ private suspend fun categoryPage(call: io.ktor.server.application.ApplicationCal
     val live = !g.ctx.sync.isEmpty()
     val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
     val vehicles = g.ctx.data()?.use { it.vehicles() }.orEmpty()
-    call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(200), q["kind"] == "error", tasks, live, security) }
+    val sso = if (pageId == "server") call.web.account.let { acc ->
+        SsoServerState(acc.sso.providers(), acc.sso.ssoOnlySetting(), acc.sso.ssoOnly(), acc.sso.canSignInWithSso(s.userId), ConnectLink.baseUrl(acc.config, call), acc.config.baseUrl != null)
+    } else null
+    call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(300), q["kind"] == "error", tasks, live, security, sso) }
 }
 
 /** The category pages this file renders (SettingsMenu.PAGES minus notifications). */
@@ -203,6 +211,7 @@ fun HTML.settingsHome(
     isError: Boolean,
     security: SecurityState?,
     notifyChannels: List<String>?,
+    ssoOn: Boolean = false,
 ) = page("Settings", s, Nav.SETTINGS, "settings-page settings-home") {
     val units = settings.units()
     section("hero compact") {
@@ -217,9 +226,9 @@ fun HTML.settingsHome(
             "general" -> SettingsMenu.generalSummary(units, settings.currency.code, settings.themeType)
             "vehicles" -> SettingsMenu.vehiclesSummary(units)
             "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
-            "security" -> security?.let { SettingsMenu.securitySummary(it.totpOn, it.codesLeft) } ?: "Sign-in password"
+            "security" -> security?.let { if (!it.hasPassword) "Single sign-on" else SettingsMenu.securitySummary(it.totpOn, it.codesLeft) + if (it.sso?.identities?.isNotEmpty() == true) " · SSO linked" else "" } ?: "Sign-in password"
             "connect" -> "Set up the Vectura Garage app with a QR code"
-            "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern) + if (settings.nhtsaLookups) " · NHTSA lookups on" else ""
+            "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern) + (if (settings.nhtsaLookups) " · NHTSA lookups on" else "") + if (ssoOn) " · SSO on" else ""
             else -> ""
         }
         p to summary
@@ -239,13 +248,14 @@ fun HTML.settingsPage(
     customTasks: List<CustomTasks.Task> = emptyList(),
     syncLive: Boolean = false,
     security: SecurityState? = null,
+    sso: SsoServerState? = null,
 ) = settingsSubpage(s, pageId) {
     val units = settings.units()
     val intro = when (pageId) {
         "general" -> "Units, currency, theme and what the dashboard shows."
         "vehicles" -> "Defaults for new vehicles, when service and documents count as due soon, custom tasks and costs."
-        "security" -> "Your sign-in password, two-step sign-in and recovery codes."
-        else -> "This server's time zone, date format and online lookups."
+        "security" -> "Your sign-in password, two-step sign-in, recovery codes and single sign-on."
+        else -> "This server's time zone, date format, online lookups and single sign-on."
     }
     section("hero compact") {
         div("hero-text") {
@@ -258,7 +268,7 @@ fun HTML.settingsPage(
         "general" -> { syncNote(); generalCards(s, settings, theme, vehicles, units) }
         "vehicles" -> { syncNote(); vehicleCards(s, units, customTasks, syncLive) }
         "security" -> securityPageCards(s, security)
-        "server" -> serverCards(s, settings)
+        "server" -> { serverCards(s, settings); sso?.let { ssoServerCard(s, it) } }
     }
 }
 
@@ -414,6 +424,12 @@ private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
 }
 
 private fun FlowContent.securityPageCards(s: UserSession, security: SecurityState?) {
+    // Accounts made by single sign-on have no password: nothing to change, and two-step/recovery codes don't apply.
+    if (security?.hasPassword == false) {
+        noPasswordCard()
+        security.sso?.let { ssoSecurityCard(s, it) }
+        return
+    }
     section("card") {
         attributes["id"] = "password"
         div("card-head") { h2 { icon("key"); +"Sign-in password" } }
@@ -437,10 +453,12 @@ private fun FlowContent.securityPageCards(s: UserSession, security: SecurityStat
 
     // Two-step sign-in and recovery codes (AuthPages.kt).
     security?.let { securityCards(s, it.totpOn, it.codesLeft) }
+    // Link/unlink identity provider accounts (OidcPages.kt); only when a provider is set up or one is linked.
+    security?.sso?.let { ssoSecurityCard(s, it) }
 }
 
-/** What the security cards show: two-step sign-in on/off and recovery codes left. */
-data class SecurityState(val totpOn: Boolean, val codesLeft: Int)
+/** What the security cards show: two-step sign-in on/off, recovery codes left, single sign-on, and whether the account has a password. */
+data class SecurityState(val totpOn: Boolean, val codesLeft: Int, val sso: SsoUserState? = null, val hasPassword: Boolean = true)
 
 /** A settings card: one form posting [section], its fields in a grid, and a Save button. */
 private fun FlowContent.settingsCard(s: UserSession, section: String, iconName: String, title: String, synced: Boolean = false, block: FlowContent.() -> Unit) {

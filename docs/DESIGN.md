@@ -102,7 +102,8 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   shows when the UI is reached over plain HTTP from a non-private address.
 - Strict Content-Security-Policy, no third-party CDNs or fonts, **no telemetry or analytics, no
   outbound connections** except to the notification and email targets the admin turns on
-  (section 13) and NHTSA when online lookups are on (section 14); all off by default. Fits Garage's F-Droid "no tracking" stance.
+  (section 13), NHTSA when online lookups are on (section 14) and a single sign-on provider the admin
+  configures (section 15); all off by default. Fits Garage's F-Droid "no tracking" stance.
 - Container runs as a non-root user, read-only root filesystem, one writable volume `/data`.
 - Uploaded files are served with `Content-Disposition` and correct MIME types; PDFs and images
   only, never rendered as HTML.
@@ -256,3 +257,12 @@ setting `nhtsa_lookups` in `server.db`, off by default). With it off, the server
   still render with the app's error text when NHTSA can't be reached.
 - **Tests** inject an `NhtsaFetcher` that answers from canned NHTSA responses in
   `src/test/resources/nhtsa/`; they never reach the network.
+
+## 15. Single sign-on (owner decision, Dec 2026)
+
+Optional OpenID Connect sign-in for the web pages (Authentik, Keycloak, Authelia, Pocket ID), off
+until the admin adds a provider in Settings › Server or sets `GARAGE_OIDC_*`. Phones keep app
+passwords; sync and WebDAV are unchanged. Identities are (issuer, subject) pairs linked from
+Settings, never matched by email; optional account creation, admin group and "SSO only". The only
+outbound traffic is to the configured issuer (discovery, JWKS, token endpoint). Design, security
+checks and provider setup: [docs/OIDC.md](OIDC.md).
