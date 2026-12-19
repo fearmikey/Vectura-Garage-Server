@@ -89,6 +89,38 @@ class GarageRegistry(private val config: Config, val instance: InstanceStore) : 
         theme(owner, garageId).offer(a)
     }
 
+    /**
+     * Erases garage [id]'s data (Backups page › Danger zone, issue #57) and returns how many app
+     * passwords were revoked. Every app password bound to the garage goes first, so no phone can
+     * push while (or after) the data goes; then the snapshot index, the activity list, `sync.db`
+     * (records, tombstones, id maps, devices), snapshots, blobs, the last uploaded ZIP, uploads in
+     * progress and resized photos. The garage, its members and roles, its settings and theme stay.
+     *
+     * Waits for an ingest in progress and holds off new ones, holds the materializer's lock so no
+     * rebuild runs, and closes the open context under the registry lock, so the next request opens
+     * the garage again, empty. Other garages are not touched.
+     */
+    suspend fun erase(id: Long): Int {
+        val ctx = context(id)
+        return ctx.ingestor.exclusive {
+            synchronized(ctx.materializer) {
+                synchronized(this) {
+                    val revoked = instance.revokeGarageAppPasswords(id)
+                    SyncAuth.clear()
+                    ctx.state.clearData()
+                    open.remove(id, ctx)
+                    ctx.close()
+                    val p = paths(id)
+                    for (f in listOf(p.syncDb, File(p.dir, "sync.db-wal"), File(p.dir, "sync.db-shm"), p.latestZip)) f.delete()
+                    for (d in listOf(p.snapshotsDir, p.blobsDir, p.tmpDir, p.thumbsDir)) d.deleteRecursively()
+                    themes.keys.removeIf { it.second == id }
+                    log.info("Erased the data of garage {} ({} app passwords revoked)", id, revoked)
+                    revoked
+                }
+            }
+        }
+    }
+
     /** Active garage ids, for background jobs that loop over garages. */
     fun activeIds(): List<Long> = instance.garages().filter { it.active }.map { it.id }
 

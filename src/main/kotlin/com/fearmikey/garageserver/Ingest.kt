@@ -32,6 +32,9 @@ class Ingestor(private val config: Config, private val paths: GaragePaths, priva
     /** An ingest is running (the registry doesn't close a busy garage). */
     val busy: Boolean get() = mutex.isLocked
 
+    /** Runs [block] with no ingest running and none starting (erasing the garage waits for one in progress). */
+    suspend fun <T> exclusive(block: () -> T): T = mutex.withLock { block() }
+
     /** Copies [input] to a temp file (enforcing the size limit), then ingests it. */
     suspend fun ingestStream(input: InputStream, source: String): IngestResult {
         paths.tmpDir.mkdirs()

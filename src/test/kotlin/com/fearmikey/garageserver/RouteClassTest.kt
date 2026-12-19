@@ -58,7 +58,7 @@ class RouteClassTest {
                 route.startsWith("/login/oidc") -> assertEquals(RouteClass.PUBLIC, c, route)
                 route.startsWith("/settings/sso") -> assertEquals(RouteClass.USER, c, route)
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
-                route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/backup") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
+                route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/backup") || route.startsWith("/g/{gid}/erase") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
                 route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
             }
