@@ -82,7 +82,10 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Export**: CSV per table (all vehicles or one), the original backup ZIP, and a per-vehicle PDF
   service report (the app's "Vehicle Service & History Book", written by a small built-in PDF
   writer) with the app's export options page: included sections and per-campaign recall status.
-- **Status page**: last backup received, its app schema version, snapshot history, rollback.
+- **Status page**: last backup received, its app schema version, snapshot history, rollback, and
+  (owners) **Download backup**: the shown snapshot as `garage-backup.zip` (`garage.db` copied with
+  `VACUUM INTO` from the read-only snapshot, without the server's `sync_ids` table, plus
+  `appearance.json` and `images/`), which the app restores and the ingest accepts (issue #57).
 - Units, currency and date format follow the user's Garage settings stored in the backup
   (where the backup has them), with an override in server settings.
 
