@@ -468,6 +468,11 @@ class InstanceStore(file: File) : AutoCloseable {
     fun revokeAppPassword(userId: Long, garageId: Long, id: Long): Boolean =
         conn.prepareStatement("DELETE FROM app_passwords WHERE id=? AND user_id=? AND garage_id=?").use { it.setLong(1, id); it.setLong(2, userId); it.setLong(3, garageId); it.executeUpdate() } == 1
 
+    /** Revokes every app password bound to [garageId], whoever made it (erasing the garage's data); returns how many. */
+    @Synchronized
+    fun revokeGarageAppPasswords(garageId: Long): Int =
+        conn.prepareStatement("DELETE FROM app_passwords WHERE garage_id=?").use { it.setLong(1, garageId); it.executeUpdate() }
+
     /**
      * HTTP Basic for WebDAV and sync: the username picks the user, the password must match one of
      * **that user's** app passwords, and the request then uses its bound garage. Records last use.

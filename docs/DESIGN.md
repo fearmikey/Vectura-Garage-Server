@@ -86,6 +86,15 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   (owners) **Download backup**: the shown snapshot as `garage-backup.zip` (`garage.db` copied with
   `VACUUM INTO` from the read-only snapshot, without the server's `sync_ids` table, plus
   `appearance.json` and `images/`), which the app restores and the ingest accepts (issue #57).
+- **Danger zone › Erase all data in this garage** (owners, issue #57, owner decision C): `POST
+  /g/<gid>/erase` with the CSRF token and the garage name typed exactly (checked on the server;
+  spaces and curly apostrophes don't count). `GarageRegistry.erase` revokes every app password bound
+  to the garage (all members), clears the sync-auth cache, waits for an ingest in progress and holds
+  the materializer's lock, clears the snapshot index, shown snapshot, sync-live flag and activity
+  list in `state.db`, closes the open context, and deletes `sync.db` (records, tombstones, id maps,
+  devices), `snapshots/`, `blobs/`, `latest-backup.zip`, `tmp/` and `cache/thumbs`. The garage, its
+  members and roles, garage settings, shared settings and theme stay; the next request opens it
+  again, empty. Audited as `garage_data_erased`.
 - Units, currency and date format follow the user's Garage settings stored in the backup
   (where the backup has them), with an override in server settings.
 
