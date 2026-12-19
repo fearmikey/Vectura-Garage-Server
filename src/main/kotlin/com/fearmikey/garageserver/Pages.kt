@@ -1021,6 +1021,17 @@ fun HTML.statusPage(
                 }
             }
 
+            if (s.garage?.role == Role.OWNER) section("card") {
+                attributes["id"] = "download-backup"
+                div("card-head") { h2 { icon("download"); +"Download a backup" } }
+                if (store.currentSnapshot() == null) {
+                    p("muted small") { +"Nothing to download yet. Once a backup or sync arrives, you can download it here." }
+                } else {
+                    p("muted small") { +"The data this garage shows now, as $BACKUP_FILE_NAME. Restore it in Vectura Garage (Settings › Data, Backup & Sync › Import backup) or upload it here again." }
+                    a(garageHref("/backup/download"), classes = "btn tonal") { attributes["download"] = BACKUP_FILE_NAME; icon("download", "icon sm"); +"Download backup" }
+                }
+            }
+
             section("card") {
                 div("card-head") { h2 { icon("upload"); +"Upload a backup" } }
                 form(action = garageHref("/upload?csrf=${s.csrf}"), method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "stack") {
