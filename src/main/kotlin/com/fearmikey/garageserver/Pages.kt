@@ -1021,6 +1021,17 @@ fun HTML.statusPage(
                 }
             }
 
+            if (s.garage?.role == Role.OWNER) section("card") {
+                attributes["id"] = "download-backup"
+                div("card-head") { h2 { icon("download"); +"Download a backup" } }
+                if (store.currentSnapshot() == null) {
+                    p("muted small") { +"Nothing to download yet. Once a backup or sync arrives, you can download it here." }
+                } else {
+                    p("muted small") { +"The data this garage shows now, as $BACKUP_FILE_NAME. Restore it in Vectura Garage (Settings › Data, Backup & Sync › Import backup) or upload it here again." }
+                    a(garageHref("/backup/download"), classes = "btn tonal") { attributes["download"] = BACKUP_FILE_NAME; icon("download", "icon sm"); +"Download backup" }
+                }
+            }
+
             section("card") {
                 div("card-head") { h2 { icon("upload"); +"Upload a backup" } }
                 form(action = garageHref("/upload?csrf=${s.csrf}"), method = FormMethod.post, encType = FormEncType.multipartFormData, classes = "stack") {
@@ -1054,6 +1065,43 @@ fun HTML.statusPage(
                 p("muted small") { +"Display options are on the Settings page now, with everything else the Vectura Garage app lets you set." }
                 a("/settings", classes = "btn tonal") { icon("sliders", "icon sm"); +"Open Settings" }
             }
+        }
+    }
+
+    val garage = s.garage
+    if (garage?.role == Role.OWNER) dangerZone(s, garage.name)
+}
+
+/**
+ * Backups page › Danger zone (owners): erase this garage's data (issue #57). The form needs the
+ * garage name typed exactly; the server checks it ([eraseConfirmed]) and GarageRegistry.erase does the work.
+ */
+private fun FlowContent.dangerZone(s: UserSession, garageName: String) {
+    section("card outlined danger-zone") {
+        attributes["id"] = "danger-zone"
+        attributes["aria-labelledby"] = "danger-zone-title"
+        div("card-head") { h2 { attributes["id"] = "danger-zone-title"; icon("alert"); +"Danger zone" } }
+        h3 { +"Erase all data in this garage" }
+        p { +"Deletes every backup and the backup history, all synced records, photos and files, and the activity list. The garage itself, its name, members and roles, and its settings and colors stay." }
+        p {
+            strong { +"Phones syncing with this garage are disconnected and must be paired again (" }
+            a(SettingsMenu.cardUrl("connect")) { strong { +"Connect a phone" } }
+            strong { +")." }
+            +" Every app password for this garage is revoked, for all members, so no phone can send the old data back."
+        }
+        p("muted small") { +"This can't be undone. Download a backup first if you might need the data." }
+        form(action = garageHref("/erase"), method = FormMethod.post, classes = "stack") {
+            hiddenInput(name = "csrf") { value = s.csrf }
+            label("field") {
+                span { +"Type "; strong { +garageName }; +" to confirm" }
+                input(InputType.text, name = "confirm") {
+                    required = true
+                    attributes["autocomplete"] = "off"
+                    attributes["autocapitalize"] = "off"
+                    attributes["spellcheck"] = "false"
+                }
+            }
+            div("form-actions") { button(classes = "btn filled danger") { icon("trash", "icon sm"); +"Erase all data" } }
         }
     }
 }

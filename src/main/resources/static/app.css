@@ -243,6 +243,8 @@ form.signout-sm { display: none; }
   padding: 1.1rem 1.25rem; margin-bottom: 1rem;
 }
 .card.outlined { background: var(--surface); border: 1px solid var(--outline-variant); }
+.card.danger-zone { border-color: var(--error); }
+.card.danger-zone h3 { margin: 0.25rem 0 0.5rem; font-size: 1rem; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; min-height: 40px; }
 .card-head h2 .icon { color: var(--primary); }
 .more {

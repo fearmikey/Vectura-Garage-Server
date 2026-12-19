@@ -27,6 +27,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.IgnoreTrailingSlash
@@ -478,7 +479,48 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             if (id != null && store.snapshots().any { it.id == id }) store.setCurrentSnapshot(id)
             call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("Now showing the selected backup.", "UTF-8"))
         }
+
+        // Danger zone: erase this garage's data and disconnect its phones (GarageRegistry.erase). The
+        // garage name must be typed to confirm; checked here, not only in the browser.
+        post("/erase") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val name = call.web.instance.garage(g.ctx.id)?.name.orEmpty()
+            if (!eraseConfirmed(p["confirm"], name)) {
+                return@post call.respondRedirect(s.g("/status?kind=error&msg=") + java.net.URLEncoder.encode("Nothing was erased: type the garage name exactly as shown to confirm.", "UTF-8") + "#danger-zone")
+            }
+            val revoked = call.web.registry.erase(g.ctx.id)
+            call.web.instance.audit("garage_data_erased", s.userId, s.user, g.ctx.id, detail = "$revoked app password(s) revoked")
+            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("All data in this garage was erased.", "UTF-8"))
+        }
+
+        // The shown snapshot as garage-backup.zip (BackupDownload.kt): what the app restores and /upload accepts.
+        get("/backup/download") {
+            val g = call.garage(Role.OWNER) ?: return@get
+            val s = g.session
+            val dir = BackupDownload.snapshotDir(g.ctx) ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            val db = withContext(Dispatchers.IO) { BackupDownload.copyDatabase(dir, g.ctx.paths.tmpDir) }
+            call.web.instance.audit("backup_downloaded", s.userId, s.user, g.ctx.id)
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$BACKUP_FILE_NAME\"")
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            // The body is written after respondOutputStream returns, so the copy is deleted when the ZIP is done.
+            call.respondOutputStream(ContentType.parse("application/zip")) {
+                try {
+                    BackupDownload.writeZip(dir, db, this)
+                } finally {
+                    db.delete()
+                }
+            }
+        }
     }
+}
+
+/** The typed confirmation matches the garage name: surrounding spaces and curly apostrophes (phone keyboards) don't count. */
+internal fun eraseConfirmed(typed: String?, garageName: String): Boolean {
+    fun norm(x: String) = x.trim().replace('\u2019', '\'').replace('\u2018', '\'')
+    return garageName.isNotBlank() && typed != null && norm(typed) == norm(garageName)
 }
 
 /** App passwords waiting to be shown once after creation (kept in memory only). */

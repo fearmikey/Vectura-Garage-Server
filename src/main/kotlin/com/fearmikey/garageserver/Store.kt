@@ -138,6 +138,19 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
         conn.prepareStatement("DELETE FROM snapshots WHERE id=?").use { it.setLong(1, id); it.executeUpdate() }
     }
 
+    /**
+     * "Erase this garage's data" (issue #57): the snapshot index, which one is shown, the sync-live
+     * flag and the activity list. Garage settings, shared settings and the theme stay.
+     */
+    @Synchronized
+    fun clearData() {
+        conn.createStatement().use { st ->
+            st.executeUpdate("DELETE FROM snapshots")
+            st.executeUpdate("DELETE FROM activity")
+            st.executeUpdate("DELETE FROM settings WHERE key IN ('current_snapshot', '${SyncMaterializer.LIVE_SETTING}')")
+        }
+    }
+
     override fun currentSnapshotId(): Long? = setting("current_snapshot")?.toLongOrNull()
 
     fun currentSnapshot(): Snapshot? = currentSnapshotId()?.let { id -> snapshots().firstOrNull { it.id == id } }
