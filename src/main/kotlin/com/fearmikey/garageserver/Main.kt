@@ -480,6 +480,22 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("Now showing the selected backup.", "UTF-8"))
         }
 
+        // Danger zone: erase this garage's data and disconnect its phones (GarageRegistry.erase). The
+        // garage name must be typed to confirm; checked here, not only in the browser.
+        post("/erase") {
+            val g = call.garage(Role.OWNER) ?: return@post
+            val s = g.session
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val name = call.web.instance.garage(g.ctx.id)?.name.orEmpty()
+            if (!eraseConfirmed(p["confirm"], name)) {
+                return@post call.respondRedirect(s.g("/status?kind=error&msg=") + java.net.URLEncoder.encode("Nothing was erased: type the garage name exactly as shown to confirm.", "UTF-8") + "#danger-zone")
+            }
+            val revoked = call.web.registry.erase(g.ctx.id)
+            call.web.instance.audit("garage_data_erased", s.userId, s.user, g.ctx.id, detail = "$revoked app password(s) revoked")
+            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("All data in this garage was erased.", "UTF-8"))
+        }
+
         // The shown snapshot as garage-backup.zip (BackupDownload.kt): what the app restores and /upload accepts.
         get("/backup/download") {
             val g = call.garage(Role.OWNER) ?: return@get
@@ -499,6 +515,12 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             }
         }
     }
+}
+
+/** The typed confirmation matches the garage name: surrounding spaces and curly apostrophes (phone keyboards) don't count. */
+internal fun eraseConfirmed(typed: String?, garageName: String): Boolean {
+    fun norm(x: String) = x.trim().replace('\u2019', '\'').replace('\u2018', '\'')
+    return garageName.isNotBlank() && typed != null && norm(typed) == norm(garageName)
 }
 
 /** App passwords waiting to be shown once after creation (kept in memory only). */
