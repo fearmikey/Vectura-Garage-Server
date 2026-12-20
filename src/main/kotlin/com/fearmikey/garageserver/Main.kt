@@ -27,6 +27,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.IgnoreTrailingSlash
@@ -477,6 +478,25 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val store = g.ctx.state
             if (id != null && store.snapshots().any { it.id == id }) store.setCurrentSnapshot(id)
             call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode("Now showing the selected backup.", "UTF-8"))
+        }
+
+        // The shown snapshot as garage-backup.zip (BackupDownload.kt): what the app restores and /upload accepts.
+        get("/backup/download") {
+            val g = call.garage(Role.OWNER) ?: return@get
+            val s = g.session
+            val dir = BackupDownload.snapshotDir(g.ctx) ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            val db = withContext(Dispatchers.IO) { BackupDownload.copyDatabase(dir, g.ctx.paths.tmpDir) }
+            call.web.instance.audit("backup_downloaded", s.userId, s.user, g.ctx.id)
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$BACKUP_FILE_NAME\"")
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            // The body is written after respondOutputStream returns, so the copy is deleted when the ZIP is done.
+            call.respondOutputStream(ContentType.parse("application/zip")) {
+                try {
+                    BackupDownload.writeZip(dir, db, this)
+                } finally {
+                    db.delete()
+                }
+            }
         }
     }
 }

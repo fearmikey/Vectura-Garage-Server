@@ -43,6 +43,10 @@ everything in the browser too.
   full service history) with the app's export options: the four "Included sections" switches and
   an Open / Serviced checklist per recall campaign.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
+- **Download a backup** (garage owners): the Backups page downloads the data the garage shows now
+  as `garage-backup.zip`, the same layout the app exports, so you can restore it in Vectura Garage
+  (Settings › Data, Backup & Sync › Import backup) or upload it again. With two-way sync it includes
+  the edits made in the browser.
 - **Two-way sync (optional)** with the app: edit, add and delete any record in the browser
   (vehicles, service with receipts, fuel, charging, schedule, specs, parts, supplies, torque specs,
   mods with photos, registration and insurance, documents, recalls, notes, trips) right from the
