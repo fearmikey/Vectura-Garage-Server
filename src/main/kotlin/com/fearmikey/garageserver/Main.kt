@@ -149,7 +149,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         val g = instance.privateGarageOf(userId) ?: return null
         return notifiers.getOrPut(userId) {
             val settings = registry.settings(userId, g.id)
-            NotificationService(settings, NotificationStore(config.serverDb, userId, g.id), { config.baseUrl }, { registry.context(g.id).data() }, { AppSettings(settings).units() }, garageId = g.id)
+            NotificationService(settings, NotificationStore(config.serverDb, userId, g.id), { config.baseUrl }, { registry.context(g.id).data() }, { AppSettings(settings).units() }, garageId = g.id, license = { registry.context(g.id).state.driversLicense() })
                 .also { notifierJobs += it.start(this) }
         }
     }
@@ -272,6 +272,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             syncPages(this@garageServer)
             syncEditPages(this@garageServer, config, nhtsa)
             customTaskRoutes()
+            garageLicenseRoutes()
         }
     }
 }
@@ -312,7 +313,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val snap = g.ctx.state.currentSnapshot()
                 val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id)) ||
                     g.settings.setting(ProjectLinks.GET_APP_DISMISSED) != null
-                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired, warn = call.request.queryParameters["warn"]?.take(300)) } }
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired, warn = call.request.queryParameters["warn"]?.take(300), license = g.ctx.state.driversLicense(), licenseEditable = g.role >= Role.EDITOR) } }
             } finally {
                 d?.close()
             }

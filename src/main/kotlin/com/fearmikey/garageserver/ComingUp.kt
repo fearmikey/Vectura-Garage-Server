@@ -8,7 +8,8 @@ package com.fearmikey.garageserver
  */
 object ComingUp {
     data class Entry(
-        val vehicle: Vehicle,
+        /** The vehicle, or null for the garage's own driver's license (GarageLicense.kt). */
+        val vehicle: Vehicle?,
         val label: String,
         /** "bad", "soon" or "ok" (the datelist dot). */
         val status: String,
@@ -23,10 +24,19 @@ object ComingUp {
     /** Days ahead the list looks for document dates: at least 60, or the Settings › Reminders document window. */
     fun horizonDays(units: Units): Int = maxOf(60, units.prefs.documentDays)
 
-    fun entries(vehicles: List<Triple<Vehicle, List<Expiration>, VehicleSchedule?>>, units: Units, now: Long = System.currentTimeMillis()): List<Entry> {
+    /**
+     * [license] is the garage's driver's license (issue #54): its date is listed once as
+     * "Driver's license (garage)", and a vehicle's driver's license with the same number and day
+     * (a copy of it) is not listed again.
+     */
+    fun entries(vehicles: List<Triple<Vehicle, List<Expiration>, VehicleSchedule?>>, units: Units, now: Long = System.currentTimeMillis(), license: GarageLicense? = null): List<Entry> {
         val horizon = horizonDays(units)
         val docDays = units.prefs.documentDays
-        return vehicles.flatMap { (v, dates, schedule) ->
+        val garage = license?.expiration()?.takeIf { it.dateMs < now + horizon * DAY }?.let { e ->
+            Entry(null, e.label, dateClass(e.dateMs, docDays, now), garageHref("/#drivers-license"), "${units.date(e.dateMs)} (${dateWord(e.dateMs, units.zone, now)})", e.dateMs)
+        }
+        return (listOfNotNull(garage) + vehicles.flatMap { (v, allDates, schedule) ->
+            val dates = allDates.filterNot { GarageLicense.isCopy(it, license, units.zone) }
             val service = schedule?.due.orEmpty().map { s ->
                 Entry(v, s.rule.taskName, s.status.css, garageHref("/vehicles/${v.id}?tab=schedule"), "${scheduleStatusLabel(s.status)} · ${dueText(s, units)}".removeSuffix(" · "), s.nextDueDate)
             }
@@ -34,7 +44,7 @@ object ComingUp {
                 Entry(v, e.label, dateClass(e.dateMs, docDays, now), garageHref("/vehicles/${v.id}?tab=documents"), "${units.date(e.dateMs)} (${dateWord(e.dateMs, units.zone, now)})", e.dateMs)
             }
             service + docs
-        }.sortedWith(compareBy({ rank(it.status) }, { it.dateMs ?: Long.MAX_VALUE }))
+        }).sortedWith(compareBy({ rank(it.status) }, { it.dateMs ?: Long.MAX_VALUE }))
     }
 
     /** The worst state of a vehicle for its card badge: "bad", "soon" or null. */

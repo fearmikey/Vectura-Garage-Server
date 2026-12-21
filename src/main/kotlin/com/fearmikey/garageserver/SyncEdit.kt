@@ -103,7 +103,7 @@ private fun Route.editRoutes(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid)) }
+        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid), garageLicense = licenseFor(g.ctx.state, form)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -125,7 +125,7 @@ private fun Route.editRoutes(
                 ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
             val result = withContext(Dispatchers.IO) { nhtsa?.decode(p["vin"].orEmpty()) ?: VinLookup.Off }
             val (filled, view) = VinDecodeForm.apply(p, result, hasSpecs(sync, target.existing?.uuid), storedVin(target.existing))
-            return@post call.respondHtml { editRecordPage(s, form, target.existing, null, u, backLink(sync, form, target, p["back"]), null, filled, editSuggestions(sync, form), view) }
+            return@post call.respondHtml { editRecordPage(s, form, target.existing, null, u, backLink(sync, form, target, p["back"]), null, filled, editSuggestions(sync, form), view, garageLicense = licenseFor(g.ctx.state, form)) }
         }
         val result = form.parse(p, null, u, uploads) // key column check below needs the posted value
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), p["vehicle"], result.fields)
@@ -139,7 +139,7 @@ private fun Route.editRoutes(
         val (supplyRequests, supplyError) = if (form.entity == SuppliesUsed.FORM_ENTITY) SuppliesUsed.requests(p) else emptyList<SuppliesUsed.Request>() to null
         val error = parsed.error ?: supplyError
         if (error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid)) }
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid), licenseFor(g.ctx.state, form)) }
         }
         var fields = parsed.fields
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
@@ -154,7 +154,18 @@ private fun Route.editRoutes(
             outcome.message?.let { savedMsg = "Saved. $it Phones get it on their next sync." }
             outcome.warning?.let { w -> notice = listOfNotNull(notice, w).joinToString(" ") }
         } else {
-            sync.webEdit(form.entity, target.uuid, fields)
+            // "Use my driver's license" on the Add vehicle form (issue #54): the vehicle and its
+            // registration record with the copied license are saved together.
+            val license = if (form.entity == "vehicles" && target.existing == null && p[GarageLicense.USE_PARAM] == "on") g.ctx.state.driversLicense() else null
+            if (license != null) {
+                sync.webTransaction {
+                    sync.webEdit(form.entity, target.uuid, fields)
+                    copyGarageLicense(sync, target.uuid, license)
+                }
+                savedMsg = "Saved with your driver's license. Phones get it on their next sync."
+            } else {
+                sync.webEdit(form.entity, target.uuid, fields)
+            }
         }
         // Specs decoded from the VIN are saved with the vehicle, as the app does; a changed VIN drops the
         // old VIN's decoded specs (VinDecodeForm.specsToSave).
@@ -193,6 +204,34 @@ private fun Route.editRoutes(
         sync.webEdit(form.entity, existing.uuid, JsonObject(emptyMap()), delete = true)
         rebuild(g.ctx.materializer)
         call.respondRedirect(s.g(withMsg(back, "Deleted. Phones get it on their next sync.")))
+    }
+
+    // Clear a vehicle's Driver's license fields (issue #54): confirmation page, then a CSRF POST that
+    // empties only those four fields of its registration & insurance record.
+    get("/sync/edit/vehicle_registration_insurance/{uuid}/clear-license") {
+        val g = call.garage(Role.EDITOR) ?: return@get
+        val s = g.session
+        val sync = g.ctx.sync
+        val form = EDIT_FORMS.getValue("vehicle_registration_insurance")
+        val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty())?.takeIf { !it.deleted }
+            ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val back = backLink(sync, form, Target(existing.uuid, existing, existing.vehicleUuid), call.request.queryParameters["back"])
+        call.respondHtml { clearLicenseConfirmPage(s, sync, existing, back) }
+    }
+
+    post("/sync/edit/vehicle_registration_insurance/{uuid}/clear-license") {
+        val g = call.garage(Role.EDITOR) ?: return@post
+        val s = g.session
+        val sync = g.ctx.sync
+        val p = call.receiveParameters()
+        if (!call.checkCsrf(s, p["csrf"])) return@post
+        val form = EDIT_FORMS.getValue("vehicle_registration_insurance")
+        val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty())?.takeIf { !it.deleted }
+            ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        sync.webEdit(form.entity, existing.uuid, JsonObject(GarageLicense.VEHICLE_COLUMNS.associateWith { JsonNull }))
+        rebuild(g.ctx.materializer)
+        val back = backLink(sync, form, Target(existing.uuid, existing, existing.vehicleUuid), p["back"])
+        call.respondRedirect(s.g(withMsg(back, "Driver's license cleared. Phones get it on their next sync.")))
     }
 
     // One-tap "Mark as missed fill-up" from the fuel tab's likely-missed hint: sets only that field.
@@ -234,6 +273,32 @@ private fun resolveTarget(sync: SyncStore, form: EditForm, uuidParam: String, ve
     // A vehicle's specs/parts/registration record is edited in place when it exists.
     val existing = if (form.key == KeyKind.RANDOM) null else sync.get(form.entity, uuid)?.takeIf { !it.deleted }
     return Target(uuid, existing, vehicle)
+}
+
+/** The garage's driver's license for the vehicle form's "Use my driver's license" box (issue #54). */
+private fun licenseFor(state: Store, form: EditForm): GarageLicense? = if (form.entity == "vehicles") state.driversLicense() else null
+
+/** Writes [license] into the Driver's license fields of [vehicleUuid]'s registration & insurance record (created when missing). */
+internal fun copyGarageLicense(sync: SyncStore, vehicleUuid: String, license: GarageLicense) {
+    val entity = "vehicle_registration_insurance"
+    val existing = sync.get(entity, vehicleUuid)?.takeIf { !it.deleted }
+    val base = if (existing == null) newRecordDefaults(entity) else emptyMap()
+    sync.webEdit(entity, vehicleUuid, JsonObject(base + license.vehicleFields() + ("vehicleUuid" to JsonPrimitive(vehicleUuid))))
+}
+
+/** The Add vehicle form's "Use my driver's license" box (unchecked unless the user checked it before an error). */
+private fun FlowContent.useGarageLicenseBox(l: GarageLicense, posted: Parameters?) {
+    fieldSet("form-group") {
+        legend { +"Driver's license" }
+        label("check-field") {
+            input(InputType.checkBox, name = GarageLicense.USE_PARAM) { checked = posted?.get(GarageLicense.USE_PARAM) == "on" }
+            span { +"Use my driver's license" }
+        }
+        span("hint") {
+            +("Copies " + listOfNotNull(l.number.takeIf { it.isNotBlank() }?.let { "license $it" }, "the state, expiration and notes").joinToString(", ") +
+                " from the dashboard into this vehicle's documents. You can change or clear them there later.")
+        }
+    }
 }
 
 /** The record's vehicle's supplies for the service record form's picker (issue #46). */
@@ -399,6 +464,8 @@ fun HTML.editRecordPage(
     vinDecode: VinDecodeView? = null,
     /** The service record form's "Supplies used" picker (SuppliesUsed.kt); empty for other forms. */
     supplies: List<SuppliesUsed.Supply> = emptyList(),
+    /** The garage's driver's license, offered on the Add vehicle form only (issue #54). */
+    garageLicense: GarageLicense? = null,
 ) = page(form.title, s, Nav.VEHICLES) {
     a(garageHref(back), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
     section("hero compact") {
@@ -432,6 +499,7 @@ fun HTML.editRecordPage(
             }
             vinDecode?.let { vinDecodeSpecs(it) }
             suppliesUsedPicker(supplies, posted)
+            if (form.entity == "vehicles" && existing == null && garageLicense != null) useGarageLicenseBox(garageLicense, posted)
             div("form-actions") {
                 button(classes = "btn filled") { icon("check", "icon sm"); +"Save" }
                 a(garageHref(back), classes = "btn outlined") { +"Cancel" }
@@ -560,6 +628,21 @@ fun HTML.deleteConfirmPage(s: UserSession, sync: SyncStore, form: EditForm, r: S
     }
 }
 
+fun HTML.clearLicenseConfirmPage(s: UserSession, sync: SyncStore, r: SyncRecord, back: String) = page("Clear driver's license", s, Nav.VEHICLES) {
+    a(garageHref(back), classes = "crumb state") { icon("arrow-left", "icon sm"); +"Back" }
+    section("card confirm") {
+        h2 { icon("trash"); +"Clear this vehicle's driver's license?" }
+        r.vehicleUuid?.let { v -> sync.get("vehicles", v)?.let { p { strong { +recordTitle("vehicles", it.fields) } } } }
+        p { +"Its number, state, expiration and notes are emptied, on every phone after its next sync. Registration, insurance and the other documents stay." }
+        form(action = garageHref("/sync/edit/vehicle_registration_insurance/${encSeg(r.uuid)}/clear-license"), method = FormMethod.post, classes = "form-actions") {
+            hiddenInput(name = "csrf") { value = s.csrf }
+            hiddenInput(name = "back") { value = back }
+            button(classes = "btn filled danger") { type = ButtonType.submit; icon("trash", "icon sm"); +"Clear" }
+            a(garageHref(back), classes = "btn outlined") { +"Cancel" }
+        }
+    }
+}
+
 /**
  * Edit buttons for one vehicle page, present only while the dashboard shows synced data. Maps
  * the page's integer ids back to sync uuids (ids are stable, see SyncStore.localIds).
@@ -583,6 +666,9 @@ class EditCtx(private val sync: SyncStore, val vehicleId: Long, val vehicleUuid:
     fun add(entity: String) = garageHref("/sync/edit/$entity/new?vehicle=${enc(vehicleUuid)}&back=${enc(back)}")
     /** 1:1 tables (specs, parts, registration): edit the record, or create it on first save. */
     fun one(entity: String) = if (sync.get(entity, vehicleUuid)?.deleted == false) editHref(entity, vehicleUuid) else add(entity)
+    /** The Driver's license "Clear" confirmation (issue #54), or null when the vehicle has no synced registration record. */
+    fun clearLicense(): String? = if (sync.get("vehicle_registration_insurance", vehicleUuid)?.deleted == false)
+        garageHref("/sync/edit/vehicle_registration_insurance/${encSeg(vehicleUuid)}/clear-license?back=${enc(back)}") else null
 }
 
 /** Small icon buttons for a row: edit, and delete (through the confirmation page). */

@@ -79,6 +79,9 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Fuel & charging**: fill-up list, economy and price charts, cost per distance.
 - **Costs**: totals by category and period, cost of ownership.
 - **Reminders/schedule**: upcoming and overdue items, registration/insurance dates.
+- **Garage driver's license** (issue #54): one license per garage saved on the dashboard (server
+  only, not synced), with its expiration in Coming up and reminders; the Add vehicle form can copy
+  it into the new vehicle's Driver's license fields, and a vehicle's copy can be cleared.
 - **Export**: CSV per table (all vehicles or one), the original backup ZIP, and a per-vehicle PDF
   service report (the app's "Vehicle Service & History Book", written by a small built-in PDF
   writer) with the app's export options page: included sections and per-campaign recall status.
