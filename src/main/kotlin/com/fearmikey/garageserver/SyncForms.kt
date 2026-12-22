@@ -186,22 +186,38 @@ internal fun mergeAttachments(old: JsonElement?, remove: Set<String>, uploads: L
 internal fun attachmentList(v: JsonElement?): List<Attachment> =
     GarageData.parseAttachments((v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: (v as? JsonArray)?.toString(), null)
 
-/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value"}]`). A line posted as the
- * form showed it keeps its stored entry as is (a label with a colon, keys the server doesn't know). */
+/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value","group"?}]`). A line posted as
+ * the form showed it keeps its stored entry as is (a label with a colon, keys the server doesn't know).
+ * A line whose label is unchanged but whose value changed keeps the stored entry's Specs tab `group`
+ * (Vectura Garage#134; label matched trimmed and case-insensitively); new lines get no group. */
 internal fun labelValuesJson(text: String, stored: JsonElement? = null): JsonArray {
+    val entries = labelValuesEntries(stored)
     val known = HashMap<String, ArrayDeque<JsonElement>>()
-    labelValuesEntries(stored).forEach { (line, el) -> known.getOrPut(line.trim()) { ArrayDeque() }.addLast(el) }
+    entries.forEach { (line, el) -> known.getOrPut(line.trim()) { ArrayDeque() }.addLast(el) }
+    // Stored entries not yet claimed by an unchanged line, by label, for carrying their group over.
+    val byLabel = HashMap<String, ArrayDeque<JsonObject>>()
+    entries.forEach { (_, el) -> byLabel.getOrPut(labelKey((el["label"] as? JsonPrimitive)?.content.orEmpty())) { ArrayDeque() }.addLast(el) }
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)
+    // Pass 1: unchanged lines claim their stored entries first, so a changed line never takes their group.
+    val kept = lines.map { line ->
+        known[line]?.removeFirstOrNull()?.also { el -> byLabel.values.forEach { q -> q.removeIf { it === el } } }
+    }
     return buildJsonArray {
-        for (line in text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)) {
-            known[line]?.removeFirstOrNull()?.let { add(it); continue }
+        lines.forEachIndexed { i, line ->
+            kept[i]?.let { add(it); return@forEachIndexed }
             val label = line.substringBefore(':').trim().take(100)
             val value = line.substringAfter(':', "").trim().take(500)
-            if (label.isNotEmpty() || value.isNotEmpty()) add(buildJsonObject { put("label", label); put("value", value) })
+            if (label.isEmpty() && value.isEmpty()) return@forEachIndexed
+            val group = byLabel[labelKey(label)]?.removeFirstOrNull()?.get("group")
+                ?.let { it as? JsonPrimitive }?.takeIf { it.isString && it.content.isNotBlank() }
+            add(buildJsonObject { put("label", label); put("value", value); if (group != null) put("group", group) })
         }
     }
 }
 
-private fun labelValuesEntries(v: JsonElement?): List<Pair<String, JsonElement>> {
+private fun labelKey(label: String) = label.trim().lowercase()
+
+private fun labelValuesEntries(v: JsonElement?): List<Pair<String, JsonObject>> {
     val arr = when {
         v is JsonArray -> v
         v is JsonPrimitive && v.isString -> runCatching { SyncStore.json.parseToJsonElement(v.content) as? JsonArray }.getOrNull()

@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.nio.file.Files
@@ -110,6 +112,17 @@ class SyncIntegrityTest {
         // Editing one line keeps the other lines' entries as stored.
         val edited = post(EDIT_FORMS.getValue("vehicle_specs"), specs, units, mapOf("customSpecs" to "0-60: time: 4.5 s\nColor: Red"))
         assertTrue("\"label\":\"0-60: time\"" in edited["customSpecs"]!!.jsonPrimitive.content, edited.toString())
+
+        // Vectura Garage#134: a changed value keeps the row's Specs tab group (label matched case-insensitively);
+        // unchanged rows stay as stored, new lines get no group, and a renamed row drops it.
+        val grouped = f("customSpecs" to """[{"label":"Nominal power (W)","value":"500","group":"engine"},{"label":"Range","value":"40 km","group":"battery"},{"label":"Color","value":"Blue","group":"body"}]""")
+        assertKept(grouped, post(EDIT_FORMS.getValue("vehicle_specs"), grouped, units))
+        val regrouped = post(EDIT_FORMS.getValue("vehicle_specs"), grouped, units,
+            mapOf("customSpecs" to "nominal power (w): 750\nRange: 40 km\nPaint: Blue\nChain size: 520"))
+        val rows = SyncStore.json.parseToJsonElement(regrouped["customSpecs"]!!.jsonPrimitive.content).jsonArray.map { it.jsonObject }
+        assertEquals(listOf("nominal power (w)", "Range", "Paint", "Chain size"), rows.map { it["label"]!!.jsonPrimitive.content })
+        assertEquals(listOf("engine", "battery", null, null), rows.map { it["group"]?.jsonPrimitive?.content })
+        assertEquals("750", rows[0]["value"]!!.jsonPrimitive.content)
 
         // Data the app accepted (end before start) doesn't block saving the form unchanged.
         val trip = f("startDate" to 1_765_000_000_000L, "endDate" to 1_765_000_000_000L, "startOdometer" to 500.0, "endOdometer" to 400.0, "calculatedDistance" to -100.0, "category" to "BUSINESS", "isReimbursed" to 0)
