@@ -1,7 +1,7 @@
 # Inspection certificates, "Inspection done" and inspection history (design)
 
-Status: **draft for the owner's review.** No code yet. Part of #53 (Vectura Garage Server), requested by
-@ipanmeri. Section 11 lists the open questions, each with a recommended answer.
+Status: **approved by the owner** (Dec 23, 2026: "Accept all recs"). No code yet. Part of #53 (Vectura
+Garage Server), requested by @ipanmeri. Section 11 records the decisions (every recommended answer).
 
 ## 1. The request
 
@@ -259,7 +259,7 @@ Pure function in each repo (`InspectionInterval.next(...)`), unit-tested with th
 - Records with a missing or 0 mileage (back-filled without a reading) would confuse odometer stats; the dialog
   requires a reading, and the #118 order check warns.
 
-## 11. Open questions (each with a recommended answer)
+## 11. Decisions (owner accepted every recommendation, Dec 23, 2026)
 
 1. **Data model:** option C (timeline inspection records with attachments, no schema change), B (custom
    documents with category INSPECTION) or A (new table + column, app DB v50)? Recommended: **C**.
@@ -282,4 +282,6 @@ Pure function in each repo (`InspectionInterval.next(...)`), unit-tested with th
    **show them** (they carry odometer and cost, like any service).
 10. **Order:** server PR first, then the app PR, both after the server's schema-48 PR? Recommended: **yes**.
 
-**Accept all recommended:** reply "accept all recommended" (or answer by number, e.g. "1 B, 4 1 year").
+**Decided:** the owner accepted all recommended answers above (1 C, 2 yes, 3 from the inspection date, 4 two years,
+5 skip presets, 6 odometer required, 7 free text default "Passed", 8 emissions as a follow-up, 9 show in Timeline,
+10 server PR first, both after the schema-48 server PR).
