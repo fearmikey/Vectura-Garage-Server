@@ -33,6 +33,15 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   estimated readings, as in the app. Phones on the older app can keep syncing: they never erase the
   estimate flag. Bundles schema 49 (MAX_KNOWN 49).
 
+### Fixed
+
+- **Mods tab cards line up.** Cards in a row are now the same height whether a mod has extra photos, a long
+  description or a product link. Every card has a cover of the same shape (mods without a photo get a
+  placeholder), titles stop after two lines and descriptions after three with a **More** link that shows the
+  rest. Extra photos show as one row of small thumbnails, with a **+N** tile that opens the others. The
+  Product page link and the edit and delete buttons sit along the bottom of each card. Phones get one card
+  per row.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
