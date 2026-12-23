@@ -392,8 +392,9 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                         vehicles.values.flatMap { v -> d.service(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.task, r.category, r.description, r.cost) } },
                     )
                     "fuel" -> csv(
-                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade"),
-                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.gallons, r.totalCost, r.fullTank, r.grade.orEmpty()) } },
+                        // odometer_source: MANUAL (typed) or GPS_ESTIMATE (Garage v49); odometer_miles stays a plain number.
+                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade", "odometer_source"),
+                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.gallons, r.totalCost, r.fullTank, r.grade.orEmpty(), if (r.odometerEstimated) FuelOdometer.GPS_ESTIMATE else FuelOdometer.MANUAL) } },
                     )
                     "charging" -> csv(
                         listOf("vehicle", "date", "odometer_miles", "kwh", "total_cost", "vendor"),

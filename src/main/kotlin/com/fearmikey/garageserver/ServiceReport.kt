@@ -43,6 +43,9 @@ object ServiceReport {
     private const val NOTES_MAX = 400 // PDF_NOTES_MAX_LENGTH in the app
     private const val LINE = 10.5f
 
+    /** In front of a GPS-estimated fill-up odometer (Garage v49); WinAnsi has no "≈". */
+    internal const val PDF_ESTIMATE_MARK = "~"
+
     private val PARTS = listOf(
         "oilViscosity" to "Oil viscosity", "oilCapacity" to "Oil capacity", "oilFilterPartNumber" to "Oil filter #",
         "sparkPlugPartNumber" to "Spark plug #", "sparkPlugGap" to "Spark plug gap",
@@ -297,18 +300,24 @@ object ServiceReport {
             overflow(22f)
             val cols = listOf(Triple("DATE", 8f, 60f), Triple(odoHeader, 72f, 62f), Triple("TYPE", 138f, 83f), Triple("DETAILS", 225f, 240f))
             tableHeader(cols)
-            data class Entry(val date: Long, val miles: Double, val type: String, val details: String, val cost: Double)
-            val entries = (data.fuel.map { Entry(it.dateMs, it.miles, "Fuel Fill-Up", units.volume(it.gallons), it.totalCost) } +
+            // estimated: the fill-up's odometer was estimated from GPS trips (Garage v49). The PDF fonts have no "≈", so "~".
+            data class Entry(val date: Long, val miles: Double, val type: String, val details: String, val cost: Double, val estimated: Boolean = false)
+            val entries = (data.fuel.map { Entry(it.dateMs, it.miles, "Fuel Fill-Up", units.volume(it.gallons), it.totalCost, it.odometerEstimated) } +
                 data.charging.map { Entry(it.dateMs, it.miles, "EV Charging", "%.1f kWh".format(Locale.US, it.kwh), it.totalCost) }).sortedByDescending { it.date }
             entries.forEachIndexed { i, e ->
                 if (overflow(20f)) tableHeader(cols)
                 if (i % 2 == 1) page.fillRect(LEFT, y - 1f, WIDTH, 17f, SLATE_100)
                 page.text(units.date(e.date), LEFT + 8f, y + 10f, 9f, false, SLATE_700)
-                page.text(PdfWriter.fit(units.distance(e.miles), 62f, 9f), LEFT + 72f, y + 10f, 9f, false, SLATE_700)
+                page.text(PdfWriter.fit((if (e.estimated) PDF_ESTIMATE_MARK else "") + units.distance(e.miles), 62f, 9f), LEFT + 72f, y + 10f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(e.type, 83f, 9f), LEFT + 138f, y + 10f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(e.details, 240f, 9f), LEFT + 225f, y + 10f, 9f, false, SLATE_700)
                 page.text(money(e.cost), RIGHT - 8f, y + 10f, 8.5f, true, SLATE_900, "right")
                 y += 18f
+            }
+            if (entries.any { it.estimated }) {
+                overflow(16f)
+                page.text("${PDF_ESTIMATE_MARK.trim()} ${FuelOdometer.LABEL}: odometer estimated from recorded trips.", LEFT + 8f, y + 10f, 8f, false, SLATE_700)
+                y += 14f
             }
             y += 12f
         }

@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber` and `customDocumentAttachments`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments` and `fuelOdometerSource`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -283,6 +283,42 @@ attachment and touches those rows, so they are pushed once with the new list. Se
   added there would never reach those phones.
 - Dedupe still matches documents by title and reference number, so v47 and v48 copies of a document
   match on a first sync.
+
+**Fuel odometer source (Dec 2026, feature `fuelOdometerSource`; app issue #113 phase 2, app PR #144).**
+Garage DB v49 adds `fuel_records.odometerSource` (`TEXT NOT NULL DEFAULT 'MANUAL'`): `MANUAL` for a
+typed reading, `GPS_ESTIMATE` when the app saved the fill-up without an odometer and stored the
+previous fill-up's reading plus the GPS trip distance since then in `mileage`. `mileage` still means
+"the odometer", so it syncs as an ordinary field and nothing else changes on the wire. Server rules
+(`FuelOdometer.kt`):
+
+- **Reading it:** only the exact name `GPS_ESTIMATE` is an estimate. A missing field (v48 phones,
+  v48 and older backups), null or an unknown value reads as `MANUAL`, like the app's
+  `Converters.toOdometerSource`. The store keeps whatever was sent; the v49 sync snapshot fills a
+  missing value with the column default `MANUAL`.
+- **Mixed fleet:** absent fields are kept as always, so a v48 phone's push (no `odometerSource`)
+  never wipes a v49 phone's value, and `/changes` sends the stored value to every phone (v48 phones
+  ignore it). Known gap: when a v48 phone types a new odometer over a v49 estimate, the record keeps
+  `GPS_ESTIMATE` (that phone can't send the source and the server doesn't guess it), so v49 phones
+  and the web still mark the typed reading as an estimate until someone saves it on a v49 phone or
+  in the browser. Every phone on v49 ends it.
+- **Calculations:** economy (`GarageData.economy`), the latest odometer, the schedule and costs per
+  mile use estimated readings like typed ones. That matches the app: its `FuelEconomyCalculator`
+  ignores the source, and the fill-up row shows an economy figure for a tank that ends at an
+  estimate. (The app's GPS-vs-odometer % comparison, which skips estimates, has no server
+  counterpart.)
+- **Display:** the fuel tab shows `≈ 10,312 mi` with "GPS estimate" under it, repeats that under the
+  date on phones (where the odometer column is hidden), and adds one legend line under the table.
+  The vehicle page's odometer chip gets the `≈` when the latest odometer comes only from estimated
+  fill-ups. The service report PDF prints `~10,312 mi` (its WinAnsi fonts have no `≈`) with a
+  legend line; the fuel CSV keeps `odometer_miles` numeric and adds an `odometer_source` column
+  (`MANUAL` / `GPS_ESTIMATE`).
+- **Browser form:** no new field. An estimated fill-up's Odometer box says it is a GPS estimate and
+  that typing the real reading corrects it. When the posted odometer differs from the stored one, the
+  save writes `odometerSource = MANUAL` (the app's rule: any typed change makes it `MANUAL`). Saving
+  unchanged, or changing only other fields, writes back the stored value byte for byte and adds
+  nothing to a v48 record. A new fill-up from the browser gets the column default `MANUAL`.
+- Dedupe's fuel fingerprint (date, odometer, gallons, cost) leaves the source out, so v48 and v49
+  copies of a fill-up still match on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

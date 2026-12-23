@@ -57,6 +57,8 @@ data class FuelRecord(
     val missedFuelUp: Boolean = false,
     /** Plain-text notes on the fill-up (Garage v46+, issue #103); empty when none. */
     val notes: String = "",
+    /** The odometer was estimated from GPS trips (fuel_records.odometerSource = GPS_ESTIMATE, Garage v49+); false = typed in. */
+    val odometerEstimated: Boolean = false,
 )
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.missedFuelUp (Garage v45). */
@@ -186,6 +188,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 grade = r.str("fuelGrade")?.takeIf { it.isNotBlank() },
                 missedFuelUp = r.bool("missedFuelUp") ?: false,
                 notes = r.str("notes")?.trim().orEmpty(),
+                odometerEstimated = FuelOdometer.isEstimate(r.str(FuelOdometer.COLUMN)),
             )
         }
 
@@ -266,6 +269,18 @@ class GarageData(private val dir: File) : AutoCloseable {
         fuel(v.id).maxOfOrNull { it.miles } ?: 0.0,
         charging(v.id).maxOfOrNull { it.miles } ?: 0.0,
     )
+
+    /**
+     * True when the latest odometer ([odometer]) comes only from fill-ups whose reading was estimated
+     * from GPS trips (Garage v49): no typed reading or starting odometer is that high.
+     */
+    fun odometerEstimated(v: Vehicle): Boolean {
+        val fuel = fuel(v.id)
+        val top = odometer(v)
+        if (top <= 0 || fuel.none { it.odometerEstimated && it.miles == top }) return false
+        return v.initialMiles < top && fuel.none { !it.odometerEstimated && it.miles >= top } &&
+            service(v.id).none { it.miles >= top } && charging(v.id).none { it.miles >= top }
+    }
 
     override fun close() = conn.close()
 
