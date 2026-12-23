@@ -83,6 +83,12 @@ class SyncMaterializer(private val paths: GaragePaths, private val store: Store,
                                     "vehicleId" -> ps.setLong(idx, vehicleId ?: 0)
                                     "uuid" -> ps.setString(idx, r.uuid)
                                     "updatedAt" -> ps.setLong(idx, r.updatedAt)
+                                    // A custom document from a v47 app (no attachments field) shows its imageUri as the attachment.
+                                    CustomDocuments.ATTACHMENTS -> bind(
+                                        ps, idx,
+                                        if (table.name == CustomDocuments.ENTITY) CustomDocuments.forPull(table.name, r.fields)[col.name] else r.fields[col.name],
+                                        col,
+                                    )
                                     else -> bind(ps, idx, r.fields[col.name], col)
                                 }
                             }
@@ -148,7 +154,7 @@ class SyncMaterializer(private val paths: GaragePaths, private val store: Store,
     companion object {
         const val SOURCE = "Sync"
         const val LIVE_SETTING = "sync_live"
-        val BUNDLED_SCHEMAS = listOf(38, 39, 40, 41, 42, 43, 44, 45, 46, 47)
+        val BUNDLED_SCHEMAS = listOf(38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48)
 
         /** Reads a Room schema export bundled from `schema/<v>.json`; vehicles come first. */
         fun loadSchema(version: Int): Schema? {

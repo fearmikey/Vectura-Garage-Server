@@ -36,6 +36,12 @@ data class EditField(
     /** A heading that starts a new group of fields (long forms such as registration & insurance). */
     val section: String? = null,
     val default: String? = null,
+    /**
+     * ATTACHMENTS only: the single-file column this list replaced (custom documents: `imageUri`,
+     * Garage v48). A record that has no list yet shows that file as its one attachment, and an
+     * unchanged save leaves the list absent (CustomDocuments.legacyAttachmentsJson).
+     */
+    val legacyFile: String? = null,
 )
 
 data class ParseResult(val fields: JsonObject, val error: String?)
@@ -84,9 +90,20 @@ data class EditForm(
             if (f.kind == FieldKind.ATTACHMENTS) {
                 val remove = p.getAll("${f.column}__remove").orEmpty().toSet()
                 val added = uploads[f.column].orEmpty()
-                // Nothing removed or added: the stored JSON stays byte for byte (keys the server doesn't know included).
-                out[f.column] = if (stored != null && remove.isEmpty() && added.isEmpty()) stored
-                else JsonPrimitive(mergeAttachments(old?.get(f.column), remove, added).toString())
+                // A record written by an older app has only the single file: it is the list's first entry.
+                val legacy = f.legacyFile?.takeIf { stored == null }?.let { CustomDocuments.legacyAttachmentsJson(old, it) }
+                when {
+                    // Nothing removed or added: the stored JSON stays byte for byte (keys the server doesn't know included).
+                    stored != null && remove.isEmpty() && added.isEmpty() -> out[f.column] = stored
+                    // An older app's record saved unchanged keeps having no list (nothing is converted behind the user's back).
+                    legacy != null && remove.isEmpty() && added.isEmpty() -> {}
+                    else -> {
+                        out[f.column] = JsonPrimitive(mergeAttachments(stored ?: legacy?.let(::JsonPrimitive), remove, added).toString())
+                        // Removing the old single file here removes it for phones still on the older app too.
+                        val legacyName = f.legacyFile?.let { (old?.get(it) as? JsonPrimitive)?.takeIf { j -> j.isString }?.content?.trim() }
+                        if (f.legacyFile != null && legacyName != null && legacyName in remove) out[f.legacyFile] = JsonNull
+                    }
+                }
                 continue
             }
             if (f.kind == FieldKind.LABEL_VALUES) {
@@ -107,6 +124,9 @@ data class EditForm(
             // line breaks from single-line inputs, so those compare without them.
             val shown = displayValue(f, stored, units).let { if (f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT) it else it.replace("\r", "").replace("\n", "") }
             if (stored != null && normText(raw) == normText(shown)) { out[f.column] = stored; continue }
+            // A column an older app didn't send, posted as the default the form showed, stays absent when that
+            // is also the column's own default (a v47 document's category reads as OTHER either way).
+            if (old != null && f.column !in old && f.default != null && raw == f.default && columnDefault(entity, f.column) == f.default) continue
             if (raw.isEmpty()) {
                 if (f.required) return fail("${f.label} is required.")
                 out[f.column] = when {
@@ -243,6 +263,11 @@ internal fun notNullColumns(entity: String): Set<String> =
     SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity }
         ?.columns?.filter { it.notNull }?.map { it.name }?.toSet().orEmpty()
 
+/** The default value of [entity].[column] in the newest bundled schema, unquoted, or null. */
+internal fun columnDefault(entity: String, column: String): String? =
+    SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity }
+        ?.columns?.firstOrNull { it.name == column }?.default?.trim('\'')
+
 /** Values for every NOT NULL column of a new record (the phone inserts the row as-is). */
 internal fun newRecordDefaults(entity: String): Map<String, JsonElement> {
     val table = SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity } ?: return emptyMap()
@@ -329,6 +354,16 @@ private fun dist(c: String, l: String, required: Boolean = false) = EditField(c,
 private fun select(c: String, l: String, options: List<Pair<String, String>>, required: Boolean = true) = EditField(c, l, FieldKind.SELECT, required, options)
 private fun file(c: String, l: String, section: String? = null) = EditField(c, l, FieldKind.FILE, section = section)
 private fun bool(c: String, l: String, defaultOn: Boolean = false) = EditField(c, l, FieldKind.BOOL, defaultOn = defaultOn)
+
+/**
+ * The edit form for [entity] in a garage whose newest phone reported [clientSchema]: custom documents
+ * keep their single photo field until a phone on Garage v48 has synced (a v47 phone has no
+ * attachments column, so a list added in the browser would never reach it).
+ */
+fun editForm(entity: String?, clientSchema: Int?): EditForm? {
+    val form = EDIT_FORMS[entity] ?: return null
+    return if (entity == CustomDocuments.ENTITY && clientSchema != null && clientSchema < CustomDocuments.ATTACHMENTS_SCHEMA) CustomDocuments.legacyForm() else form
+}
 
 val EDIT_FORMS: Map<String, EditForm> = listOf(
     EditForm(
@@ -453,10 +488,16 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
         key = KeyKind.VEHICLE, tab = "documents", addLabel = "Edit registration & insurance",
     ),
     EditForm(
-        "custom_documents", "Document",
+        CustomDocuments.ENTITY, "Document",
         listOf(
-            text("title", "Title", required = true), text("referenceNumber", "Reference"), date("expiration", "Expires"), money("cost", "Cost"),
-            long("notes", "Notes"), file("imageUri", "Scan or photo"),
+            text("title", "Title", required = true),
+            EditField("category", "Category", FieldKind.SELECT, required = true, options = CustomDocuments.CATEGORIES, default = "OTHER"),
+            text("referenceNumber", "Reference"), date("date", "Date"), date("expiration", "Expires"), money("cost", "Cost"),
+            long("notes", "Notes"),
+            EditField(
+                CustomDocuments.ATTACHMENTS, "Photos and PDFs", FieldKind.ATTACHMENTS, section = "Attachments",
+                legacyFile = CustomDocuments.LEGACY_FILE,
+            ),
         ),
         tab = "documents",
     ),

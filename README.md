@@ -27,7 +27,7 @@ everything in the browser too.
   app's Cost of Ownership: All Time, This Year, Last Year, 12 Months or 6 Months), specs, parts
   (cheat sheet with the app's estimated parts and fluids until you save your own, torque specs,
   supplies), mods (with photos), documents (registration, insurance, inspection, emissions,
-  purchase, license and your own documents), recalls, notes and trips. Tabs you hid in Vectura Garage
+  purchase, license and your own documents with their category, date and attached photos and PDFs), recalls, notes and trips. Tabs you hid in Vectura Garage
   stay hidden, and empty ones are left out.
 - **Service history** grouped by year, searchable, filterable by category, with every
   attached receipt, photo and PDF.

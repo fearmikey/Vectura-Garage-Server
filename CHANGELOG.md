@@ -16,6 +16,14 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   phones); its expiration shows in Coming up and reminders as "Driver's license (garage)". The Add
   vehicle form has a "Use my driver's license" box that copies it into the new vehicle, and a
   vehicle's Driver's license card has a Clear button. Existing vehicles are not changed.
+- **Custom documents with several attachments, a category and a date** (Garage DB v48; `/info` feature
+  `customDocumentAttachments`; Vectura Garage issue #126). Your own documents on the Documents tab
+  show their category, date and every attached photo and PDF, and the document form has Category,
+  Date and an attachments list (add several files, remove one). Documents from backups or phones on an
+  older app still show their single photo, and while every phone that syncs is still on the older app
+  the form keeps the single photo field. Phones on the old and new app can sync the same garage: no
+  field is dropped, attached files are never cleaned up while a document names them, and a document
+  saved with a photo on an old phone shows that photo on new phones. Bundles schema 48 (MAX_KNOWN 48).
 
 ## [1.1.0] - 2026-12-16
 

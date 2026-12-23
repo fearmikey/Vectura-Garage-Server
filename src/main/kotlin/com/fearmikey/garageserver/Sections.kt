@@ -55,6 +55,20 @@ internal fun FlowContent.facts(items: List<Pair<String, Any?>>) {
     }
 }
 
+/** A document's attachments (Garage v48 custom documents): photos as thumbnails, PDFs and other files as named chips. */
+private fun FlowContent.attachmentList(list: List<Attachment>) {
+    if (list.isEmpty()) return
+    div("attachments") {
+        for (att in list) {
+            if (att.isImage) {
+                a(ImageLinks.original(att.file), classes = "thumb lg") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; photo(att.file, att.label, PhotoSlot.THUMB_LG) }
+            } else {
+                a(garageHref("/files/${att.file}"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +att.label }
+            }
+        }
+    }
+}
+
 private fun FlowContent.imageStrip(files: List<String?>) {
     val shown = files.filterNotNull().filter { it.isNotBlank() }
     if (shown.isEmpty()) return
@@ -348,8 +362,8 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
     if (ed != null) div("tab-actions") {
         oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents"); addButton(ed, RecurringCosts.ENTITY)
     }
-    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null, entity: String = "custom_documents", clearHref: String? = null) {
-        if (editId == null && items.all { it.second?.toString().isNullOrBlank() } && images.all { it.isNullOrBlank() }) return
+    fun FlowContent.group(title: String, iconName: String, items: List<Pair<String, Any?>>, images: List<String?> = emptyList(), editId: Long? = null, entity: String = "custom_documents", clearHref: String? = null, attachments: List<Attachment> = emptyList()) {
+        if (editId == null && items.all { it.second?.toString().isNullOrBlank() } && images.all { it.isNullOrBlank() } && attachments.isEmpty()) return
         any = true
         section("card doc") {
             div("card-head") {
@@ -360,6 +374,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
             }
             facts(items)
             imageStrip(images)
+            attachmentList(attachments)
         }
     }
     div("doc-grid") {
@@ -393,10 +408,12 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
                 dateFact("Expires", r.date("driversLicenseExpiration"), units), "Notes" to r.str("driversLicenseNotes"),
             ), clearHref = ed?.clearLicense())
         }
-        for (c in custom) group(c.str("title") ?: "Document", "file", listOf(
-            "Reference" to c.str("referenceNumber"), dateFact("Expires", c.date("expiration"), units),
+        for (c in custom) group(c.str("title") ?: "Document", "file", listOfNotNull(
+            // Category and date are Garage v48 columns: older backups have neither, so they show nothing.
+            c.str("category")?.let { "Category" to CustomDocuments.categoryLabel(it) },
+            "Reference" to c.str("referenceNumber"), "Date" to c.date("date")?.let(units::date), dateFact("Expires", c.date("expiration"), units),
             "Cost" to c.num("cost")?.takeIf { it > 0 }?.let(units::money), "Notes" to c.str("notes"),
-        ), listOf(c.str("imageUri")), editId = c.long("id"))
+        ), attachments = CustomDocuments.attachments(c), editId = c.long("id"))
     }
     if (recurring.isNotEmpty()) {
         any = true

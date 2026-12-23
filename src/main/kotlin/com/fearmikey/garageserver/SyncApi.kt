@@ -73,7 +73,7 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
                     put("retentionDays", SyncStore.RETENTION_DAYS)
                     put("conflictRetentionDays", SyncStore.CONFLICT_RETENTION_DAYS)
                     // Optional capabilities added within v1; clients check before using them.
-                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE, MISSED_FUEL_UP_FEATURE, FUEL_NOTES_FEATURE, MOD_PART_NUMBER_FEATURE).forEach { add(JsonPrimitive(it)) } })
+                    put("features", buildJsonArray { listOf("massDeleteGuard", "match", "retention", "appearance", "settings", "customTasks", RecurringCosts.FEATURE, MISSED_FUEL_UP_FEATURE, FUEL_NOTES_FEATURE, MOD_PART_NUMBER_FEATURE, CustomDocuments.FEATURE).forEach { add(JsonPrimitive(it)) } })
                     put("massDeleteGuard", buildJsonObject { put("minDeletes", SyncStore.MASS_DELETE_MIN); put("maxFraction", 0.5); put("confirmField", "confirmDeletes") })
                 },
             )
@@ -175,7 +175,8 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
             sync.touchDevice(device, null, call.request.header("X-Garage-App"), call.schemaHeader(), pulled = true)
             call.respondJson(
                 buildJsonObject {
-                    put("records", buildJsonArray { parents.forEach { add(it.toJson()) }; rows.forEach { add(it.toJson()) } })
+                    // Custom documents from a v47 app carry their imageUri as the attachment for v48 phones (CustomDocuments.forPull).
+                    put("records", buildJsonArray { parents.forEach { add(it.toJson()) }; rows.forEach { add(it.forPull().toJson()) } })
                     put("next", next)
                     put("more", more)
                 },

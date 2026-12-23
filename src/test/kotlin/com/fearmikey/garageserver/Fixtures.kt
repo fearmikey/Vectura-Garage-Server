@@ -40,6 +40,14 @@ object Fixtures {
                     st.executeUpdate("INSERT INTO vehicle_notes(vehicleId,title,content,category,lastUpdated) VALUES(1,'Jack points','Frame rail','HOW_TO',$t)")
                     st.executeUpdate("INSERT INTO custom_maintenance_rules(vehicleId,taskName,category,intervalMiles,isDeferrable) VALUES(1,'Oil change','FLUIDS',5000,0)")
                 }
+                if (version >= 48) {
+                    // Garage v48: category, date and an attachments list (the single imageUri is gone).
+                    st.executeUpdate(
+                        "INSERT INTO custom_documents(vehicleId,title,referenceNumber,cost,category,date,attachments,lubeLoggerId,lubeLoggerSyncHash,lubeLoggerFileLocations) " +
+                            "VALUES(1,'Registration 2026','REG-26',85.5,'REGISTRATION',${t + 10 * day}," +
+                            "'[{\"filename\":\"r1.pdf\",\"name\":\"registration.pdf\",\"lubeLoggerLocation\":null},{\"filename\":\"p1.jpg\"}]',7,'h1','[\"/documents/r1.pdf\"]')",
+                    )
+                }
                 if (version >= 43) {
                     // Three monthly payments: Jan 1, Feb 1 and Mar 1, 2024 (the last payment is Mar 15).
                     st.executeUpdate("INSERT INTO recurring_costs(vehicleId,name,category,amount,interval,startDate,endDate,notes,uuid) VALUES(1,'Car insurance','INSURANCE',100.0,'MONTHLY',${t + day / 2},${t + 74 * day},'Six-month policy','rc-1')")

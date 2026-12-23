@@ -59,7 +59,7 @@ Wire name = table name. "Key" is the sync key stored in the new `uuid` column.
 | `modification_records` (`ModificationRecord`) | yes | `id` | `vehicleId` | random | `imageUri`, `imageUri2..6` |
 | `supply_records` (`SupplyRecord`) | yes | `id` | `vehicleId` | random | – |
 | `trip_records` (`TripRecord`) | yes | `id` | `vehicleId` | random | – |
-| `custom_documents` (`CustomDocument`) | yes | `id` | `vehicleId` | random | `imageUri` |
+| `custom_documents` (`CustomDocument`) | yes | `id` | `vehicleId` | random | `imageUri` (v47 and older), `attachments[].filename` (JSON, v48+) |
 | `custom_maintenance_rules` (`CustomMaintenanceRule`) | yes | `id` | `vehicleId` | random | – |
 | `torque_specs` (`TorqueSpec`) | yes | `id` | `vehicleId` | random | – |
 | `vehicle_notes` (`VehicleNote`) | yes | `id` | `vehicleId` | random | – |
@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes` and `modPartNumber`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber` and `customDocumentAttachments`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -245,6 +245,44 @@ syncs as an ordinary field: old apps ignore it and old servers keep it. The Mods
 service report puts it in front of the description, the mods CSV has a `part_number` column and the
 mod form a Part number box. The duplicate finder (`Dedupe`) leaves it out of a mod's fingerprint, so a
 v46 phone (no field) and a v47 phone still match the same mod on a first sync.
+
+**Custom document attachments (Dec 2026, feature `customDocumentAttachments`; app issue #126).**
+Garage DB v48 rebuilds `custom_documents`: the single `imageUri` is replaced by `attachments` (the JSON
+list maintenance records use, `TEXT NOT NULL DEFAULT '[]'`), and `category` (CustomDocumentCategory
+name: REGISTRATION, INSURANCE, TAX, FINE, ROADSIDE, OTHER; default OTHER), `date` (epoch ms, nullable,
+separate from `expiration`) and the LubeLogger tax record link (`lubeLoggerId`, `lubeLoggerSyncHash`,
+`lubeLoggerFileLocations`) are added. All of them sync as ordinary fields (the LubeLogger columns too,
+like on maintenance records). The app's migration turns an existing photo or PDF into the first
+attachment and touches those rows, so they are pushed once with the new list. Server rules:
+
+- **The store is never rewritten.** Absent fields are kept as always: a v47 phone's push (with
+  `imageUri`, without the v48 columns) leaves a v48 phone's attachments, category, date and LubeLogger
+  link alone, and a v48 phone's push (no `imageUri`) leaves the stored `imageUri`, so a v47 phone keeps
+  showing its photo. Retention counts both `imageUri` and `attachments[].filename`, so no file either
+  side names is deleted.
+- **One fallback rule for v47 records:** a custom document with no `attachments` field (written by a v47
+  app) stands for `[{"filename": <imageUri>}]`, exactly what MIGRATION_47_48 writes
+  (`CustomDocuments.legacyAttachmentsJson`). The v48 sync snapshot, the documents tab and the edit form
+  use it, and `/changes` adds it to the pulled fields (never to the store), so a v48 phone shows a photo
+  a v47 phone added. v47 phones ignore the extra field.
+- **What a v47 phone sees:** a document from a v48 phone arrives with every field, but the v47 app has
+  no column for the attachments, category, date or LubeLogger link, so it shows the document without a
+  photo (or with the photo it last had) and downloads the attached files without showing them. The
+  server does not derive `imageUri` from the first attachment for old phones: doing it on a v48 push
+  would write a field that phone didn't send, and when it removes or reorders files the derived value
+  would go stale or point at a file the user deleted. Updating the app is the fix.
+- **Known mixed-fleet gap:** a photo a v47 phone changes on a document that already has an attachments
+  list is stored (`imageUri`) and kept by retention, and the v47 phone shows it, but v48 phones and the
+  web list don't, since the list is the newer data. Every phone on v48 ends it.
+- **Browser form:** shows Category (default Other), Date and the attachments (photos and PDFs, the
+  service form's ATTACHMENTS field with `legacyFile = imageUri`). An unchanged save writes back every
+  stored value and adds nothing: a v47 record keeps having no list and no category. Adding a file to a
+  v47 record keeps its photo first (and keeps `imageUri`); removing that photo in the browser also
+  clears `imageUri`, so v47 phones drop it too. While the newest phone that synced reports schema 47 or
+  older (`clientSchema`), the form stays the single "Scan or photo" field (`editForm()`), since a list
+  added there would never reach those phones.
+- Dedupe still matches documents by title and reference number, so v47 and v48 copies of a document
+  match on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
@@ -358,7 +396,8 @@ meta(k PK, v)   -- seq counter, schema version of the newest client
 - **Conflict log**: entries older than **30 days** are deleted (owner decision, Dec 12, 2026; was 7
   days). Files named by an unrestored entry count as in use, so a restore brings its photos back.
 - **Files**: a file no live record references (photo/scan columns `imageUri*`, `*ImageUri*`, the
-  pre-v39 `receiptUri`, and `attachments[].filename`) and no unrestored conflict-log version
+  pre-v39 `receiptUri`, and `attachments[].filename` of any table: service records and, from Garage
+  v48, custom documents) and no unrestored conflict-log version
   references (so "Restore" brings a record back with its photos) is marked
   `files.unreferenced_since`; the
   mark is cleared when a record uses it again. After **7 days** unused, its index row is deleted,
