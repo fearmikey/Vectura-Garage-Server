@@ -233,6 +233,7 @@
     "README.md",
     "docs/DESIGN.md",
     "docs/OIDC.md (single sign-on: design, security checks, provider setup)",
+    "docs/INSPECTION-DESIGN.md (issue #53 design draft: inspection certificates, 'Inspection done' roll-forward, history; open questions)",
     "CHANGELOG.md",
     "AGENTS.md",
     "docs/SYNC-DESIGN.md (section 6 'Settings': shared keys and merge rules)"
