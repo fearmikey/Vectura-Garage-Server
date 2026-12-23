@@ -134,8 +134,8 @@ internal enum class PhotoSlot(val widths: List<Int>, val sizes: String, val widt
     CARD(listOf(480, 960), "(max-width: 640px) 100vw, (max-width: 900px) 50vw, 400px", 480, 270),
     /** Vehicle page header photo: 220 px wide (full width on phones), 16:10. */
     HERO(listOf(320, 480, 960), "(max-width: 640px) 100vw, 220px", 480, 300),
-    /** Mod card cover: full card width, 190 px tall. */
-    COVER(listOf(480, 960), "(max-width: 640px) 100vw, 400px", 480, 190),
+    /** Mod card cover: full card width, 16:9 (the card crops to that ratio). */
+    COVER(listOf(480, 960), "(max-width: 640px) 100vw, 400px", 480, 270),
     /** Record attachment and edit form thumbnails (64 px). */
     THUMB(listOf(160, 320), "64px", 64, 64),
     /** Larger attachment thumbnails (84 px). */

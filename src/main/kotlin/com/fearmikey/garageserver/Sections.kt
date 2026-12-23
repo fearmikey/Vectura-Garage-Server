@@ -2,6 +2,7 @@ package com.fearmikey.garageserver
 
 import kotlinx.html.FlowContent
 import kotlinx.html.a
+import kotlinx.html.details
 import kotlinx.html.div
 import kotlinx.html.h2
 import kotlinx.html.h3
@@ -11,6 +12,7 @@ import kotlinx.html.p
 import kotlinx.html.section
 import kotlinx.html.span
 import kotlinx.html.strong
+import kotlinx.html.summary
 import kotlinx.html.table
 import kotlinx.html.tbody
 import kotlinx.html.td
@@ -328,27 +330,90 @@ fun FlowContent.modsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? = 
         tile("wrench", "Mods", mods.size.toString())
         tile("dollar", "Invested", units.money(mods.sumOf { it.num("cost") ?: 0.0 }))
     }
-    div("mod-grid") {
+    // A grid (not balanced columns) so every card in a row has the same height: the cover keeps one
+    // aspect ratio, title and description are clamped, and the photos/link/buttons sit at the bottom.
+    div("mod-cards") {
         for (m in mods) {
-            val images = listOf("imageUri", "imageUri2", "imageUri3", "imageUri4", "imageUri5", "imageUri6").mapNotNull { m.str(it) }
+            val images = listOf("imageUri", "imageUri2", "imageUri3", "imageUri4", "imageUri5", "imageUri6").mapNotNull { m.str(it)?.takeIf(String::isNotBlank) }
+            val title = m.str("title") ?: "Mod"
             div("card mod") {
                 if (images.isNotEmpty()) a(ImageLinks.original(images.first()), classes = "mod-cover") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; photo(images.first(), "", PhotoSlot.COVER) }
+                else div("mod-cover empty") { attributes["aria-hidden"] = "true"; icon("wrench") }
                 div("mod-body") {
-                    div("title-row") { h3 { +(m.str("title") ?: "Mod") }; rowEditButtons(ed, "modification_records", m.long("id"), m.str("title") ?: "mod") }
+                    h3("mod-title") { attributes["title"] = title; +title }
                     div("record-meta") {
                         m.str("category")?.let { span("tag") { +(MOD_CATEGORIES[it] ?: categoryLabel(it)) } }
                         m.date("date")?.let { span { icon("calendar", "icon sm"); +" ${units.date(it)}" } }
                         m.num("cost")?.takeIf { it > 0 }?.let { span { icon("dollar", "icon sm"); +" ${units.money(it)}" } }
                         m.modPartNumber()?.let { span("mono") { attributes["title"] = "Part number"; +"#$it" } }
                     }
-                    m.str("description")?.let { p("record-desc pre") { +it } }
-                    m.str("productUrl")?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { url ->
-                        a(url, classes = "more") { attributes["target"] = "_blank"; attributes["rel"] = "noopener noreferrer"; +"Product page"; icon("chevron", "icon sm") }
+                    m.str("description")?.trim()?.takeIf { it.isNotEmpty() }?.let { modDescription(it) }
+                    val url = m.str("productUrl")?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                    val extra = images.drop(1)
+                    val editable = ed?.edit("modification_records", m.long("id")) != null
+                    if (extra.isNotEmpty() || url != null || editable) div("mod-foot") {
+                        if (extra.isNotEmpty()) modPhotoStrip(extra)
+                        div("mod-actions") {
+                            if (url != null) a(url, classes = "more") { attributes["target"] = "_blank"; attributes["rel"] = "noopener noreferrer"; +"Product page"; icon("chevron", "icon sm") }
+                            rowEditButtons(ed, "modification_records", m.long("id"), title)
+                        }
                     }
-                    if (images.size > 1) imageStrip(images.drop(1))
                 }
             }
         }
+    }
+}
+
+/** Thumbnails a mod card shows in its photo strip before the rest fold into a "+N" tile. */
+internal const val MOD_STRIP_THUMBS = 4
+
+/** Descriptions longer than this (or with more lines) are clamped with a native More/Less toggle. */
+private const val MOD_DESC_CLAMP_CHARS = 110
+
+/**
+ * A mod's description, clamped to three lines in the card. A long one becomes a `<details>` whose
+ * summary is the text itself: More/Less opens it in place, no JavaScript needed.
+ */
+private fun FlowContent.modDescription(text: String) {
+    if (text.length <= MOD_DESC_CLAMP_CHARS && text.lines().size <= 3) {
+        p("record-desc mod-desc pre") { +text }
+        return
+    }
+    details("mod-desc-more") {
+        summary {
+            span("record-desc mod-desc pre") { +text }
+            span("mod-desc-toggle") { span("when-closed") { +"More" }; span("when-open") { +"Less" } }
+        }
+    }
+}
+
+/**
+ * Extra mod photos as one row of small thumbnails. With more than [MOD_STRIP_THUMBS], the last slot
+ * is a "+N" tile (a `<details>`) that opens the remaining thumbnails over the card, so every photo
+ * stays one click away without JavaScript and the strip never wraps.
+ */
+private fun FlowContent.modPhotoStrip(files: List<String>) {
+    val folded = files.size > MOD_STRIP_THUMBS
+    val shown = if (folded) files.take(MOD_STRIP_THUMBS - 1) else files
+    val rest = if (folded) files.drop(MOD_STRIP_THUMBS - 1) else emptyList()
+    div("mod-strip") {
+        for (f in shown) modStripItem(f)
+        if (rest.isNotEmpty()) details("mod-strip-more") {
+            summary("mod-strip-tile") {
+                attributes["aria-label"] = "Show ${rest.size} more photos"
+                if (!rest.first().lowercase().endsWith(".pdf")) photo(rest.first(), "", PhotoSlot.THUMB)
+                span("mod-strip-count") { +"+${rest.size}" }
+            }
+            div("mod-strip-rest") { for (f in rest) modStripItem(f) }
+        }
+    }
+}
+
+private fun FlowContent.modStripItem(f: String) {
+    if (f.lowercase().endsWith(".pdf")) {
+        a(garageHref("/files/$f"), classes = "thumb mod-thumb pdf") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["aria-label"] = "Document"; attributes["title"] = "Document"; icon("file") }
+    } else {
+        a(ImageLinks.original(f), classes = "thumb mod-thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; photo(f, "", PhotoSlot.THUMB) }
     }
 }
 
