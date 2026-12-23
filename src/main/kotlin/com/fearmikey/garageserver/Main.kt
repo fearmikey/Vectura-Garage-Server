@@ -129,6 +129,14 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             log.error("Request failed: {}", call.request.path(), cause)
             call.respondText("Something went wrong. See the server log.", status = HttpStatusCode.InternalServerError)
         }
+        // A URL nothing answers (a typo, an old bookmark) gets a small page with a way home instead of an empty 404.
+        // Routes that answer 404 with their own text ("Vehicle not found.") keep it.
+        status(HttpStatusCode.NotFound) { status ->
+            if (content !is io.ktor.http.content.OutgoingContent.NoContent) return@status
+            val path = call.request.path()
+            if (path.startsWith("/dav") || path.startsWith("/api/") || path.startsWith("/static/")) return@status
+            call.respondHtml(status) { notFoundPage() }
+        }
     }
     install(Sessions) {
         cookie<UserSession>("garage_session") {
@@ -203,10 +211,11 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 val wait = limiter.blockedForSeconds("login:$ip")
                 if (wait > 0) return@post call.respondHtml(HttpStatusCode.TooManyRequests) { loginPage("Too many attempts. Try again in $wait seconds.", sso = opts) }
                 val p = call.receiveParameters()
-                val user = instance.checkUser(p["username"].orEmpty(), p["password"].orEmpty())
+                val typed = p["username"].orEmpty().trim()
+                val user = instance.checkUser(typed, p["password"].orEmpty())
                 if (user == null) {
                     limiter.failure("login:$ip")
-                    return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.", sso = opts) }
+                    return@post call.respondHtml(HttpStatusCode.Unauthorized) { loginPage("Wrong username or password.", sso = opts, username = typed) }
                 }
                 limiter.success("login:$ip")
                 account.passwordAccepted(call, user)
@@ -220,7 +229,9 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         routeClass(RouteClass.SECRET_LINK) {
             get("/setup") {
                 if (instance.hasUser()) return@get call.respondRedirect("/login")
-                call.respondHtml { setupPage(call.request.queryParameters["token"].orEmpty(), null) }
+                val token = call.request.queryParameters["token"].orEmpty()
+                val valid = setupTokenValid(token, instance.setting("setup_token"))
+                call.respondHtml(if (valid) HttpStatusCode.OK else HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = valid) }
             }
             post("/setup") {
                 if (instance.hasUser()) return@post call.respondRedirect("/login")
@@ -228,14 +239,16 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 val token = p["token"].orEmpty()
                 val user = p["username"].orEmpty().trim()
                 val pass = p["password"].orEmpty()
+                if (!setupTokenValid(token, instance.setting("setup_token"))) {
+                    return@post call.respondHtml(HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = false) }
+                }
                 val error = when {
-                    token != instance.setting("setup_token") -> "The setup link is not valid. Copy it from the server log."
                     !user.matches(Regex("[A-Za-z0-9._-]{3,32}")) -> "Username: 3 to 32 letters, digits, dots, dashes or underscores."
                     pass.length < 12 -> "Use a password of at least 12 characters."
                     pass != p["password2"] -> "The passwords don't match."
                     else -> null
                 }
-                if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { setupPage(token, error) }
+                if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { setupPage(token, error, username = user) }
                 // Account #1 (admin) and its private garage #1 (docs/MULTI-USER-DESIGN.md section 7).
                 val (uid, gid) = instance.createAccount(user, pass, isAdmin = true)
                 instance.setSetting("setup_token", null)
@@ -386,25 +399,26 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val only = call.request.queryParameters["vehicle"]
                 val vehicles = d.vehicles().filter { only == null || it.id.toString() == only }.associateBy { it.id }
                 if (only != null && vehicles.isEmpty()) return@get call.respondText("Vehicle not found.", status = HttpStatusCode.NotFound)
+                val cur = g.units().currencyCode
                 val csv = when (call.parameters["kind"]) {
                     "service" -> csv(
-                        listOf("vehicle", "date", "odometer_miles", "task", "category", "description", "cost"),
-                        vehicles.values.flatMap { v -> d.service(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.task, r.category, r.description, r.cost) } },
+                        listOf("vehicle", "date", "odometer_miles", "task", "category", "description", "cost", "currency"),
+                        vehicles.values.flatMap { v -> d.service(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), r.task, CsvExport.category(r.category), r.description, CsvExport.money(r.cost), cur) } },
                     )
                     "fuel" -> csv(
                         // odometer_source: MANUAL (typed) or GPS_ESTIMATE (Garage v49); odometer_miles stays a plain number.
-                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade", "odometer_source"),
-                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.gallons, r.totalCost, r.fullTank, r.grade.orEmpty(), if (r.odometerEstimated) FuelOdometer.GPS_ESTIMATE else FuelOdometer.MANUAL) } },
+                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade", "odometer_source", "currency"),
+                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), CsvExport.amount(r.gallons, 3), CsvExport.money(r.totalCost), CsvExport.yesNo(r.fullTank), r.grade.orEmpty(), if (r.odometerEstimated) FuelOdometer.GPS_ESTIMATE else FuelOdometer.MANUAL, cur) } },
                     )
                     "charging" -> csv(
-                        listOf("vehicle", "date", "odometer_miles", "kwh", "total_cost", "vendor"),
-                        vehicles.values.flatMap { v -> d.charging(v.id).map { r -> listOf(v.name, iso(r.dateMs), r.miles, r.kwh, r.totalCost, r.vendor.orEmpty()) } },
+                        listOf("vehicle", "date", "odometer_miles", "kwh", "total_cost", "vendor", "currency"),
+                        vehicles.values.flatMap { v -> d.charging(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), CsvExport.amount(r.kwh, 2), CsvExport.money(r.totalCost), r.vendor.orEmpty(), cur) } },
                     )
                     "mods" -> csv(
-                        listOf("vehicle", "date", "title", "category", "description", "cost", "part_number"),
+                        listOf("vehicle", "date", "title", "category", "description", "cost", "part_number", "currency"),
                         vehicles.values.flatMap { v ->
                             d.rows("modification_records", v.id).map { m ->
-                                listOf(v.name, (m["date"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(::iso).orEmpty(), (m["title"] as? String).orEmpty(), (m["category"] as? String).orEmpty(), (m["description"] as? String).orEmpty(), (m["cost"] as? Number)?.toDouble() ?: 0.0, m.modPartNumber().orEmpty())
+                                listOf(v.name, (m["date"] as? Number)?.toLong()?.takeIf { it > 0 }?.let(::iso).orEmpty(), (m["title"] as? String).orEmpty(), CsvExport.category((m["category"] as? String).orEmpty()), (m["description"] as? String).orEmpty(), CsvExport.money((m["cost"] as? Number)?.toDouble()), m.modPartNumber().orEmpty(), cur)
                             }
                         },
                     )
@@ -468,7 +482,11 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 }
                 part.release()
             }
-            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode(result.message(), "UTF-8") + if (result is IngestResult.Rejected) "&kind=error" else "")
+            val text = (result as? IngestResult.Accepted)?.let { a ->
+                // A plain summary of what arrived (not the app's internal database version).
+                runCatching { GarageData(g.ctx.paths.snapshotDir(a.snapshot.dir)).use { d -> BackupCounts.of(d) } }.getOrNull()?.let(::backupReceivedMessage)
+            } ?: result.message()
+            call.respondRedirect(s.g("/status?msg=") + java.net.URLEncoder.encode(text, "UTF-8") + if (result is IngestResult.Rejected) "&kind=error" else "")
         }
 
         post("/snapshots/{id}/activate") {
@@ -505,7 +523,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val dir = BackupDownload.snapshotDir(g.ctx) ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
             val db = withContext(Dispatchers.IO) { BackupDownload.copyDatabase(dir, g.ctx.paths.tmpDir) }
             call.web.instance.audit("backup_downloaded", s.userId, s.user, g.ctx.id)
-            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$BACKUP_FILE_NAME\"")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${BackupDownload.fileName(System.currentTimeMillis(), g.units().zone)}\"")
             call.response.header(HttpHeaders.CacheControl, "no-store")
             // The body is written after respondOutputStream returns, so the copy is deleted when the ZIP is done.
             call.respondOutputStream(ContentType.parse("application/zip")) {
@@ -519,6 +537,11 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
     }
 }
 
+/** The setup link's token matches the one printed in the log (constant-time); false once setup is done. */
+internal fun setupTokenValid(typed: String?, expected: String?): Boolean =
+    !typed.isNullOrEmpty() && !expected.isNullOrEmpty() &&
+        java.security.MessageDigest.isEqual(typed.toByteArray(), expected.toByteArray())
+
 /** The typed confirmation matches the garage name: surrounding spaces and curly apostrophes (phone keyboards) don't count. */
 internal fun eraseConfirmed(typed: String?, garageName: String): Boolean {
     fun norm(x: String) = x.trim().replace('\u2019', '\'').replace('\u2018', '\'')
@@ -529,9 +552,25 @@ internal fun eraseConfirmed(typed: String?, garageName: String): Boolean {
 private val pendingAppPassword = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 fun IngestResult.message(): String = when (this) {
-    is IngestResult.Accepted -> "Backup received (Vectura Garage database version ${snapshot.schemaVersion})."
+    is IngestResult.Accepted -> "Backup received."
     IngestResult.Unchanged -> "This backup is the same as the one already shown."
     is IngestResult.Rejected -> reason
+}
+
+/** What a backup holds, for the upload message. */
+data class BackupCounts(val vehicles: Int, val fillUps: Int, val services: Int) {
+    companion object {
+        fun of(d: GarageData): BackupCounts {
+            val vs = d.vehicles()
+            return BackupCounts(vs.size, vs.sumOf { d.fuel(it.id).size }, vs.sumOf { d.service(it.id).size })
+        }
+    }
+}
+
+/** "Backup received: 3 vehicles, 64 fill-ups and 12 service records." */
+internal fun backupReceivedMessage(c: BackupCounts): String {
+    fun n(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
+    return "Backup received: ${n(c.vehicles, "vehicle", "vehicles")}, ${n(c.fillUps, "fill-up", "fill-ups")} and ${n(c.services, "service record", "service records")}."
 }
 
 private fun iso(ms: Long) = java.time.Instant.ofEpochMilli(ms).toString().substring(0, 10)

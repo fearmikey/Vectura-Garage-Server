@@ -321,6 +321,13 @@ class AppSettings(private val store: SettingsAccess) {
         }
 
         fun validPattern(p: String) = runCatching { DateTimeFormatter.ofPattern(p, Locale.US) }.isSuccess
+
+        /** "America / Chicago (UTC-06:00)": the time zone picker's label, with the offset at [now] (daylight saving changes it). */
+        fun zoneLabel(zone: ZoneId, now: java.time.Instant = java.time.Instant.now()): String {
+            val offset = zone.rules.getOffset(now)
+            val utc = if (offset.totalSeconds == 0) "UTC" else "UTC${offset.id}"
+            return "${zone.id.replace('_', ' ').replace("/", " / ")} ($utc)"
+        }
     }
 }
 

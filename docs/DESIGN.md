@@ -86,7 +86,7 @@ Read-only, mirrors what the app shows, phone-friendly layout:
   service report (the app's "Vehicle Service & History Book", written by a small built-in PDF
   writer) with the app's export options page: included sections and per-campaign recall status.
 - **Status page**: last backup received, its app schema version, snapshot history, rollback, and
-  (owners) **Download backup**: the shown snapshot as `garage-backup.zip` (`garage.db` copied with
+  (owners) **Download backup**: the shown snapshot as `garage-backup-<date>.zip` (`garage.db` copied with
   `VACUUM INTO` from the read-only snapshot, without the server's `sync_ids` table, plus
   `appearance.json` and `images/`), which the app restores and the ingest accepts (issue #57).
 - **Danger zone › Erase all data in this garage** (owners, issue #57, owner decision C): `POST

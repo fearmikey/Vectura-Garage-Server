@@ -106,7 +106,7 @@ fun Route.syncPages(app: Application) {
 }
 
 internal fun FlowContent.messageBanner(msg: String?) {
-    msg?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
+    msg?.let { div("banner ok") { attributes["role"] = "status"; attributes["data-flash"] = ""; icon("check"); span { +it } } }
 }
 
 /** A non-blocking notice after a save (e.g. a VIN or odometer check, `?warn=`). */
@@ -114,8 +114,12 @@ internal fun FlowContent.warnBanner(msg: String?) {
     msg?.let { div("banner warn") { attributes["role"] = "status"; icon("alert"); span { +it } } }
 }
 
+/**
+ * An error message. Like [messageBanner] it carries `data-flash`: after a form that jumps to a
+ * card (`...?msg=...#two-step`), app.js moves the message into that card so it is seen.
+ */
 internal fun FlowContent.errorBanner(msg: String?) {
-    msg?.let { div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } }
+    msg?.let { div("banner error") { attributes["role"] = "alert"; attributes["data-flash"] = ""; icon("alert"); span { +it } } }
 }
 
 private fun FlowContent.syncFact(k: String, v: String) = div("fact") { span("fact-k") { +k }; span("fact-v") { +v } }
@@ -127,7 +131,7 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
     section("hero compact") {
         div("hero-text") {
             h1 { +"Sync" }
-            p { +"Two-way sync with the Vectura Garage app. Edits made on a phone or here reach every device on its next sync." }
+            p { +"Two-way sync with the Vectura Garage app. Once a phone syncs with Vectura Garage Server sync, edits made on it or here in the browser reach every device on its next sync. Uploaded backups stay read-only." }
         }
     }
     messageBanner(msg)
@@ -155,7 +159,11 @@ fun HTML.syncStatusPage(s: UserSession, store: Store, sync: SyncStore, units: Un
                 span("status-icon") { icon("sync") }
                 div {
                     div("status-title") { +"No phone has synced yet" }
-                    div("status-sub") { +"Turn on Vectura Garage Server sync in the app (steps below). Until then the dashboard shows your backups." }
+                    div("status-sub") {
+                        +"Until a phone syncs, the pages show your uploaded backups, read-only. Turn on Vectura Garage Server sync in the app (steps below, or scan a code from "
+                        a(SettingsMenu.cardUrl("connect")) { +"Connect a phone" }
+                        +") to edit here too."
+                    }
                 }
             }
         } else {

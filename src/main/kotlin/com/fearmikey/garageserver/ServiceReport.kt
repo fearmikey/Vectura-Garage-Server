@@ -109,6 +109,8 @@ object ServiceReport {
         val pdf = PdfWriter()
         val cur = if (PdfWriter.encodable(units.currency)) units.currency else units.currencyCode + " "
         fun money(x: Double) = cur + "%,.2f".format(Locale.US, x)
+        // A row without a cost prints nothing, like the web pages' "–" and the empty CSV cell (not $0.00).
+        fun cost(x: Double) = if (x > 0) money(x) else ""
         val title = listOfNotNull(v.year?.toString(), v.make, v.model, v.trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { v.name }
         val metric = units.metric
         val odoHeader = if (metric) "ODOMETER (KM)" else "MILEAGE"
@@ -287,7 +289,7 @@ object ServiceReport {
                 // Like the app's report: the part number (v47+) leads the description column.
                 val desc = listOfNotNull(m.modPartNumber()?.let { "#$it" }, (m["description"] as? String)?.replace('\n', ' ')?.takeIf { it.isNotBlank() }).joinToString(" · ")
                 page.text(PdfWriter.fit(desc, 164f, 9f), LEFT + 320f, y + 10f, 9f, false, SLATE_700)
-                page.text(money((m["cost"] as? Number)?.toDouble() ?: 0.0), RIGHT - 8f, y + 10f, 9.5f, true, SLATE_900, "right")
+                page.text(cost((m["cost"] as? Number)?.toDouble() ?: 0.0), RIGHT - 8f, y + 10f, 9.5f, true, SLATE_900, "right")
                 y += 18f
             }
             y += 12f
@@ -311,7 +313,7 @@ object ServiceReport {
                 page.text(PdfWriter.fit((if (e.estimated) PDF_ESTIMATE_MARK else "") + units.distance(e.miles), 62f, 9f), LEFT + 72f, y + 10f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(e.type, 83f, 9f), LEFT + 138f, y + 10f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(e.details, 240f, 9f), LEFT + 225f, y + 10f, 9f, false, SLATE_700)
-                page.text(money(e.cost), RIGHT - 8f, y + 10f, 8.5f, true, SLATE_900, "right")
+                page.text(cost(e.cost), RIGHT - 8f, y + 10f, 8.5f, true, SLATE_900, "right")
                 y += 18f
             }
             if (entries.any { it.estimated }) {
@@ -343,7 +345,7 @@ object ServiceReport {
                 page.text(PdfWriter.fit(units.distance(r.miles), 62f, 9f), LEFT + 72f, y + 11f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(CustomTasks.categoryLabel(r.category).ifBlank { "Other" }, 83f, 9f), LEFT + 138f, y + 11f, 9f, false, SLATE_700)
                 lines.forEachIndexed { li, line -> page.text(line, LEFT + 225f, y + 11f + li * LINE, 8.5f, false, SLATE_700) }
-                page.text(money(r.cost), RIGHT - 8f, y + 11f, 8.5f, true, SLATE_900, "right")
+                page.text(cost(r.cost), RIGHT - 8f, y + 11f, 8.5f, true, SLATE_900, "right")
                 y += rowHeight
             }
         }

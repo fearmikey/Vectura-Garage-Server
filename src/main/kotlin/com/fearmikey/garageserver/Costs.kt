@@ -12,9 +12,11 @@ object Costs {
         (d.rows("vehicle_registration_insurance", v.id).firstOrNull()?.get("purchasePrice") as? Number)?.toDouble()?.takeIf { it > 0 }
 
     /**
-     * Like the app's cost of ownership: service + fuel + charging, plus mods when "Include mods
-     * in costs" is on and the purchase price when "Include purchase price" is on, plus every
-     * recurring cost payment made so far (Garage issue #79).
+     * Everything spent on [v], all time: the Expenses tab's All Time total ([ExpenseReport]), so the
+     * dashboard card, the fleet total and the Expenses tab show the same number. That is service,
+     * fuel, charging, supplies, tolls and parking, document costs, the registration fee and insurance
+     * premium, every recurring cost payment made so far (Garage issue #79), plus mods when "Include
+     * mods in costs" is on and the purchase price when "Include purchase price" is on.
      */
     fun spent(
         d: GarageData,
@@ -24,8 +26,13 @@ object Costs {
         fuel: List<FuelRecord> = d.fuel(v.id),
         charging: List<ChargingRecord> = d.charging(v.id),
         zone: ZoneId = ZoneId.systemDefault(),
-    ): Double = service.sumOf { it.cost } + fuel.sumOf { it.totalCost } + charging.sumOf { it.totalCost } +
-        RecurringCosts.payments(d, v, zone).sumOf { it.amount } +
-        (if (prefs.includeMods) mods(d, v) else 0.0) +
-        (if (prefs.includePurchase) purchase(d, v) ?: 0.0 else 0.0)
+    ): Double = ExpenseReport.summary(d, v, service, fuel, charging, prefs, zone).total
+
+    /** What [spent] counts, for the label next to it ("All time: fuel, service and other running costs"). */
+    fun spentHint(prefs: DisplayPrefs): String = buildString {
+        append("All costs logged for this vehicle, all time: fuel, charging, service, supplies, documents, registration, insurance and recurring payments")
+        if (prefs.includeMods) append(", mods")
+        if (prefs.includePurchase) append(", purchase price")
+        append(". Same as Expenses › All Time.")
+    }
 }

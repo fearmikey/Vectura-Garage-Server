@@ -26,6 +26,14 @@ internal object BackupDownload {
     private const val TMP_PREFIX = "download-"
     private const val STALE_MS = 6 * 3600_000L
 
+    /**
+     * The downloaded file's name, dated so several downloads don't overwrite each other:
+     * garage-backup-2026-12-23.zip (in the garage's time zone). WebDAV keeps garage-backup.zip,
+     * the name the app syncs.
+     */
+    fun fileName(nowMs: Long, zone: java.time.ZoneId): String =
+        BACKUP_FILE_NAME.removeSuffix(".zip") + "-" + java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate() + ".zip"
+
     /** The snapshot folder of the shown backup, or null when there is none (or it has no database). */
     fun snapshotDir(ctx: GarageContext): File? {
         val snap = ctx.state.currentSnapshot() ?: return null

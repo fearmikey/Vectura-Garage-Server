@@ -80,7 +80,7 @@ class ModPartNumberTest {
         val mods = browser.get("/g/1/vehicles/1?tab=mods").bodyAsText()
         assertTrue("Leveling kit" in mods, mods)
         assertFalse("title=\"Part number\"" in mods)
-        assertTrue(browser.get("/g/1/export/mods.csv?vehicle=1").bodyAsText().lines().first().endsWith("\"cost\",\"part_number\""))
+        assertTrue(browser.get("/g/1/export/mods.csv?vehicle=1").bodyAsText().lines().first().endsWith("\"cost\",\"part_number\",\"currency\""))
     }
 
     @Test

@@ -130,12 +130,12 @@ class FuelOdometerSourceTest {
         assertTrue("20.0 mpg" in fuel, fuel)
 
         val csv = browser.get("/g/1/export/fuel.csv").bodyAsText().lines().map { it.replace("\"", "") }
-        assertEquals("vehicle,date,odometer_miles,us_gallons,total_cost,full_tank,grade,odometer_source", csv.first())
+        assertEquals("vehicle,date,odometer_miles,us_gallons,total_cost,full_tank,grade,odometer_source,currency", csv.first())
         val rows = csv.drop(1).filter { it.isNotBlank() }
         assertEquals(4, rows.size, csv.toString())
-        // odometer_miles stays a plain number; the source is its own column.
-        assertTrue(rows.single { ",4700.0," in it }.endsWith(",GPS_ESTIMATE"), rows.toString())
-        assertEquals(3, rows.count { it.endsWith(",MANUAL") }, rows.toString())
+        // odometer_miles stays a plain (whole) number; the source is its own column, before the currency.
+        assertTrue(rows.single { ",4700," in it }.endsWith(",GPS_ESTIMATE,USD"), rows.toString())
+        assertEquals(3, rows.count { it.endsWith(",MANUAL,USD") }, rows.toString())
 
         val pdf = pdfTexts(browser.get("/g/1/vehicles/1/report.pdf?opts=1&fuel=1").readRawBytes())
         assertTrue("~4,700 mi" in pdf, pdf.toString())
@@ -153,7 +153,7 @@ class FuelOdometerSourceTest {
         assertTrue("4,700 mi" in fuel)
         assertFalse("≈" in fuel)
         assertFalse("fuel-legend" in fuel)
-        assertTrue(browser.get("/g/1/export/fuel.csv").bodyAsText().lines().map { it.replace("\"", "") }.drop(1).filter { it.isNotBlank() }.all { it.endsWith(",MANUAL") })
+        assertTrue(browser.get("/g/1/export/fuel.csv").bodyAsText().lines().map { it.replace("\"", "") }.drop(1).filter { it.isNotBlank() }.all { it.endsWith(",MANUAL,USD") })
         val pdf = pdfTexts(browser.get("/g/1/vehicles/1/report.pdf?opts=1&fuel=1").readRawBytes())
         assertTrue(pdf.none { it.startsWith("~") }, pdf.toString())
     }

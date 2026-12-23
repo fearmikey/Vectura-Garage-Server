@@ -29,8 +29,9 @@ import java.util.concurrent.ConcurrentHashMap
  * Scan to connect, server side (docs/SYNC-DESIGN.md section 12.1). The QR code appears in exactly
  * two places, and both create a fresh app password for it (app passwords are never shown again):
  *
- * 1. Right after first-run setup: finishing the recovery codes creates "Phone (QR)" and opens
- *    `/settings/connect?first=1`, with a "Skip, I'll do this later" link.
+ * 1. Right after first-run setup: finishing the recovery codes opens `/settings/connect?first=1`
+ *    with **Create QR code** (POST, creates "Phone (QR)") and a "Skip, I'll do this later" link
+ *    (skipping creates nothing).
  * 2. Settings › Connect a phone (`/settings/connect`): **Create QR code** (POST + CSRF).
  *
  * The new password waits in memory under a random key until the page shows it once; a reload or
@@ -72,7 +73,7 @@ fun Route.connectPhonePages() {
             val baseUrl = ConnectLink.baseUrl(call.web.config, call)
             val first = q["first"] == "1"
             call.respondHtml {
-                if (first && password != null) firstRunConnectPage(s, baseUrl, password) else connectPhonePage(s, baseUrl, password, q["msg"]?.take(200))
+                if (first) firstRunConnectPage(s, baseUrl, password) else connectPhonePage(s, baseUrl, password, q["msg"]?.take(200))
             }
         }
         post("/settings/connect") {
@@ -80,8 +81,10 @@ fun Route.connectPhonePages() {
             val s = g.session
             val p = call.receiveParameters()
             if (!call.checkCsrf(s, p["csrf"])) return@post
-            val key = ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.LABEL, "settings")
-            call.respondRedirect(ConnectPhone.url(key))
+            val first = p["first"] == "1"
+            val key = if (first) ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.SETUP_LABEL, "setup")
+            else ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.LABEL, "settings")
+            call.respondRedirect(ConnectPhone.url(key, first = first))
         }
     }
 }
@@ -108,19 +111,34 @@ fun HTML.connectPhonePage(s: UserSession, baseUrl: String, password: String?, me
     }
 }
 
-/** The first page after setup: connect a phone now, or skip. */
-fun HTML.firstRunConnectPage(s: UserSession, baseUrl: String, password: String) = page("Connect your phone", s, Nav.SETTINGS) {
+/** The first page after setup: connect a phone now (Create QR code makes the app password), or skip. */
+fun HTML.firstRunConnectPage(s: UserSession, baseUrl: String, password: String?) = page("Connect your phone", s, Nav.SETTINGS) {
     section("hero compact") {
         div("hero-text") {
             h1 { +"Connect your phone" }
-            p { +"Your account is ready. If you use the Vectura Garage app, scan this code with it to sync this phone with the server." }
+            p { +"Your account is ready. If you use the Vectura Garage app, scan a code with it to sync this phone with the server." }
         }
     }
     section("card") {
         attributes["id"] = "connect"
+        if (password == null) {
+            p { +"The code holds this server's address, your username and a new app password, so the app can connect in one step." }
+            p("muted small") { +"Server address in the code: "; code { +baseUrl } }
+            loopbackWarning(baseUrl)
+            div("form-actions") {
+                form(action = "/settings/connect", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    hiddenInput(name = "first") { value = "1" }
+                    button(classes = "btn filled") { icon("phone", "icon sm"); +"Create QR code" }
+                }
+                a(s.g("/"), classes = "btn tonal") { attributes["id"] = "skip-connect"; +"Skip, I'll do this later" }
+            }
+            p("muted small") { +"Skipping creates nothing. Later: Settings › Connect a phone creates a code whenever you need one." }
+            return@section
+        }
         connectQr(s.user, baseUrl, password)
         div("form-actions") {
-            a(s.g("/"), classes = "btn tonal") { attributes["id"] = "skip-connect"; +"Skip, I'll do this later" }
+            a(s.g("/"), classes = "btn tonal") { attributes["id"] = "skip-connect"; +"Done, go to my garage" }
         }
         p("muted small") { +"Later: Settings › Connect a phone creates a new code whenever you need one." }
     }

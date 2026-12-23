@@ -88,6 +88,8 @@ private fun FlowContent.summaryPreview(v: Vehicle, data: ServiceReport.Data, rec
             }
         }
     }
+    // The app's report counts care, not running costs: say so, since the Expenses tab's total is bigger.
+    p("muted small") { +"Total care investment: service${if (choices.options.includeMods) " and mods" else ""}, all time, as in the app's report. Fuel, documents and other running costs are on the Expenses tab." }
 }
 
 private fun FlowContent.switchRow(name: String, title: String, hint: String, on: Boolean) =

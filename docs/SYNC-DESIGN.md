@@ -594,9 +594,9 @@ vecturagarage://connect?v=1&url=<base URL>&user=<username>&pass=<app password>
 **Where (owner decision, Dec 12, 2026): only two places**, both creating a fresh app password
 for the code because app passwords are never shown again (`ConnectPhonePage.kt`):
 
-1. Right after first-run setup: finishing the recovery codes creates "Phone (QR)" and opens
-   `/settings/connect?first=1` ("Connect your phone"), with a "Skip, I'll do this later" link to
-   the dashboard. The password stays listed under app passwords (revocable) when skipped.
+1. Right after first-run setup: finishing the recovery codes opens `/settings/connect?first=1`
+   ("Connect your phone") with **Create QR code** (POST + CSRF, creates "Phone (QR)") and a
+   "Skip, I'll do this later" link to the dashboard. Skipping creates no app password.
 2. **Settings › Connect a phone** (`/settings/connect`, the private garage like the other settings
    pages): **Create QR code** (POST + CSRF) creates "Phone (QR code)". GET alone never creates one.
 

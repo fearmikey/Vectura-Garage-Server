@@ -91,7 +91,8 @@ class BackupDownloadTest {
         val res = anna.get("/g/1/backup/download")
         assertEquals(HttpStatusCode.OK, res.status)
         assertEquals("application/zip", res.headers["Content-Type"])
-        assertEquals("attachment; filename=\"$BACKUP_FILE_NAME\"", res.headers["Content-Disposition"])
+        // Dated so downloads don't overwrite each other (WebDAV keeps garage-backup.zip).
+        assertTrue(Regex("""attachment; filename="garage-backup-\d{4}-\d{2}-\d{2}\.zip"""").matches(res.headers["Content-Disposition"]!!), res.headers["Content-Disposition"])
         val zip = File(dir, "downloaded.zip").apply { writeBytes(res.readRawBytes()) }
         val names = ZipFile(zip).use { z -> z.entries().toList().map { it.name } }
         assertEquals(listOf("garage.db", "appearance.json", "images/car.jpg", "images/p1.jpg", "images/r1.pdf"), names)

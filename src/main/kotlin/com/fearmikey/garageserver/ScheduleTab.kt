@@ -35,6 +35,17 @@ internal fun scheduleStatusLabel(s: ScheduleStatus): String = when (s) {
     ScheduleStatus.OK -> "On track"
 }
 
+/**
+ * Never done and not due: without a record the engine counts from today (or the next mileage
+ * multiple), so "On track" with a due date would be made up. Shown as "Never logged" with no due
+ * date instead, like the app's Schedule screen. Overdue and due-soon tasks keep their status.
+ */
+internal fun neverLogged(s: MaintenanceSuggestion): Boolean = s.lastServiceMileage == null && s.lastServiceDate == null && s.status == ScheduleStatus.OK
+
+/** The pill text and css class for a schedule row. */
+internal fun scheduleChip(s: MaintenanceSuggestion): Pair<String, String> =
+    if (neverLogged(s)) "Never logged" to "neutral" else scheduleStatusLabel(s.status) to s.status.css
+
 /** "5,000 mi or 6 months" (app: template_every without the "Every"). */
 internal fun intervalText(rule: MaintenanceRule, units: Units): String =
     listOfNotNull(rule.intervalMiles?.let { units.distance(it) }, rule.intervalMonths?.let { if (it == 1) "1 month" else "$it months" }).joinToString(" or ")
@@ -60,7 +71,8 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx
             emptyState("calendar", "Nothing scheduled", "Every task is ignored for this vehicle.", compact = true)
         } else {
             ul("datelist schedule-list") {
-                for (s in schedule.suggestions) li(s.status.css) {
+                for (s in schedule.suggestions) li(if (neverLogged(s)) "none" else s.status.css) {
+                    val (chipText, chipCss) = scheduleChip(s)
                     span("dot-status") {}
                     div("what") {
                         span("sched-cat") { +categoryLabel(s.rule.category) }
@@ -71,13 +83,13 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx
                         span("muted") {
                             +listOfNotNull(
                                 "Every ${intervalText(s.rule, units)}",
-                                s.lastServiceMileage?.let { m -> "last done " + listOfNotNull(s.lastServiceDate?.let { units.date(it) }, "at ${units.distance(m)}").joinToString(" ") } ?: "never done",
+                                s.lastServiceMileage?.let { m -> "last done " + listOfNotNull(s.lastServiceDate?.let { units.date(it) }, "at ${units.distance(m)}").joinToString(" ") } ?: "no record yet",
                             ).joinToString(" · ")
                         }
-                        dueText(s, units).takeIf { it.isNotEmpty() }?.let { span("muted") { +it } }
+                        if (!neverLogged(s)) dueText(s, units).takeIf { it.isNotEmpty() }?.let { span("muted") { +it } }
                         s.rule.notes?.let { span("muted sched-note") { +it } }
                     }
-                    span("when") { span("pill ${s.status.css}") { +scheduleStatusLabel(s.status) } }
+                    span("when") { span("pill $chipCss") { +chipText } }
                 }
             }
         }

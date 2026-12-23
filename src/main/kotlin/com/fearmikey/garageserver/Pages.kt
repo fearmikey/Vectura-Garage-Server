@@ -163,6 +163,22 @@ private fun FlowContent.backupStatus(snap: Snapshot?) {
     }
 }
 
+/**
+ * Shown where edit buttons would be while the pages show an uploaded backup: backups are read-only
+ * here, editing in the browser works on synced data (a phone with Vectura Garage Server sync on).
+ */
+internal fun FlowContent.readOnlyNote() {
+    div("banner note read-only-note") {
+        attributes["role"] = "note"
+        icon("phone")
+        span {
+            strong { +"Read-only. " }
+            +"This is an uploaded backup, so it can't be edited here. To edit in the browser, turn on Vectura Garage Server sync in the app; edits then go both ways. "
+            a(SettingsMenu.cardUrl("connect")) { +"Connect a phone" }
+        }
+    }
+}
+
 /** Backup age as a state: received within 2 days, within a week, or older. */
 internal fun freshnessClass(receivedMs: Long, now: Long = System.currentTimeMillis()): String {
     val ageDays = (now - receivedMs) / DAY
@@ -336,12 +352,45 @@ internal fun FlowContent.authCard(heading: String, sub: String, block: FlowConte
     }
 }
 
-fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NONE, "auth") {
+/** The page for a URL nothing answers (Main.kt StatusPages). Works signed in or out: the link home goes through sign-in when needed. */
+fun HTML.notFoundPage() = page("Page not found", null, Nav.NONE, "auth") {
+    authCard("Page not found", "There's nothing at this address. The link may be old or mistyped.") {
+        div("form-actions") { a("/", classes = "btn filled") { icon("car", "icon sm"); +"Go to my garage" } }
+    }
+}
+
+/**
+ * The username field of the sign-in, setup and recovery forms: keeps what was typed after an error,
+ * and phone keyboards don't capitalize or "correct" it (sign-in ignores case anyway, InstanceStore.userByName).
+ */
+internal fun FlowContent.usernameInput(typed: String?, autofocus: Boolean = false, hint: String? = null) {
+    input(InputType.text, name = "username") {
+        required = true
+        attributes["autocomplete"] = "username"
+        attributes["autocapitalize"] = "none"
+        attributes["autocorrect"] = "off"
+        attributes["spellcheck"] = "false"
+        if (autofocus) attributes["autofocus"] = ""
+        hint?.let { placeholder = it }
+        typed?.trim()?.takeIf { it.isNotEmpty() }?.let { value = it.take(64) }
+    }
+}
+
+fun HTML.setupPage(token: String, error: String?, username: String? = null, tokenValid: Boolean = true) = page("Set up", null, Nav.NONE, "auth") {
+    if (!tokenValid) {
+        // Without the link's token the form could only fail: say where the link is instead.
+        authCard("Open the setup link from the server log", "This server has no account yet. Creating the first one needs the one-time setup link that the server prints when it starts.") {
+            p { +"Look in the server's log for a line like:" }
+            p { code { +"No account yet. Finish setup at: http://…/setup?token=…" } }
+            p("muted small") { +"Docker: docker logs <container>. Home Assistant: the add-on's Log tab. Open that exact link in this browser." }
+        }
+        return@page
+    }
     authCard("Welcome to Vectura Garage Server", "Create the account you'll sign in with. You only do this once.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         form(action = "/setup", method = FormMethod.post, classes = "stack") {
             hiddenInput(name = "token") { value = token }
-            label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; placeholder = "e.g. mike" } }
+            label("field") { span { +"Username" }; usernameInput(username, hint = "e.g. mike"); span("hint") { +"3 to 32 letters, digits, dots, dashes or underscores. Case doesn't matter when you sign in." } }
             label("field") { span { +"Password" }; passwordInput("password", "new-password", minLength = 12); span("hint") { +"At least 12 characters." } }
             label("field") { span { +"Repeat password" }; passwordInput("password2", "new-password") }
             button(classes = "btn filled block") { +"Create account" }
@@ -349,8 +398,8 @@ fun HTML.setupPage(token: String, error: String?) = page("Set up", null, Nav.NON
     }
 }
 
-/** [sso]: "Sign in with <name>" buttons (OidcPages.kt); with "SSO only" the password form is left out. */
-fun HTML.loginPage(error: String?, notice: String? = null, sso: LoginSso = LoginSso()) = page("Sign in", null, Nav.NONE, "auth") {
+/** [sso]: "Sign in with <name>" buttons (OidcPages.kt); with "SSO only" the password form is left out. [username]: what was typed, kept after an error. */
+fun HTML.loginPage(error: String?, notice: String? = null, sso: LoginSso = LoginSso(), username: String? = null) = page("Sign in", null, Nav.NONE, "auth") {
     authCard("Vectura Garage Server", "Sign in to see your vehicles.") {
         error?.let { div("banner error") { icon("alert"); span { +it } } }
         notice?.let { div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
@@ -360,8 +409,9 @@ fun HTML.loginPage(error: String?, notice: String? = null, sso: LoginSso = Login
             return@authCard
         }
         form(action = "/login", method = FormMethod.post, classes = "stack") {
-            label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
-            label("field") { span { +"Password" }; passwordInput("password", "current-password") }
+            // With a kept username the cursor goes to the password.
+            label("field") { span { +"Username" }; usernameInput(username, autofocus = username.isNullOrBlank()) }
+            label("field") { span { +"Password" }; passwordInput("password", "current-password", autofocus = !username.isNullOrBlank()) }
             button(classes = "btn filled block") { +"Sign in" }
         }
         p("muted small auth-links") { a("/recover") { +"Forgot password?" } }
@@ -420,7 +470,7 @@ fun HTML.dashboardPage(
     // Settings › Dashboard › Fleet overview (off by default, like the app).
     if (units.prefs.showFleetOverview) div("tiles") {
         tile("car", "Vehicles", summaries.size.toString())
-        tile("dollar", "Total spent", units.money(summaries.sumOf { it.spent }))
+        tile("dollar", "Total spent, all time", units.money(summaries.sumOf { it.spent }))
         tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Overdue or expired" else "Coming up", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
         summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs)) }
     }
@@ -446,8 +496,12 @@ fun HTML.dashboardPage(
                         h3("vcard-title") { +v.name }
                         div("vcard-stats") {
                             span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(sm.odometer) }
-                            sm.economy?.let { span { icon("fuel", "icon sm"); span("sr-only") { +"Average economy: " }; +units.economy(it) } }
-                            span { icon("dollar", "icon sm"); span("sr-only") { +"Spent: " }; +units.money(sm.spent) }
+                            sm.economy?.let { span { attributes["title"] = "Average economy, all fill-ups"; icon("fuel", "icon sm"); span("sr-only") { +"Average economy, all fill-ups: " }; +units.economy(it) } }
+                            span {
+                                attributes["title"] = Costs.spentHint(units.prefs)
+                                icon("dollar", "icon sm"); span("sr-only") { +"Spent, all time: " }; +units.money(sm.spent)
+                                span("stat-note") { attributes["aria-hidden"] = "true"; +" all time" }
+                            }
                         }
                     }
                 }
@@ -546,6 +600,8 @@ fun HTML.vehiclePage(
     messageBanner(msg)
     warnBanner(warn)
     backupStatus(snap)
+    // No edit buttons because an uploaded backup is shown (not synced data): say why, and how to get them.
+    if (edit == null && snap != null && snap.source != SyncMaterializer.SOURCE) readOnlyNote()
     section("vhero") {
         attributes["data-v"] = v.id.toString()
         if (v.imageFile != null) photo(v.imageFile, "Photo of ${v.name}", PhotoSlot.HERO, "vhero-photo", priority = true) else div("vhero-photo placeholder") { icon("car", "icon xl") }
@@ -560,7 +616,7 @@ fun HTML.vehiclePage(
                     // The latest reading is a fill-up's GPS estimate (Garage v49): marked like on the fuel tab.
                     if (d.odometerEstimated(v)) { +FuelOdometer.reading(units, odometer, true); span("sr-only") { +" (${FuelOdometer.LABEL})" } } else +units.distance(odometer)
                 }
-                economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average" } }
+                economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average (all fill-ups)" } }
                 if (v.vin.isNotBlank()) span("chip mono") { +"VIN ${v.vin}" }
             }
             // What needs attention, right under the name: overdue / due-soon service from the
@@ -634,15 +690,21 @@ fun HTML.vehiclePage(
         "notes" -> notesTab(d, v, units, ed)
         "trips" -> tripsTab(d, v, units, ed)
         else -> {
-            // Settings › Costs: mods count when "Include mods" is on (the purchase price isn't a running cost).
-            val spent = Costs.spent(d, v, units.prefs.copy(includePurchase = false), service, fuel, charging, units.zone)
-            val driven = odometer - v.initialMiles
+            // Cost per mile on the same basis as the Expenses tab (All Time): running costs, no purchase
+            // price, over the miles the logged odometer readings cover (not the whole odometer).
+            val allTime = ExpenseReport.summary(d, v, service, fuel, charging, units.prefs, units.zone)
             div("tiles") {
-                tile("wrench", "Service", units.money(service.sumOf { it.cost }))
-                if (fuel.isNotEmpty()) tile("fuel", "Fuel", units.money(fuel.sumOf { it.totalCost }))
-                if (charging.isNotEmpty()) tile("bolt", "Charging", units.money(charging.sumOf { it.totalCost }))
-                if (economy.isNotEmpty()) tile("trend", "Average economy", units.economy(GarageData.typical(economy).map { it.mpg }.average()))
-                if (driven > 0 && spent > 0) tile("dollar", if (units.metric) "Cost per km" else "Cost per mile", units.money(spent / (if (units.metric) driven * Units.KM_PER_MILE else driven)))
+                tile("wrench", "Service, all time", units.money(service.sumOf { it.cost }))
+                if (fuel.isNotEmpty()) tile("fuel", "Fuel, all time", units.money(fuel.sumOf { it.totalCost }))
+                if (charging.isNotEmpty()) tile("bolt", "Charging, all time", units.money(charging.sumOf { it.totalCost }))
+                if (economy.isNotEmpty()) tile("trend", "Economy, all fill-ups", units.economy(GarageData.typical(economy).map { it.mpg }.average()))
+                allTime.costPerMile?.let { tile("dollar", if (units.metric) "Cost per km, all time" else "Cost per mile, all time", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
+            }
+            allTime.distanceMiles?.takeIf { allTime.costPerMile != null }?.let {
+                p("muted small") {
+                    +"Cost per ${if (units.metric) "km" else "mile"}: all running costs (${units.money(allTime.running)}, not the purchase price) over the ${units.distance(it)} covered by your logged odometer readings. "
+                    a(garageHref("/vehicles/${v.id}?tab=expenses")) { +"See Expenses" }
+                }
             }
             addBar(ed)
             div("two-col") {
@@ -917,7 +979,8 @@ private fun FlowContent.trendChart(series: TrendSeries, units: Units, metric: Tr
     }
     div("trend-footer") {
         span { +units.date(series.points.first().dateMs) }
-        series.average?.let { span("trend-avg") { +"avg ${series.format(it)}" } }
+        // Says which readings the average covers: the chart's range, not every fill-up (the Overview's "all fill-ups" average can differ).
+        series.average?.let { span("trend-avg") { +"avg ${series.format(it)} (the ${series.points.size - series.outlierCount} readings shown)" } }
         span { +units.date(series.points.last().dateMs) }
     }
     div("chart-legend") {
@@ -963,7 +1026,7 @@ fun HTML.statusPage(
     appPasswords: List<AppPassword> = emptyList(),
 ) = page("Backups", s, Nav.BACKUPS) {
     section("hero compact") { div("hero-text") { h1 { +"Backups" } } }
-    message?.let { if (isError) div("banner error") { attributes["role"] = "alert"; icon("alert"); span { +it } } else div("banner ok") { attributes["role"] = "status"; icon("check"); span { +it } } }
+    message?.let { if (isError) errorBanner(it) else messageBanner(it) }
 
     val current = store.currentSnapshotId()
     val snaps = store.snapshots()
@@ -1045,8 +1108,8 @@ fun HTML.statusPage(
                 if (store.currentSnapshot() == null) {
                     p("muted small") { +"Nothing to download yet. Once a backup or sync arrives, you can download it here." }
                 } else {
-                    p("muted small") { +"The data this garage shows now, as $BACKUP_FILE_NAME. Restore it in Vectura Garage (Settings › Data, Backup & Sync › Import backup) or upload it here again." }
-                    a(garageHref("/backup/download"), classes = "btn tonal") { attributes["download"] = BACKUP_FILE_NAME; icon("download", "icon sm"); +"Download backup" }
+                    p("muted small") { +"The data this garage shows now, as a dated ZIP (garage-backup-<date>.zip). Restore it in Vectura Garage (Settings › Data, Backup & Sync › Import backup) or upload it here again." }
+                    a(garageHref("/backup/download"), classes = "btn tonal") { attributes["download"] = BackupDownload.fileName(System.currentTimeMillis(), units.zone); icon("download", "icon sm"); +"Download backup" }
                 }
             }
 
@@ -1076,12 +1139,6 @@ fun HTML.statusPage(
                     button(classes = "btn filled block") { attributes["id"] = "upload-button"; icon("upload", "icon sm"); +"Upload" }
                 }
                 config.importDir?.let { p("muted small") { +"Also watching the import folder for ${config.importFileName}." } }
-            }
-
-            section("card") {
-                div("card-head") { h2 { icon("sliders"); +"Units, currency and colors" } }
-                p("muted small") { +"Display options are on the Settings page now, with everything else the Vectura Garage app lets you set." }
-                a("/settings", classes = "btn tonal") { icon("sliders", "icon sm"); +"Open Settings" }
             }
         }
     }

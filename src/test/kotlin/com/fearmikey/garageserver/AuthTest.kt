@@ -215,6 +215,8 @@ class AuthTest {
         assertEquals("no-store", page.headers["Cache-Control"])
         val html = page.bodyAsText()
         assertFalse("style=" in html || "<script>" in html)
+        // The first codes: no "earlier codes no longer work" (there are none yet).
+        assertFalse("Earlier codes" in html, html)
         val txt = b.get("/account/recovery-codes.txt")
         assertEquals(HttpStatusCode.OK, txt.status)
         assertTrue("attachment" in txt.headers["Content-Disposition"]!!)
@@ -224,7 +226,7 @@ class AuthTest {
         // CSRF is checked; "I saved them" forgets the codes and continues to Connect your phone (ConnectLinkTest).
         assertEquals(HttpStatusCode.Forbidden, b.submitForm("/account/recovery-codes/done", parameters { append("csrf", "nope"); append("next", "setup") }).status)
         val done = b.submitForm("/account/recovery-codes/done", parameters { append("csrf", csrfOf(html)); append("next", "setup") })
-        assertTrue(done.headers["Location"]!!.startsWith("/settings/connect?created="), done.headers["Location"])
+        assertEquals("/settings/connect?first=1", done.headers["Location"])
         assertTrue("already shown" in b.get("/account/recovery-codes").bodyAsText())
         assertEquals(HttpStatusCode.NotFound, b.get("/account/recovery-codes.txt").status)
         val settings = b.get("/settings/security").bodyAsText()
@@ -242,7 +244,9 @@ class AuthTest {
         assertTrue("kind=error" in b.submitForm("/settings/recovery-codes", parameters { append("csrf", csrf); append("rc_password", "wrong-password!") }).headers["Location"]!!)
         val ok = b.submitForm("/settings/recovery-codes", parameters { append("csrf", csrf); append("rc_password", pw) })
         assertEquals("/account/recovery-codes", ok.headers["Location"])
-        val fresh = Regex("<code>([0-9a-z-]{19})</code>").findAll(b.get("/account/recovery-codes").bodyAsText()).map { it.groupValues[1] }.toList()
+        val regenerated = b.get("/account/recovery-codes").bodyAsText()
+        assertTrue("Earlier codes no longer work" in regenerated, "new codes replace earlier ones: say so")
+        val fresh = Regex("<code>([0-9a-z-]{19})</code>").findAll(regenerated).map { it.groupValues[1] }.toList()
         assertEquals(10, fresh.size)
         assertTrue(fresh.intersect(old.toSet()).isEmpty())
         AuthStore(config.serverDb).use { auth ->
@@ -260,6 +264,74 @@ class AuthTest {
         assertEquals("/", res.headers["Location"])
         assertEquals(HttpStatusCode.OK, b.get("/settings").status)
         assertEquals("/login", browser().get("/login/totp").headers["Location"])
+    }
+
+    @Test
+    fun signInIgnoresCaseAndSpacesAndKeepsTheTypedName() = testApplication {
+        application { garageServer(config) }
+        setUp(browser()) // account "mike"
+        // Phone keyboards capitalize the first letter and autocomplete adds a space.
+        assertEquals("/", browser().login(" Mike ").headers["Location"])
+        assertEquals("/", browser().login("MIKE").headers["Location"])
+        // A wrong password keeps what was typed (trimmed) and moves the cursor to the password.
+        val wrong = browser().login("Mike", "not-the-password")
+        assertEquals(HttpStatusCode.Unauthorized, wrong.status)
+        val html = wrong.bodyAsText()
+        assertTrue(Regex("<input[^>]*name=\"username\"[^>]*value=\"Mike\"").containsMatchIn(html), html)
+        assertTrue("autocapitalize=\"none\"" in html && "autocorrect=\"off\"" in html, html)
+        assertFalse(Regex("<input[^>]*name=\"username\"[^>]*autofocus").containsMatchIn(html), "focus goes to the password")
+        // Recovery and the reset command find the account the same way.
+        val store = InstanceStore(config.serverDb)
+        assertEquals("mike", store.userByName("  MiKe ")?.username)
+        store.close()
+    }
+
+    @Test
+    fun accountsThatDifferOnlyByCaseKeepTheirExactNames() {
+        // Made before case stopped mattering (or by single sign-on): the exact spelling still picks each one,
+        // and an ambiguous spelling picks neither rather than guessing.
+        config.dataDir.mkdirs()
+        val store = InstanceStore(config.serverDb)
+        store.createAccount("Mike", pw, isAdmin = true)
+        store.createAccount("mike", "another-long-password", isAdmin = false)
+        assertEquals("Mike", store.checkUser("Mike", pw)?.username)
+        assertEquals("mike", store.checkUser("mike", "another-long-password")?.username)
+        assertNull(store.checkUser("Mike", "another-long-password"))
+        assertNull(store.userByName("MIKE"))
+        assertNull(store.userByName("   "))
+        store.close()
+    }
+
+    @Test
+    fun setupWithoutTheLinksTokenSaysWhereTheLinkIs() = testApplication {
+        application { garageServer(config) }
+        val b = browser()
+        b.get("/")
+        for (url in listOf("/setup", "/setup?token=wrong")) {
+            val res = b.get(url)
+            assertEquals(HttpStatusCode.Forbidden, res.status)
+            val html = res.bodyAsText()
+            assertTrue("Open the setup link from the server log" in html, html)
+            assertFalse("name=\"password\"" in html, "no form that can only fail")
+        }
+        // A post without it is refused the same way, and creates nothing.
+        val post = b.submitForm("/setup", parameters { append("token", "wrong"); append("username", "mike"); append("password", pw); append("password2", pw) })
+        assertEquals(HttpStatusCode.Forbidden, post.status)
+        val token = TestStore(config).setting("setup_token")!!
+        assertTrue("Create account" in b.get("/setup?token=$token").bodyAsText())
+        // A setup error keeps the typed username.
+        val short = b.submitForm("/setup", parameters { append("token", token); append("username", "Mike"); append("password", "short"); append("password2", "short") })
+        assertEquals(HttpStatusCode.BadRequest, short.status)
+        assertTrue(Regex("<input[^>]*name=\"username\"[^>]*value=\"Mike\"").containsMatchIn(short.bodyAsText()))
+    }
+
+    @Test
+    fun setupTokenCheck() {
+        assertTrue(setupTokenValid("abc", "abc"))
+        assertFalse(setupTokenValid("abd", "abc"))
+        assertFalse(setupTokenValid("", ""))
+        assertFalse(setupTokenValid(null, "abc"))
+        assertFalse(setupTokenValid("abc", null))
     }
 
     @Test

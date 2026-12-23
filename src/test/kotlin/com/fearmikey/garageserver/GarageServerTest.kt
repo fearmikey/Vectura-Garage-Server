@@ -155,7 +155,7 @@ class GarageServerTest {
         // Everything redirects to setup until an account exists; a wrong token is refused.
         assertEquals("/setup", client.get("/").headers["Location"])
         val bad = client.submitForm("/setup", parameters { append("token", "nope"); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
-        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        assertEquals(HttpStatusCode.Forbidden, bad.status)
         val token = store.setting("setup_token")!!
         val ok = client.submitForm("/setup", parameters { append("token", token); append("username", "mike"); append("password", "a-long-password!"); append("password2", "a-long-password!") })
         assertEquals(HttpStatusCode.Found, ok.status)

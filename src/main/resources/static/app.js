@@ -57,7 +57,48 @@ document.addEventListener("DOMContentLoaded", () => {
   setupUploadProgress();
   setupPush();
   for (const box of document.querySelectorAll(".chart-box")) setupTrendChart(box);
+  moveFlashToTarget();
+  setupTimeZoneSuggestion();
 });
+
+/**
+ * A form that saves one card redirects to "page?msg=...#card". The message is printed at the top
+ * of the page, while the browser scrolls down to the card, so it was never seen: move it into the
+ * card (under its heading). Without JavaScript it stays at the top.
+ */
+function moveFlashToTarget() {
+  if (!location.hash || !new URLSearchParams(location.search).has("msg")) return;
+  let target = null;
+  try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { return; }
+  const flash = document.querySelector("[data-flash]");
+  if (!target || !flash || target.contains(flash)) return;
+  const head = Array.from(target.children).find((c) => c.classList.contains("card-head"));
+  if (head) head.after(flash); else target.prepend(flash);
+  flash.classList.add("in-card");
+  target.scrollIntoView({ block: "start" });
+}
+
+/**
+ * Settings › Server with no time zone chosen yet: preselect the browser's time zone when the server
+ * runs in another one (Docker images usually run in UTC) and offer to save it with one click.
+ */
+function setupTimeZoneSuggestion() {
+  const box = document.getElementById("tz-suggest");
+  const select = document.getElementById("time_zone");
+  if (!box || !select || !window.Intl) return;
+  let zone = "";
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return; }
+  if (!zone || zone === box.dataset.serverZone) return;
+  const option = Array.from(select.options).find((o) => o.value === zone);
+  if (!option) return;
+  select.value = zone;
+  box.querySelector(".tz-suggest-text").textContent =
+    "Your browser is in " + option.textContent + ", so it's selected above. The server runs in " + box.dataset.serverZone + ".";
+  const use = document.getElementById("tz-suggest-use");
+  use.textContent = "Save " + zone.replace(/_/g, " ");
+  use.addEventListener("click", () => { select.value = zone; });
+  box.hidden = false;
+}
 
 /**
  * Upload with a progress bar: sends the backup with XMLHttpRequest so the bytes sent can be

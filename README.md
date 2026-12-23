@@ -49,7 +49,7 @@ everything in the browser too.
   an Open / Serviced checklist per recall campaign.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
 - **Download a backup** (garage owners): the Backups page downloads the data the garage shows now
-  as `garage-backup.zip`, the same layout the app exports, so you can restore it in Vectura Garage
+  as a dated `garage-backup-<date>.zip`, the same layout the app exports, so you can restore it in Vectura Garage
   (Settings › Data, Backup & Sync › Import backup) or upload it again. With two-way sync it includes
   the edits made in the browser.
 - **Erase all data in a garage** (garage owners, Backups page › Danger zone): deletes every backup

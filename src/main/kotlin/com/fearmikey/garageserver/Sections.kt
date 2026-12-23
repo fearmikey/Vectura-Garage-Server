@@ -129,12 +129,14 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     val total = sum.running
     // Settings › Costs › Include purchase price: counted in the total and the breakdown when its date is in the period.
     val countPurchase = sum.purchaseCounted
+    val period = if (range == CostRange.ALL_TIME) "all time" else range.label.lowercase(Locale.US).let { if (it.first().isDigit()) "last $it" else it }
     div("tiles") {
-        tile("dollar", "Running costs", units.money(total))
+        tile("dollar", "Running costs, $period", units.money(total))
         purchase?.let { tile("car", "Purchase price", units.money(it)) }
-        if (countPurchase) tile("trend", "Cost of ownership", units.money(sum.total))
-        sum.costPerMile?.let { tile("gauge", if (units.metric) "Cost per km" else "Cost per mile", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
+        if (countPurchase) tile("trend", "Cost of ownership, $period", units.money(sum.total))
+        sum.costPerMile?.let { tile("gauge", if (units.metric) "Cost per km, $period" else "Cost per mile, $period", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
     }
+    p("muted small") { +"Running costs: every cost below (fuel, charging, service, supplies, documents, registration, insurance, recurring payments${if (units.prefs.includeMods) ", mods" else ""}), not the purchase price. The dashboard's spent figure is the All Time total${if (units.prefs.includePurchase) " with the purchase price" else ""}." }
     sum.distanceMiles?.takeIf { sum.costPerMile != null }?.let { p("muted small") { +"Cost per ${if (units.metric) "km" else "mile"}: running costs (not the purchase price) over the ${units.distance(it)} driven in this period, from the odometer readings in service, fuel and charging records." } }
     if (purchase != null && units.prefs.includePurchase && !countPurchase) p("muted small") { +"Purchase price not counted in this period (purchase date outside the range or not set)." }
     val mods = sum.modsNotCounted
@@ -174,15 +176,21 @@ fun FlowContent.expensesTab(d: GarageData, v: Vehicle, service: List<ServiceReco
     }
 }
 
+/** A share of [total] as whole percent; a cost too small to round to 1% says "<1%" instead of a misleading "0%". */
+internal fun sharePercent(value: Double, total: Double): String {
+    if (total <= 0 || value <= 0) return "0%"
+    val pct = value / total * 100
+    return if (pct < 0.5) "<1%" else "%.0f%%".format(Locale.US, pct)
+}
+
 /** Cost per group as a list: label, amount and share, plus a meter drawn as SVG (no inline styles). */
 private fun FlowContent.breakdown(items: List<Pair<String, Double>>, units: Units) {
     val max = items.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: return
     val total = items.sumOf { it.second }
     ul("meters") {
         for ((label, value) in items) li("meter-row") {
-            val pct = value / total * 100
             span("meter-label") { +label }
-            span("meter-value") { strong { +units.money(value) }; +" · ${"%.0f".format(Locale.US, pct)}%" }
+            span("meter-value") { strong { +units.money(value) }; +" · ${sharePercent(value, total)}" }
             val w = "%.1f".format(Locale.US, (value / max * 100).coerceAtLeast(0.8))
             unsafe { raw("""<svg class="meter" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="8" rx="4"/><rect class="fill" width="$w" height="8" rx="4"/></svg>""") }
         }
