@@ -37,7 +37,7 @@ class ModPartNumberTest {
 
     @Test
     fun schema47IsReadAndOlderSchemasWithoutTheColumnStillOpen() {
-        assertEquals(47, SchemaSupport.MAX_KNOWN)
+        assertTrue(SchemaSupport.MAX_KNOWN >= 47)
         val modTable = SyncMaterializer.loadSchema(47)!!.tables.single { it.name == "modification_records" }
         assertTrue(modTable.columns.any { it.name == "partNumber" && it.notNull && it.default == "''" }, modTable.columns.toString())
         assertFalse(SyncMaterializer.loadSchema(46)!!.tables.single { it.name == "modification_records" }.columns.any { it.name == "partNumber" })
@@ -93,7 +93,7 @@ class ModPartNumberTest {
         val appPw = store.createAppPassword("Phone")
         val info = client.get("/api/sync/v1/info") { basicAuth("mike", appPw) }.bodyAsText()
         assertTrue("\"$MOD_PART_NUMBER_FEATURE\"" in info, info)
-        assertTrue("\"knownSchema\":47" in info, info)
+        assertTrue("\"knownSchema\":${SchemaSupport.MAX_KNOWN}" in info, info)
 
         val body = buildJsonObject {
             put("batchId", "batch-0001")

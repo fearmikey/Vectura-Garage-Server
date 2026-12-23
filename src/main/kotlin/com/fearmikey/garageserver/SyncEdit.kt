@@ -99,7 +99,7 @@ private fun Route.editRoutes(
         val s = g.session
         val sync = g.ctx.sync
         val units = { g.units() }
-        val form = EDIT_FORMS[call.parameters["entity"]] ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val form = editForm(call.parameters["entity"], sync.clientSchema()) ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
@@ -111,7 +111,7 @@ private fun Route.editRoutes(
         val s = g.session
         val sync = g.ctx.sync
         val units = { g.units() }
-        val form = EDIT_FORMS[call.parameters["entity"]] ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val form = editForm(call.parameters["entity"], sync.clientSchema()) ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val (p, uploads) = if (call.request.contentType().match(ContentType.MultiPart.FormData)) {
             call.receiveFormWithFiles(s, form, g.ctx.paths, sync) ?: return@post call.respondText("The form expired. Go back, reload the page and try again.", status = HttpStatusCode.Forbidden)
         } else {
@@ -185,7 +185,7 @@ private fun Route.editRoutes(
         val g = call.garage(Role.EDITOR) ?: return@get
         val s = g.session
         val sync = g.ctx.sync
-        val form = EDIT_FORMS[call.parameters["entity"]] ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val form = editForm(call.parameters["entity"], sync.clientSchema()) ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty())?.takeIf { !it.deleted }
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val target = Target(existing.uuid, existing, existing.vehicleUuid)
@@ -196,7 +196,7 @@ private fun Route.editRoutes(
         val g = call.garage(Role.EDITOR) ?: return@post
         val s = g.session
         val sync = g.ctx.sync
-        val form = EDIT_FORMS[call.parameters["entity"]] ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+        val form = editForm(call.parameters["entity"], sync.clientSchema()) ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
         val p = call.receiveParameters()
         if (!call.checkCsrf(s, p["csrf"])) return@post
         val existing = sync.get(form.entity, call.parameters["uuid"].orEmpty()) ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
@@ -540,7 +540,8 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
         }
         FieldKind.ATTACHMENTS -> div("field file-field wide") {
             span("field-label") { +f.label }
-            val list = attachmentList(stored)
+            // A record from an older app (custom documents before v48) shows its single file as the first attachment.
+            val list = attachmentList(stored?.takeIf { it !is JsonNull } ?: f.legacyFile?.let { CustomDocuments.legacyAttachmentsJson(existing?.fields, it) }?.let(::JsonPrimitive))
             if (list.isNotEmpty()) ul("attach-list") {
                 for (a in list) li {
                     filePreview(a.file, a.label)
@@ -554,7 +555,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
                 attributes["id"] = id
                 multiple = true
                 accept = "image/jpeg,image/png,image/webp,image/gif,application/pdf,.jpg,.jpeg,.png,.webp,.gif,.pdf"
-                attributes["aria-label"] = "Add receipts or photos"
+                attributes["aria-label"] = "Add " + f.label.lowercase(Locale.US).replace(" and ", " or ")
             }
             span("hint") { +"JPG, PNG, WebP, GIF or PDF, up to ${MAX_FILE_BYTES / 1024 / 1024} MB each." }
         }
