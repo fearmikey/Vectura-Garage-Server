@@ -56,6 +56,10 @@ object Fixtures {
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(2,1,${t + 3 * day},4150,5,17.5,3.5,0)")
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(3,1,${t + 6 * day},4400,15,52.5,3.5,1)")
                 st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank) VALUES(4,1,${t + 9 * day},4700,15,54.0,3.6,1)")
+                if (version >= 49) {
+                    // Garage v49: the latest fill-up was saved without an odometer; the app estimated it from GPS trips.
+                    st.executeUpdate("UPDATE fuel_records SET odometerSource='GPS_ESTIMATE' WHERE id=4")
+                }
             }
         }
     }

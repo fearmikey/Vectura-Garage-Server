@@ -167,7 +167,11 @@ data class EditForm(
         // unchanged never rewrites what the app computed or refuses data the app accepted.
         fun changed(vararg ks: String) = old == null || ks.any { k -> k in out && out[k] != old[k] }
         when (entity) {
-            "fuel_records" -> if (changed("gallons", "totalCost")) out["pricePerGallon"] = JsonPrimitive(if (d("gallons") > 0) d("totalCost") / d("gallons") else 0.0)
+            "fuel_records" -> {
+                if (changed("gallons", "totalCost")) out["pricePerGallon"] = JsonPrimitive(if (d("gallons") > 0) d("totalCost") / d("gallons") else 0.0)
+                // A typed odometer over a GPS estimate is a real reading now (Garage v49, app FuelScreen).
+                FuelOdometer.applyWebEdit(old, out)
+            }
             "trip_records" -> if (changed("startOdometer", "endOdometer")) {
                 if (d("endOdometer") < d("startOdometer")) return fail("End odometer: must be at least the start odometer.")
                 out["calculatedDistance"] = JsonPrimitive(d("endOdometer") - d("startOdometer"))

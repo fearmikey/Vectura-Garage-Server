@@ -555,7 +555,11 @@ fun HTML.vehiclePage(
                 edit?.invoke(tab)?.let { e -> a(e.editHref("vehicles", e.vehicleUuid), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" } }
             }
             div("chips") {
-                span("chip") { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(odometer) }
+                span("chip") {
+                    icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }
+                    // The latest reading is a fill-up's GPS estimate (Garage v49): marked like on the fuel tab.
+                    if (d.odometerEstimated(v)) { +FuelOdometer.reading(units, odometer, true); span("sr-only") { +" (${FuelOdometer.LABEL})" } } else +units.distance(odometer)
+                }
                 economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average" } }
                 if (v.vin.isNotBlank()) span("chip mono") { +"VIN ${v.vin}" }
             }
@@ -776,8 +780,13 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                             if (!r.fullTank) span("tag warn") { +"Partial" }
                             if (r.missedFuelUp) span("tag") { attributes["title"] = "A fill-up before this one wasn't logged, so this tank has no economy."; +"Missed fill-up" }
                             if (r.notes.isNotEmpty()) div("muted small fuel-notes") { +r.notes }
+                            // Phones hide the odometer column; an estimate is worth saying there too.
+                            if (r.odometerEstimated) div("muted small show-sm") { +"${FuelOdometer.reading(units, r.miles, true)} (${FuelOdometer.LABEL})" }
                         }
-                        td("hide-sm") { +units.distance(r.miles) }
+                        td("hide-sm") {
+                            +FuelOdometer.reading(units, r.miles, r.odometerEstimated)
+                            if (r.odometerEstimated) div("muted small") { +FuelOdometer.LABEL }
+                        }
                         td { +units.volume(r.gallons); r.grade?.let { span("tag") { +fuelGradeLabel(it) } } }
                         td("num") { +units.money(r.totalCost) }
                         td("num muted hide-sm") { +units.pricePerVolume(r.totalCost, r.gallons) }
@@ -802,6 +811,9 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                     }
                 }
             }
+        }
+        if (fuel.any { it.odometerEstimated }) {
+            p("muted small fuel-legend") { +"${FuelOdometer.MARK} ${FuelOdometer.LABEL}: the app estimated the odometer from recorded trips because none was typed in. Edit the fill-up and type the real reading to correct it." }
         }
     }
 }

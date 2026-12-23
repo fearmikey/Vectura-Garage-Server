@@ -594,6 +594,10 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
             }
             f.hint?.let { span("hint") { +it } }
             if (locked) span("hint") { +"This identifies the record; delete it and add a new one to change it." }
+            // A fill-up the app saved with a GPS-estimated odometer (Garage v49): typing a reading corrects it (FuelOdometer.applyWebEdit).
+            if (form.entity == "fuel_records" && f.column == "mileage" && existing?.deleted == false && FuelOdometer.isEstimate(existing.fields)) {
+                span("hint") { +"${FuelOdometer.MARK} ${FuelOdometer.LABEL}: the app estimated this reading from recorded trips. Type the real reading to correct it; saving it unchanged keeps the estimate." }
+            }
         }
     }
 }
