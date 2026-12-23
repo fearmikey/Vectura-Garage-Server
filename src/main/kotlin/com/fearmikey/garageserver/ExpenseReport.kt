@@ -104,7 +104,7 @@ object ExpenseReport {
             charging.forEach { add(ExpenseItem(it.dateMs.takeIf { ms -> ms > 0 }, "Charging", it.totalCost)) }
             if (prefs.includeMods) addAll(mods(d, v))
             d.rows("supply_records", v.id).forEach { add(ExpenseItem(it.dateCol("date"), "Supplies", it.numCol("cost") ?: 0.0)) }
-            d.rows("custom_documents", v.id).forEach { add(ExpenseItem(null, "Documents", it.numCol("cost") ?: 0.0)) }
+            d.rows("custom_documents", v.id).forEach { add(ExpenseItem(null, documentGroup(it), it.numCol("cost") ?: 0.0)) }
             d.rows("trip_records", v.id).forEach { add(ExpenseItem(it.dateCol("startDate"), "Tolls & parking", (it.numCol("tollExpense") ?: 0.0) + (it.numCol("parkingExpense") ?: 0.0))) }
             reg?.numCol("registrationFee")?.let { add(ExpenseItem(null, "Registration", it)) }
             reg?.numCol("insurancePremium")?.let { add(ExpenseItem(null, "Insurance", it)) }
@@ -166,15 +166,32 @@ object ExpenseReport {
         units: Units,
         range: CostRange,
         now: Long = System.currentTimeMillis(),
+    ): ExpenseSummary = summary(d, v, service, fuel, charging, units.prefs, units.zone, range.window(now, units.zone), now)
+
+    /**
+     * The same numbers for any window. Every other cost figure (dashboard card, fleet total,
+     * Overview cost per mile) takes them from here with [CostWindow] all time, so they always match
+     * the Expenses tab's All Time view.
+     */
+    fun summary(
+        d: GarageData,
+        v: Vehicle,
+        service: List<ServiceRecord>,
+        fuel: List<FuelRecord>,
+        charging: List<ChargingRecord>,
+        prefs: DisplayPrefs,
+        zone: ZoneId,
+        window: CostWindow = CostWindow(null, null),
+        now: Long = System.currentTimeMillis(),
     ): ExpenseSummary {
         val reg = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
         return summarize(
-            items = items(d, v, service, fuel, charging, units.prefs, units.zone, now),
+            items = items(d, v, service, fuel, charging, prefs, zone, now),
             mods = mods(d, v),
             purchase = reg?.numCol("purchasePrice"),
             purchaseDate = reg?.dateCol("purchaseDate"),
-            prefs = units.prefs,
-            window = range.window(now, units.zone),
+            prefs = prefs,
+            window = window,
             readings = readings(service, fuel, charging),
             initialMiles = v.initialMiles,
         )
@@ -188,4 +205,16 @@ object ExpenseReport {
 internal fun recurringGroup(category: String): String = when (category) {
     "OTHER" -> "Other recurring"
     else -> "${RecurringCosts.categoryLabel(category)} (recurring)"
+}
+
+/**
+ * Expenses group of a custom document's cost: its type ("Document: Tax"), or for type Other its
+ * title ("Document: Extended warranty"), so a big "Documents" bucket says what it is.
+ */
+internal fun documentGroup(row: Map<String, Any?>): String {
+    val category = (row["category"] as? String)?.trim().orEmpty()
+    val title = (row["title"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+    val label = if (category.isNotEmpty() && category != "OTHER" && CustomDocuments.CATEGORIES.any { it.first == category }) CustomDocuments.categoryLabel(category)
+    else title?.let { if (it.length > 40) it.take(39) + "…" else it } ?: "Other"
+    return "Document: $label"
 }

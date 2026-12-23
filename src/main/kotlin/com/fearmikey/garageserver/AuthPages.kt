@@ -60,11 +60,11 @@ fun HTML.totpLoginPage(error: String?) = page("Two-step sign-in", null, Nav.NONE
     }
 }
 
-fun HTML.recoverPage(error: String?) = page("Recover access", null, Nav.NONE, "auth") {
+fun HTML.recoverPage(error: String?, username: String? = null) = page("Recover access", null, Nav.NONE, "auth") {
     authCard("Recover access", "Use one of your recovery codes to set a new password. The code then stops working.") {
         errorBanner(error)
         form(action = "/recover", method = FormMethod.post, classes = "stack") {
-            label("field") { span { +"Username" }; input(InputType.text, name = "username") { required = true; attributes["autocomplete"] = "username"; attributes["autofocus"] = "" } }
+            label("field") { span { +"Username" }; usernameInput(username, autofocus = true) }
             codeInput("code", "Recovery code", "Looks like xxxx-xxxx-xxxx-xxxx.", allowRecovery = true)
             label("field") { span { +"New password" }; passwordInput("password", "new-password", minLength = 12); span("hint") { +"At least 12 characters." } }
             label("field") { span { +"Repeat new password" }; passwordInput("password2", "new-password") }
@@ -121,7 +121,9 @@ fun HTML.recoveryCodesPage(s: UserSession, codes: List<String>?, left: Int, next
             div("form-actions") { a(SettingsMenu.cardUrl("recovery-codes"), classes = "btn tonal") { +"Go to Settings" } }
             return@section
         }
-        div("banner warn") { attributes["role"] = "status"; icon("alert"); span { +"Save these now: they are shown only on this page. Earlier codes no longer work." } }
+        // Right after setup these are the first codes, so there are no earlier ones to warn about.
+        val warning = if (next == "setup") "Save these now: they are shown only on this page." else "Save these now: they are shown only on this page. Earlier codes no longer work."
+        div("banner warn") { attributes["role"] = "status"; icon("alert"); span { +warning } }
         ol("recovery-codes") { for (c in codes) li { code { +c } } }
         div("form-actions") {
             a("/account/recovery-codes.txt", classes = "btn tonal") { attributes["download"] = "garage-server-recovery-codes.txt"; icon("download", "icon sm"); +"Download as .txt" }

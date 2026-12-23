@@ -395,9 +395,19 @@ private fun FlowContent.serverCards(s: UserSession, settings: AppSettings) {
             select {
                 name = "time_zone"; attributes["id"] = "time_zone"
                 val current = settings.timeZoneSetting
-                option { value = ""; selected = current == null; +"Server default (${AppSettings.defaultZone().id})" }
-                for (z in AppSettings.ZONES) option { value = z; selected = z == current; +z.replace('_', ' ') }
+                val now = java.time.Instant.now()
+                option { value = ""; selected = current == null; +"Server default (${AppSettings.zoneLabel(AppSettings.defaultZone(), now)})" }
+                for (z in AppSettings.ZONES) option { value = z; selected = z == current; +AppSettings.zoneLabel(java.time.ZoneId.of(z), now) }
             }
+        }
+        // Not chosen yet: app.js offers the browser's own time zone (hidden without JavaScript).
+        if (settings.timeZoneSetting == null) div("tz-suggest") {
+            attributes["id"] = "tz-suggest"
+            attributes["hidden"] = ""
+            attributes["data-server-zone"] = AppSettings.defaultZone().id
+            icon("globe", "icon sm")
+            span("tz-suggest-text") { +"Your browser's time zone differs from the server's." }
+            button(classes = "btn tonal sm") { attributes["type"] = "submit"; attributes["id"] = "tz-suggest-use"; +"Use it" }
         }
         field("Date format", "date_format") {
             select {

@@ -240,9 +240,23 @@ class InstanceStore(file: File) : AutoCloseable {
         ps.setLong(1, id); ps.executeQuery().use { if (it.next()) it.user() else null }
     }
 
+    /**
+     * The account for a typed [username]: surrounding spaces don't count and case doesn't matter
+     * (phone keyboards capitalize the first letter). An exact match wins; otherwise the one account
+     * whose name matches ignoring case. Accounts made before this rule that differ only by case
+     * ("Mike" and "mike") keep working with their exact spelling, and other spellings match neither.
+     */
     @Synchronized
-    fun userByName(username: String): User? = conn.prepareStatement("SELECT $userCols FROM users WHERE username=?").use { ps ->
-        ps.setString(1, username); ps.executeQuery().use { if (it.next()) it.user() else null }
+    fun userByName(username: String): User? {
+        val name = username.trim()
+        if (name.isEmpty()) return null
+        conn.prepareStatement("SELECT $userCols FROM users WHERE username=?").use { ps ->
+            ps.setString(1, name); ps.executeQuery().use { if (it.next()) return it.user() }
+        }
+        return conn.prepareStatement("SELECT $userCols FROM users WHERE username=? COLLATE NOCASE LIMIT 2").use { ps ->
+            ps.setString(1, name)
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.user()) } }.singleOrNull()
+        }
     }
 
     @Synchronized
@@ -253,17 +267,22 @@ class InstanceStore(file: File) : AutoCloseable {
     /** The first account (the one setup made); `reset-password` without a username uses it. */
     fun firstUser(): User? = users().firstOrNull()
 
+    /** The password hash of the account [userByName] finds for [username]. */
     @Synchronized
-    fun userHash(username: String): String? = conn.prepareStatement("SELECT pw_hash FROM users WHERE username=?").use { ps ->
-        ps.setString(1, username)
+    fun userHash(username: String): String? = userByName(username)?.let { hashOf(it.id) }
+
+    @Synchronized
+    private fun hashOf(userId: Long): String? = conn.prepareStatement("SELECT pw_hash FROM users WHERE id=?").use { ps ->
+        ps.setLong(1, userId)
         ps.executeQuery().use { if (it.next()) it.getString(1) else null }
     }
 
-    /** The active user when [password] is theirs. */
+    /** The active user when [password] is theirs ([username] matched like [userByName]). */
     fun checkUser(username: String, password: String): User? {
-        val hash = userHash(username) ?: return null
+        val user = userByName(username) ?: return null
+        val hash = hashOf(user.id) ?: return null
         if (!Passwords.verify(password, hash)) return null
-        return userByName(username)?.takeIf { it.active }
+        return user.takeIf { it.active }
     }
 
     @Synchronized
@@ -323,7 +342,7 @@ class InstanceStore(file: File) : AutoCloseable {
     }
 
     /** False for accounts made by single sign-on that never set a password ([NO_PASSWORD]). */
-    fun hasPassword(userId: Long): Boolean = user(userId)?.let { userHash(it.username) }?.startsWith("argon2id$") == true
+    fun hasPassword(userId: Long): Boolean = hashOf(userId)?.startsWith("argon2id$") == true
 
     @Synchronized
     fun setAdmin(userId: Long, admin: Boolean) {

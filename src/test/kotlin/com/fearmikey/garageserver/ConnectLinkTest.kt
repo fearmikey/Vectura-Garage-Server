@@ -125,23 +125,30 @@ class ConnectLinkTest {
         assertEquals(0, store.instance.appPasswords(1, 1).size)
         val codes = b.get("/account/recovery-codes?next=setup").bodyAsText()
         val location = b.submitForm("/account/recovery-codes/done", parameters { append("csrf", csrf(codes)); append("next", "setup") }).headers["Location"]!!
-        assertTrue(location.startsWith("/settings/connect?created=") && location.endsWith("&first=1"), location)
+        // The connect page comes first, with nothing created yet: skipping leaves no unused app password (C8).
+        assertEquals("/settings/connect?first=1", location)
+        val offer = b.get(location).bodyAsText()
+        assertTrue("Connect your phone" in offer && "Create QR code" in offer && "Skip, I'll do this later" in offer && "qr-svg" !in offer, offer)
+        assertTrue("href=\"/g/1/\" class=\"btn tonal\" id=\"skip-connect\"" in offer, offer)
+        assertEquals(0, store.instance.appPasswords(1, 1).size, "a GET creates nothing")
+        val created = b.submitForm("/settings/connect", parameters { append("csrf", csrf(offer)); append("first", "1") }).headers["Location"]!!
+        assertTrue(created.startsWith("/settings/connect?created=") && created.endsWith("&first=1"), created)
         assertEquals(listOf(ConnectPhone.SETUP_LABEL), store.instance.appPasswords(1, 1).map { it.label })
-        val page = b.get(location) { header(HttpHeaders.Host, "garage.lan:8080") }
+        val page = b.get(created) { header(HttpHeaders.Host, "garage.lan:8080") }
         assertEquals("no-store", page.headers[HttpHeaders.CacheControl])
         val html = page.bodyAsText()
-        assertTrue("Connect your phone" in html && "qr-svg" in html && "Skip, I'll do this later" in html, html)
-        assertTrue("href=\"/g/1/\" class=\"btn tonal\" id=\"skip-connect\"" in html, html)
+        assertTrue("Connect your phone" in html && "qr-svg" in html && "Done, go to my garage" in html, html)
         assertFalse("style=" in html)
         val d = linkIn(html)
         assertEquals("http://garage.lan:8080", d["url"])
         assertEquals("anna", d["user"])
         // The password in the code signs in to the sync API the app tests with.
         assertEquals(HttpStatusCode.OK, createClient { }.get("/api/sync/v1/info") { basicAuth("anna", d.getValue("pass")) }.status)
-        // Shown once: a reload is the plain Settings page without a code or password.
-        val again = b.get(location).bodyAsText()
+        // Shown once: a reload offers a new code again without showing the old one.
+        val again = b.get(created).bodyAsText()
         assertFalse("qr-svg" in again || d.getValue("pass") in again || "vecturagarage://" in again)
         assertTrue("Create QR code" in again)
+        assertEquals(1, store.instance.appPasswords(1, 1).size)
     }
 
     @Test

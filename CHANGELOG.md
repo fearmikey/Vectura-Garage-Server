@@ -8,7 +8,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
-- **Download a backup** ([#57](https://github.com/fearmikey/Vectura-Garage-Server/issues/57)): garage owners can download the data the garage shows now from the Backups page as `garage-backup.zip` (garage.db, appearance.json and images/, the layout the app exports). Restore it in Vectura Garage or upload it again; for a synced garage it includes the edits made in the browser.
+- **Download a backup** ([#57](https://github.com/fearmikey/Vectura-Garage-Server/issues/57)): garage owners can download the data the garage shows now from the Backups page as a dated `garage-backup-<date>.zip` (garage.db, appearance.json and images/, the layout the app exports). Restore it in Vectura Garage or upload it again; for a synced garage it includes the edits made in the browser.
 - **Erase all data in a garage** ([#57](https://github.com/fearmikey/Vectura-Garage-Server/issues/57)): a Danger zone at the bottom of the Backups page lets the garage owner delete every backup, the backup history, synced records, photos and files, and the activity list, after typing the garage name to confirm. The garage, its members and roles, and its settings stay. Every app password for the garage is revoked (for all members), so phones syncing with it are disconnected and must be paired again with Connect a phone.
 - **Single sign-on (OpenID Connect)** for the web pages, off by default: add Authentik, Keycloak, Authelia, Pocket ID or another OIDC provider under Settings › Server › Single sign-on (several allowed), or one with the `GARAGE_OIDC_*` variables. The sign-in page gets "Sign in with ..." buttons. Existing accounts link their provider account under Settings › Sign-in & security (accounts are never matched by email or username); optionally the first sign-in of someone new creates a member account, and members of an admin group become admins. An optional **SSO only** switch hides the password form; `garage-server sso-only off` and reset links are the way back in. Phones keep using app passwords, so Connect a phone, sync and WebDAV work as before. Single sign-on skips this server's two-step sign-in (the provider does MFA). Setup guide: `docs/OIDC.md`.
 - `garage-server reset-password <username>` makes a reset link for a given account (without a username it still picks the first account).
@@ -32,6 +32,21 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   it; saving the form without changing the odometer keeps the estimate. Economy figures include
   estimated readings, as in the app. Phones on the older app can keep syncing: they never erase the
   estimate flag. Bundles schema 49 (MAX_KNOWN 49).
+
+### Changed
+
+- **Sign-in usernames ignore case and spaces**: "Mike " or "MIKE" signs in as `mike` (phone keyboards capitalize the first letter), on the sign-in page, account recovery and `reset-password <username>`. The username fields no longer autocapitalize or autocorrect, and a sign-in or setup error keeps what you typed. Two accounts that differ only by case (possible before) keep working with their exact spelling.
+- **Cost figures agree and say what they count**: a vehicle card's spent amount, the fleet total and the Expenses tab's All Time total are now the same number (fuel, service, documents, registration, insurance, recurring payments, plus mods/purchase price when those switches are on), labeled "all time". The Overview's cost per mile uses the same basis as Expenses (running costs over the miles your logged odometer readings cover, not the whole odometer). Every tile names its period, the average economy says it covers all fill-ups, and the fuel chart's average says how many readings it covers. The report options page says the report's total care investment is service (and mods).
+- **Schedule**: tasks never done show "Never logged" instead of "On track", without a made-up due date.
+- **Expenses**: document costs are listed by type or title ("Document: Extended warranty") instead of one "Documents" bucket, and a tiny share shows "<1%" instead of "0%".
+- **CSV exports** are spreadsheet-ready: whole-number odometers, money with two decimals, readable category names, and a `currency` column at the end. A record without a cost is an empty cell in the CSV and blank in the PDF report, like the "–" on the pages.
+- **First-run setup**: skipping "Connect your phone" no longer leaves an unused app password; it is created when you tap Create QR code. Opening `/setup` without the link's token says to open the setup link from the server log instead of showing a form that can only fail.
+- **Recovery codes** show one code per cell with the number set apart; the first set no longer says "Earlier codes no longer work".
+- **Time zone**: while none is chosen, Settings › Server preselects your browser's time zone and offers to save it in one click (with JavaScript); the list shows each zone's UTC offset.
+- **Read-only explained**: vehicle pages showing an uploaded backup say they are read-only and that editing in the browser needs Vectura Garage Server sync in the app (with a link to Connect a phone); the Sync page no longer suggests edits work without a phone syncing.
+- Result messages after saving a card (two-step sign-in, ntfy test, Check now, the erase confirmation) appear inside that card instead of at the top of the page, out of view.
+- Uploading a backup says what arrived ("3 vehicles, 64 fill-ups and 12 service records") instead of the app's database version. Downloaded backups are dated (`garage-backup-2026-12-23.zip`); WebDAV keeps `garage-backup.zip`.
+- A URL that doesn't exist shows a small "Page not found" page with a link home instead of an empty response. On a phone-width screen the "Get the app" card hides its QR code (the F-Droid button stays). The leftover "Units, currency and colors" pointer card is gone from Backups.
 
 ### Fixed
 

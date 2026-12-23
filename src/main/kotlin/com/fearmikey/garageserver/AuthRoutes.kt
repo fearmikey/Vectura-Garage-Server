@@ -154,13 +154,13 @@ private fun Route.secretLinkRoutes(acc: Account) {
         val p = call.receiveParameters()
         val username = p["username"].orEmpty().trim()
         val pass = p["password"].orEmpty()
-        pwError(pass, p["password2"])?.let { return@post call.respondHtml(HttpStatusCode.BadRequest) { recoverPage(it) } }
+        pwError(pass, p["password2"])?.let { return@post call.respondHtml(HttpStatusCode.BadRequest) { recoverPage(it, username) } }
         // Check the username first so a typo doesn't use up a code.
         val user = instance.userByName(username)?.takeIf { it.active }
         val auth = user?.let { acc.auth.forUser(it.id) }
         if (user == null || auth == null || !auth.consumeRecoveryCode(p["code"].orEmpty())) {
             limiter.failure("login:$ip")
-            return@post call.respondHtml(HttpStatusCode.Unauthorized) { recoverPage("Wrong username or recovery code.") }
+            return@post call.respondHtml(HttpStatusCode.Unauthorized) { recoverPage("Wrong username or recovery code.", username) }
         }
         limiter.success("login:$ip")
         instance.setUserPassword(user.id, pass)
@@ -236,10 +236,10 @@ private fun Route.securityRoutes(acc: Account, instance: InstanceStore, limiter:
         if (!call.checkCsrf(s, p["csrf"])) return@post
         acc.shownCodes.remove(s.csrf)
         if (p["next"] == "setup") {
-            // First-run setup ends with Scan to connect: a new app password shown once as a QR code (ConnectPhonePage.kt).
-            val gid = s.garage?.id ?: return@post call.respondRedirect(s.g("/status"))
-            val key = ConnectPhone.create(instance, s.userId, s.user, gid, ConnectPhone.SETUP_LABEL, "setup")
-            return@post call.respondRedirect(ConnectPhone.url(key, first = true))
+            // First-run setup ends with Scan to connect (ConnectPhonePage.kt). The app password for the QR code
+            // is made only when it is asked for there, so skipping leaves no unused password behind.
+            if (s.garage == null) return@post call.respondRedirect(s.g("/status"))
+            return@post call.respondRedirect(ConnectPhone.url(first = true))
         }
         call.respondRedirect(settingsBack("Recovery codes saved.", "recovery-codes"))
     }

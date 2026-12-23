@@ -374,6 +374,7 @@ a.tile:hover { text-decoration: none; }
 .dot-status { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--success); }
 .datelist li.soon .dot-status { background: var(--warning); }
 .datelist li.bad .dot-status { background: var(--error); }
+.datelist li.none .dot-status { background: transparent; box-shadow: inset 0 0 0 2px var(--outline); }
 
 /* ------------------------------------------------------------ tables */
 .table-wrap { overflow-x: auto; margin: 0 -.25rem; padding: 0 .25rem; position: relative; } /* relative: keeps .sr-only cells inside the scroll box on phones */
@@ -658,6 +659,11 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .banner.ok { background: var(--success-container); color: var(--on-success-container); }
 .banner.warn { background: var(--warning-container); color: var(--on-warning-container); }
 .banner.error { background: var(--error-container); color: var(--on-error-container); }
+/* Read-only explanation (uploaded backup shown, no phone sync): calm, not an alert. */
+.banner.note { background: var(--surface-container-high); color: var(--on-surface); font-weight: 400; align-items: flex-start; }
+.banner.note > span:not(.icon-wrap) { flex: 1; min-width: 0; }
+.banner.note a { color: var(--primary); font-weight: 500; }
+.stat-note { color: var(--on-surface-variant); font-size: .85em; }
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .35rem; padding: 1.5rem 1rem; color: var(--on-surface-variant); }
 .empty-state .empty-icon { width: 56px; height: 56px; border-radius: var(--shape-full); display: grid; place-items: center; background: var(--surface-container-highest); color: var(--on-surface-variant); margin-bottom: .35rem; }
 .empty-state .empty-icon .icon { width: 26px; height: 26px; }
@@ -920,9 +926,18 @@ body.auth {
 /* Sign-in security: recovery codes, two-step sign-in (AuthPages.kt) */
 .auth-links { margin-top: 1rem; }
 .hint.block { display: block; }
-.recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem 1.5rem; margin: 0 0 1rem; padding-left: 1.75rem; }
-.recovery-codes code { font-size: 1rem; letter-spacing: .03em; word-break: normal; white-space: nowrap; }
+/* One code per cell with its number in its own column, so numbers never run into the codes. */
+.recovery-codes { list-style: none; counter-reset: rc; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .6rem 2rem; margin: 0 0 1rem; padding: 0; }
+.recovery-codes li { counter-increment: rc; display: flex; align-items: baseline; gap: .75rem; padding: .45rem .75rem; border-radius: var(--shape-sm); background: var(--surface-container); }
+.recovery-codes li::before { content: counter(rc) "."; min-width: 1.6em; text-align: right; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.recovery-codes code { font-size: 1rem; letter-spacing: .03em; word-break: normal; white-space: nowrap; background: transparent; padding: 0; }
 .totp-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.25rem; align-items: start; margin-bottom: 1.25rem; }
+/* Settings › Server: the browser's time zone, offered by app.js while none is chosen. */
+.tz-suggest { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; padding: .6rem .8rem; border-radius: var(--shape-md); background: var(--secondary-container); color: var(--on-secondary-container); }
+.tz-suggest[hidden] { display: none; }
+.tz-suggest-text { flex: 1 1 16rem; }
+/* A result message app.js moved into the card the form belongs to. */
+.banner.in-card { margin: 0 0 1rem; }
 .qr { background: #fff; padding: .5rem; border-radius: var(--shape-md); line-height: 0; width: max-content; max-width: 100%; }
 .qr-svg { display: block; width: 220px; height: 220px; max-width: 100%; }
 .totp-setup details code { display: block; margin-top: .4rem; }
@@ -1059,6 +1074,8 @@ body.auth {
 .get-app-grid .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .get-app .qr-svg { width: 168px; height: 168px; }
 @media (max-width: 640px) { .get-app-grid { grid-template-columns: minmax(0, 1fr); } .get-app .qr { margin: 0 auto; } }
+/* On a phone the reader is on the phone already: a QR code to scan with it is no use, the F-Droid button stays. */
+@media (max-width: 600px) { .get-app .qr, .get-app .qr-hint { display: none; } }
 .foot-links { display: inline-flex; flex-wrap: wrap; gap: .35rem 1rem; justify-content: center; flex-basis: 100%; }
 .foot-links a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .foot-links a:hover, .foot-links a:focus-visible { color: var(--primary); text-decoration: underline; }

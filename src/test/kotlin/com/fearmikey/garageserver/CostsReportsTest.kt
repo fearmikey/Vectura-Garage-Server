@@ -309,6 +309,26 @@ class CostsReportsTest {
         assertTrue(Regex("class=\"filter state active\"[^>]*>All Time").containsMatchIn(all))
         assertTrue("Cost per mile" in all, all) // fuel and service readings from 1,000 mi
         assertFalse("style=" in all)
+        // One spent figure (F3): the dashboard card shows the Expenses tab's All Time total, labeled with its period.
+        fun tile(html: String, label: String) = Regex("<span class=\"tile-label\">$label</span><strong class=\"tile-value\">([^<]+)</strong>").find(html)?.groupValues?.get(1)
+        val running = tile(all, "Running costs, all time")!!
+        val total = tile(all, "Cost of ownership, all time") ?: running
+        val home = browser.get("/g/1/").bodyAsText()
+        assertTrue("Spent, all time: </span>$total" in home, home)
+        // Cost per mile (F4): Overview divides by the same logged miles as Expenses, not the whole odometer.
+        val cpm = tile(all, "Cost per mile, all time")!!
+        val overview = browser.get("/g/1/vehicles/1").bodyAsText()
+        assertEquals(cpm, tile(overview, "Cost per mile, all time"), overview)
+        // CSV (F19): whole-number odometers, 2-decimal money or empty, readable categories, a currency column.
+        val serviceCsv = browser.get("/g/1/export/service.csv?vehicle=1").bodyAsText().lines().filter { it.isNotBlank() }
+        assertTrue(serviceCsv.first().endsWith("\"cost\",\"currency\""), serviceCsv.first())
+        for (row in serviceCsv.drop(1)) {
+            val cells = row.removePrefix("\"").removeSuffix("\"").split("\",\"")
+            assertTrue(Regex("\\d*").matches(cells[2]), "odometer: $row")
+            assertTrue(cells[6].isEmpty() || Regex("\\d+\\.\\d{2}").matches(cells[6]), "cost: $row")
+            assertFalse(cells[4].contains('_') || (cells[4].length > 1 && cells[4] == cells[4].uppercase()), "category: $row")
+            assertEquals("USD", cells.last(), row)
+        }
         val thisYear = browser.get("/g/1/vehicles/1?tab=expenses&range=this-year").bodyAsText()
         assertTrue("No costs in this period" in thisYear, thisYear)
         assertTrue(Regex("class=\"filter state active\"[^>]*>This Year").containsMatchIn(thisYear))
