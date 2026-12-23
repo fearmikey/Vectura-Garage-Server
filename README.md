@@ -8,6 +8,11 @@ Vectura Garage keeps working fully offline without a server. Vectura Garage Serv
 the app already makes, or, with the optional two-way sync turned on in the app, let you edit
 everything in the browser too.
 
+> **Get the app:** Vectura Garage is free and open source on
+> [F-Droid](https://f-droid.org/packages/com.fearmikey.garage/) and
+> [GitHub releases](https://github.com/fearmikey/Vectura-Garage/releases/latest). Source code:
+> [fearmikey/Vectura-Garage](https://github.com/fearmikey/Vectura-Garage).
+
 > **Status: proof of concept (0.1.0-poc).** Expect rough edges. Back up your data in the app as usual.
 
 ## Features
