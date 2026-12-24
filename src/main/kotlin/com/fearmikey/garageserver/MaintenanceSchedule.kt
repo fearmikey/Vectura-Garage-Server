@@ -101,6 +101,11 @@ data class MaintenanceSuggestion(
     val nextDueMileage: Double?,
     val nextDueDate: Long?,
     val status: ScheduleStatus,
+    /**
+     * The last matching record was saved without a mileage (blank field, stored as 0; app D11). It
+     * still sets the date-based due point; [lastServiceMileage] and [nextDueMileage] are null.
+     */
+    val lastServiceMileageUnknown: Boolean = false,
 )
 
 /** A custom_maintenance_rules row as an engine rule (app: CustomMaintenanceRuleMapping.kt); null when unusable. */
@@ -245,15 +250,40 @@ object MaintenanceScheduleEngine {
         zone: ZoneId,
     ): MaintenanceSuggestion {
         // Mileage and date both count from the same "last service" record.
-        val lastService = records.filter { it.satisfies(rule) }.maxByOrNull { it.mileage }
-        val (nextDueMileage, mileageStatus) = mileageDue(rule, lastService, latestMileage, upcomingWindowMiles)
+        val lastService = lastServiceFor(records.filter { it.satisfies(rule) })
+        // A record saved with the mileage left blank stores 0 ("unknown", app D11): it still dates the
+        // last service, but nothing can be projected by mileage from it (no "last done at 0 mi" overdue).
+        val mileageUnknown = lastService != null && !lastService.hasKnownMileage
+        val (nextDueMileage, mileageStatus) = if (mileageUnknown) Pair(null, null) else mileageDue(rule, lastService, latestMileage, upcomingWindowMiles)
         val (nextDueDate, dateStatus) = dateDue(rule, lastService, now, upcomingWindowDays, zone)
         val status = when {
             mileageStatus == ScheduleStatus.OVERDUE || dateStatus == ScheduleStatus.OVERDUE -> ScheduleStatus.OVERDUE
             mileageStatus == ScheduleStatus.UPCOMING || dateStatus == ScheduleStatus.UPCOMING -> ScheduleStatus.UPCOMING
             else -> ScheduleStatus.OK
         }
-        return MaintenanceSuggestion(rule, lastService?.mileage, lastService?.date, nextDueMileage, nextDueDate, status)
+        return MaintenanceSuggestion(
+            rule, lastService?.mileage?.takeIf { !mileageUnknown }, lastService?.date, nextDueMileage, nextDueDate, status,
+            lastServiceMileageUnknown = mileageUnknown,
+        )
+    }
+
+    /** A mileage of 0 or less is how a record with a blank Mileage field is stored: unknown (app D11). */
+    private val ScheduleRecord.hasKnownMileage: Boolean get() = mileage > 0.0
+
+    /**
+     * The record the schedule projects from (app: MaintenanceScheduleEngine.lastServiceFor): the one
+     * with the highest known mileage, unless a record with unknown mileage is dated after it. That
+     * newer record is the real last service, so its date counts and the mileage half has nothing to
+     * project from.
+     */
+    private fun lastServiceFor(matching: List<ScheduleRecord>): ScheduleRecord? {
+        val latestKnown = matching.filter { it.hasKnownMileage }.maxByOrNull { it.mileage }
+        val latestUnknown = matching.filter { !it.hasKnownMileage }.maxByOrNull { it.date }
+        return when {
+            latestKnown == null -> latestUnknown
+            latestUnknown != null && latestUnknown.date > latestKnown.date -> latestUnknown
+            else -> latestKnown
+        }
     }
 
     private fun mileageDue(rule: MaintenanceRule, last: ScheduleRecord?, latestMileage: Double?, windowMiles: Int): Pair<Double?, ScheduleStatus?> {

@@ -342,7 +342,8 @@ object ServiceReport {
                 }
                 if (i % 2 == 1) page.fillRect(LEFT, y - 1f, WIDTH, rowHeight, SLATE_100)
                 page.text(units.date(r.dateMs), LEFT + 8f, y + 11f, 9f, false, SLATE_700)
-                page.text(PdfWriter.fit(units.distance(r.miles), 62f, 9f), LEFT + 72f, y + 11f, 9f, false, SLATE_700)
+                // Unknown mileage (blank field, stored as 0; app D11) prints a dash, not "0 mi", like the app's PDF.
+                page.text(PdfWriter.fit(if (r.miles > 0) units.distance(r.miles) else "\u2014", 62f, 9f), LEFT + 72f, y + 11f, 9f, false, SLATE_700)
                 page.text(PdfWriter.fit(CustomTasks.categoryLabel(r.category).ifBlank { "Other" }, 83f, 9f), LEFT + 138f, y + 11f, 9f, false, SLATE_700)
                 lines.forEachIndexed { li, line -> page.text(line, LEFT + 225f, y + 11f + li * LINE, 8.5f, false, SLATE_700) }
                 page.text(cost(r.cost), RIGHT - 8f, y + 11f, 8.5f, true, SLATE_900, "right")

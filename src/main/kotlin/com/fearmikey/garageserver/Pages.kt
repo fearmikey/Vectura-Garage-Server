@@ -751,7 +751,8 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
             if (r.category.isNotBlank() && r.task.isNotBlank()) span("tag") { +categoryLabel(r.category) }
         }
         div("record-meta") {
-            span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(r.miles) }
+            // A blank mileage is stored as 0 ("unknown", app D11): no "0 mi" line, like the app's timeline.
+            if (r.miles > 0) span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(r.miles) }
             if (r.attachments.isNotEmpty()) span { icon("file", "icon sm"); +"${r.attachments.size} file${if (r.attachments.size == 1) "" else "s"}" }
         }
         if (r.description.isNotBlank()) p("record-desc") { +r.description }
@@ -771,7 +772,7 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
     }
 }
 
-private fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: Units, query: String, category: String, ed: EditCtx? = null) {
+internal fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units: Units, query: String, category: String, ed: EditCtx? = null) {
     val categories = all.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
     val q = query.trim().lowercase(Locale.US)
     val shown = all.filter { r ->

@@ -550,16 +550,16 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
         section("card") { emptyState("car", "No trips logged") }
         return
     }
-    fun dist(t: Map<String, Any?>): Double = t.num("calculatedDistance")?.takeIf { it > 0 } ?: ((t.num("endOdometer") ?: 0.0) - (t.num("startOdometer") ?: 0.0)).coerceAtLeast(0.0)
-    fun reimb(t: Map<String, Any?>): Double = dist(t) * (t.num("reimbursementRate") ?: 0.0) + (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0)
-    val owed = trips.filter { (it.long("isReimbursed") ?: 0) == 0L }.sumOf(::reimb)
+    fun dist(t: Map<String, Any?>): Double = TripDeduction.distance(t)
+    // Only Business, Medical and Charity trips have an amount and count toward the total (app D10).
+    val owed = TripDeduction.notYetReimbursed(trips)
     div("tiles") {
         tile("car", "Trips", trips.size.toString())
         tile("gauge", "Distance", units.distance(trips.sumOf(::dist)))
         tile("dollar", "Not yet reimbursed", units.money(owed), if (owed > 0) "soon" else "")
     }
     p("muted small") {
-        +"Each trip keeps the rate it was logged with. New trips start at ${units.money(units.prefs.mileageRate)} per ${if (units.metric) "km" else "mile"} ("
+        +"Only Business, Medical and Charity trips are deductible; other trips show no amount. Each trip keeps the rate it was logged with. New trips start at ${units.money(units.prefs.mileageRate)} per ${if (units.metric) "km" else "mile"} ("
         a(SettingsMenu.cardUrl("costs")) { +"Settings › Costs" }
         +")."
     }
@@ -576,8 +576,14 @@ fun FlowContent.tripsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx? =
                         td { t.str("category")?.let { span("tag") { +categoryLabel(it) } } }
                         td("num") { +units.distance(dist(t)) }
                         td("num hide-sm") { val e = (t.num("tollExpense") ?: 0.0) + (t.num("parkingExpense") ?: 0.0); +(if (e > 0) units.money(e) else "–") }
-                        td("num") { val a = reimb(t); +(if (a > 0) units.money(a) else "–") }
-                        td { if ((t.long("isReimbursed") ?: 0) != 0L) span("pill ok") { +"Reimbursed" } else span("pill soon") { +"Open" } }
+                        td("num") { +(TripDeduction.amount(t)?.let(units::money) ?: "–") }
+                        td {
+                            when {
+                                !TripDeduction.isDeductible(t["category"] as? String) -> span("muted small") { +"Not deductible" }
+                                (t.long("isReimbursed") ?: 0) != 0L -> span("pill ok") { +"Reimbursed" }
+                                else -> span("pill soon") { +"Open" }
+                            }
+                        }
                         if (ed != null) td("actions") { rowEditButtons(ed, "trip_records", t.long("id"), "trip of ${t.date("startDate")?.let(units::date).orEmpty()}") }
                     }
                 }

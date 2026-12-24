@@ -25,11 +25,12 @@ data class VehicleSchedule(
             val serviceRows = d.rows("maintenance_records", v.id)
             val records = serviceRows.mapNotNull { recordOf(it) }
             // MaintenanceDao.getLatestMileageForVehicle: the highest mileage in service, fuel and charging records (not the initial mileage).
+            // A 0 is a blank (unknown) mileage, not a reading (app D11), so records that all have 0 mean "no mileage logged yet".
             val latest = listOfNotNull(
                 records.maxOfOrNull { it.mileage },
                 d.fuel(v.id).maxOfOrNull { it.miles },
                 d.charging(v.id).maxOfOrNull { it.miles },
-            ).maxOrNull()
+            ).maxOrNull()?.takeIf { it > 0 }
             val ignored = d.rows("ignored_maintenance_rules", v.id).mapNotNull { (it["taskName"] as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
             val specs = d.rows("vehicle_specs", v.id).firstOrNull()
             val suggestions = MaintenanceScheduleEngine.suggestionsFor(

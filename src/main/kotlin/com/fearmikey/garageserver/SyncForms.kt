@@ -42,6 +42,11 @@ data class EditField(
      * unchanged save leaves the list absent (CustomDocuments.legacyAttachmentsJson).
      */
     val legacyFile: String? = null,
+    /**
+     * DISTANCE only: a stored 0 means "not recorded" (the app saves a blank Mileage as 0; app D11).
+     * It shows as a blank field, and a blank or 0 posted for such a record keeps the stored value.
+     */
+    val zeroIsBlank: Boolean = false,
 )
 
 data class ParseResult(val fields: JsonObject, val error: String?)
@@ -124,6 +129,8 @@ data class EditForm(
             // line breaks from single-line inputs, so those compare without them.
             val shown = displayValue(f, stored, units).let { if (f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT) it else it.replace("\r", "").replace("\n", "") }
             if (stored != null && normText(raw) == normText(shown)) { out[f.column] = stored; continue }
+            // An unknown mileage (stored 0) posted as blank or 0 again stays exactly as stored.
+            if (f.zeroIsBlank && stored != null && isUnknownMileage(stored) && (raw.isEmpty() || raw.replace(",", "").toDoubleOrNull() == 0.0)) { out[f.column] = stored; continue }
             // A column an older app didn't send, posted as the default the form showed, stays absent when that
             // is also the column's own default (a v47 document's category reads as OTHER either way).
             if (old != null && f.column !in old && f.default != null && raw == f.default && columnDefault(entity, f.column) == f.default) continue
@@ -305,13 +312,16 @@ internal fun displayValue(f: EditField, v: JsonElement?, units: Units): String {
     }
     return when (f.kind) {
         FieldKind.DATE -> p.longOrNull?.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(units.zone).toLocalDate().toString() }.orEmpty()
-        FieldKind.DISTANCE -> p.doubleOrNull?.let { trimNum(if (units.metric) it * Units.KM_PER_MILE else it, 1) }.orEmpty()
+        FieldKind.DISTANCE -> p.doubleOrNull?.takeIf { !(f.zeroIsBlank && it <= 0.0) }?.let { trimNum(if (units.metric) it * Units.KM_PER_MILE else it, 1) }.orEmpty()
         FieldKind.VOLUME -> p.doubleOrNull?.let { trimNum(if (units.liters) it * Units.L_PER_GAL else it, 3) }.orEmpty()
         FieldKind.MONEY -> p.doubleOrNull?.let { trimNum(it, 2) }.orEmpty()
         FieldKind.NUMBER -> p.doubleOrNull?.let { trimNum(it, 3) }.orEmpty()
         else -> p.content
     }
 }
+
+/** A stored mileage of 0 or less: the app's "not recorded" (app D11). */
+private fun isUnknownMileage(v: JsonElement): Boolean = (v as? JsonPrimitive)?.doubleOrNull?.let { it <= 0.0 } ?: false
 
 internal fun trimNum(d: Double, decimals: Int): String =
     "%.${decimals}f".format(Locale.US, d).trimEnd('0').trimEnd('.')
@@ -383,7 +393,8 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
     EditForm(
         "maintenance_records", "Service record",
         listOf(
-            date("date", "Date", required = true), dist("mileage", "Odometer", required = true),
+            date("date", "Date", required = true),
+            EditField("mileage", "Odometer", FieldKind.DISTANCE, hint = "Leave blank if you don't know it", zeroIsBlank = true),
             select("category", "Category", MAINTENANCE_CATEGORIES), text("taskName", "Task", hint = "e.g. Oil change; matches your schedule intervals"),
             money("cost", "Cost", required = true), long("description", "Description"),
             EditField("attachments", "Receipts and photos", FieldKind.ATTACHMENTS, section = "Attachments"),
