@@ -431,6 +431,7 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
     val r = d.rows("vehicle_registration_insurance", v.id).firstOrNull()
     val custom = d.rows("custom_documents", v.id, "ORDER BY title")
     val recurring = d.rows(RecurringCosts.ENTITY, v.id, "ORDER BY name COLLATE NOCASE")
+    val inspections = inspectionRows(d, v.id)
     var any = false
     if (ed != null) div("tab-actions") {
         oneButton(ed, "vehicle_registration_insurance"); addButton(ed, "custom_documents"); addButton(ed, RecurringCosts.ENTITY)
@@ -460,11 +461,9 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
                 "Provider" to r.str("insuranceProvider"), "Policy" to r.str("policyNumber"), dateFact("Expires", r.date("insuranceExpiration"), units),
                 "Premium" to r.num("insurancePremium")?.takeIf { it > 0 }?.let(units::money), "Agent" to r.str("insuranceAgentContact"), "Notes" to r.str("insuranceNotes"),
             ), listOf(r.str("insuranceImageUri")))
-            group("Inspection", "check", listOf(
-                "Last" to r.date("inspectionDate")?.let(units::date), "Result" to r.str("inspectionResult"),
-                dateFact("Expires", r.date("inspectionExpiration"), units), "Notes" to r.str("inspectionNotes"),
-                "Sticker #" to r.str("inspectionStickerNumber"), dateFact("Sticker expires", r.date("inspectionStickerExpiration"), units), "Sticker notes" to r.str("inspectionStickerNotes"),
-            ))
+            // Inspection facts, certificate, "Inspection done" and history (Inspections.kt, issue #53).
+            inspectionCard(r, inspections, v.id, units, ed) { attachmentList(it) }
+            if (inspectionShown(r, inspections, ed)) any = true
             group("Emissions", "trend", listOf(
                 "Last" to r.date("emissionsDate")?.let(units::date), "Result" to r.str("emissionsResult"),
                 dateFact("Expires", r.date("emissionsExpiration"), units), "Notes" to r.str("emissionsNotes"),
@@ -480,6 +479,10 @@ fun FlowContent.documentsTab(d: GarageData, v: Vehicle, units: Units, ed: EditCt
                 "Number" to r.str("driversLicenseNumber"), "State" to r.str("driversLicenseState"),
                 dateFact("Expires", r.date("driversLicenseExpiration"), units), "Notes" to r.str("driversLicenseNotes"),
             ), clearHref = ed?.clearLicense())
+        } else if (inspectionShown(null, inspections, ed)) {
+            // No registration record yet: the Inspection card still offers "Inspection done" and shows the history.
+            inspectionCard(null, inspections, v.id, units, ed) { attachmentList(it) }
+            if (inspections.isNotEmpty()) any = true
         }
         for (c in custom) group(c.str("title") ?: "Document", "file", listOfNotNull(
             // Category and date are Garage v48 columns: older backups have neither, so they show nothing.

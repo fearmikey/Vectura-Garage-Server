@@ -481,6 +481,21 @@ svg.meter .fill { fill: var(--primary); }
 .recurring-grid { columns: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 1rem; align-items: start; }
 .recurring-grid > .card { margin: 0; }
 .doc .facts { grid-template-columns: 1fr 1fr; }
+/* Inspection card (issue #53): current certificate and the history of earlier inspections. */
+.insp-cert { margin-top: .75rem; display: flex; flex-direction: column; gap: .1rem; }
+.insp-cert .attachments { margin-top: .3rem; }
+.insp-none { margin: .2rem 0 0; }
+.inspection .card-head.sub { margin: 1rem 0 .4rem; }
+.insp-history li { align-items: flex-start; }
+.insp-history .row-main { flex: 1; gap: .1rem; }
+.insp-history .attachments { margin-top: .4rem; }
+.insp-history .muted.small { margin: .2rem 0 0; }
+.insp-outcome { border: 0; margin: 0; padding: 0; min-width: 0; }
+.insp-outcome legend { padding: 0; margin-bottom: .1rem; }
+.insp-radios { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.insp-due[hidden] { display: none; }
+.insp-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .4rem; margin: 1rem 0 0; font-size: 1rem; }
+.insp-summary .icon { color: var(--primary); }
 .mod { padding: 0; overflow: hidden; }
 .thumb.lg img { width: 84px; height: 84px; }
 /* Mods: a real grid, so cards in a row share one height (the old balanced columns left them ragged).
