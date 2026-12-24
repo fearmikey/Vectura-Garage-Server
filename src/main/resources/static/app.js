@@ -59,7 +59,61 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const box of document.querySelectorAll(".chart-box")) setupTrendChart(box);
   moveFlashToTarget();
   setupTimeZoneSuggestion();
+  setupInspectionDone();
 });
+
+/**
+ * "Inspection done" page: keep the shown next due date in step with the inspection date and the
+ * interval (InspectionInterval.next on the server), and a Failed outcome keeps the current due date.
+ * Without JavaScript the server shows the new due date for a check before saving.
+ */
+function setupInspectionDone() {
+  const group = document.querySelector("[data-insp-due-group]");
+  const date = document.querySelector("[data-insp-date]");
+  const result = document.querySelector("[data-insp-result]");
+  const outcomes = document.querySelectorAll("[data-insp-outcome]");
+  for (const radio of outcomes) radio.addEventListener("change", () => {
+    if (!radio.checked) return;
+    const failed = radio.value === "failed";
+    if (result) {
+      const t = result.value.trim().toLowerCase();
+      if (failed && t === "passed") result.value = "Failed";
+      if (!failed && t === "failed") result.value = "Passed";
+    }
+    if (group) group.hidden = failed;
+  });
+  if (!group || !date) return;
+  const years = group.querySelector("[data-insp-years]");
+  const due = group.querySelector("[data-insp-due]");
+  const shown = group.querySelector("[data-insp-shown]");
+  const summary = group.querySelector("[data-insp-summary]");
+  const monthEnd = group.hasAttribute("data-insp-month-end");
+  for (const radio of outcomes) if (radio.checked && radio.value === "failed") group.hidden = true;
+  const pad = (n) => String(n).padStart(2, "0");
+  function show(text, n) {
+    if (!summary) return;
+    const strong = summary.querySelector("strong");
+    if (strong) strong.textContent = text;
+    const tail = summary.lastChild;
+    if (n && tail && tail.nodeType === Node.TEXT_NODE) tail.textContent = " (every " + n + " year" + (n === 1 ? "" : "s") + ")";
+  }
+  function recompute() {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.value);
+    const n = parseInt(years.value, 10);
+    if (!m || !n) return;
+    const y = parseInt(m[1], 10) + n;
+    const mo = parseInt(m[2], 10);
+    const last = new Date(y, mo, 0).getDate(); // days in that month (Feb 29 becomes Feb 28)
+    const d = monthEnd ? last : Math.min(parseInt(m[3], 10), last);
+    const iso = y + "-" + pad(mo) + "-" + pad(d);
+    due.value = iso;
+    shown.value = iso; // the date on screen is the one Save confirms
+    show(new Date(y, mo - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }), n);
+  }
+  date.addEventListener("change", recompute);
+  years.addEventListener("change", recompute);
+  due.addEventListener("change", () => { if (due.value) show(due.value, 0); });
+}
 
 /**
  * A form that saves one card redirects to "page?msg=...#card". The message is printed at the top

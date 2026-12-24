@@ -1,7 +1,8 @@
 # Inspection certificates, "Inspection done" and inspection history (design)
 
-Status: **approved by the owner** (Dec 23, 2026: "Accept all recs"). No code yet. Part of #53 (Vectura
-Garage Server), requested by @ipanmeri. Section 11 records the decisions (every recommended answer).
+Status: **approved by the owner** (Dec 23, 2026: "Accept all recs"). Server part built in `Inspections.kt`;
+the app part follows in Vectura Garage. Part of #53 (Vectura Garage Server), requested by @ipanmeri. Section 11
+records the decisions (every recommended answer); section 12 notes what the build settled.
 
 ## 1. The request
 
@@ -285,3 +286,18 @@ Pure function in each repo (`InspectionInterval.next(...)`), unit-tested with th
 **Decided:** the owner accepted all recommended answers above (1 C, 2 yes, 3 from the inspection date, 4 two years,
 5 skip presets, 6 odometer required, 7 free text default "Passed", 8 emissions as a follow-up, 9 show in Timeline,
 10 server PR first, both after the schema-48 server PR).
+
+## 12. Details settled while building
+
+- **Failed inspections:** the outcome is an explicit Passed / Failed choice next to the free-text result (text
+  can't be matched across languages). Failed writes only the record; the registration's date, expiration and
+  result keep describing the inspection that is still valid. A "Passed" left in the result box with Failed picked
+  is stored as "Failed".
+- **Re-tests and failed inspections:** rule 1.1 only counts records up to the registration's last inspection date (a
+  later record is a failed inspection that didn't move the dates), and a gap that rounds to 0 years (a re-test weeks
+  after a failed inspection) is skipped, so the gap is taken to the next older record.
+- **Current certificate:** the record dated on the registration's last inspection day (the newest record when no
+  date is saved). The history lists the other records, so a failed inspection shows there.
+- **No JavaScript:** the page carries the due date it showed; if the posted date or interval gives another one,
+  nothing is saved and the page comes back with the new date to check (uploaded files ride along). A due date
+  typed by hand always wins.

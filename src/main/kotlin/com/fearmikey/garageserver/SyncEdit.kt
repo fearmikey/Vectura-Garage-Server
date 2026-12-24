@@ -76,7 +76,11 @@ fun Route.syncEditPages(app: Application, config: Config, nhtsa: NhtsaService? =
         withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }
     }
 
-    routeClass(RouteClass.GARAGE_EDITOR) { editRoutes(config, nhtsa, ::decodeView, ::rebuild) }
+    routeClass(RouteClass.GARAGE_EDITOR) {
+        editRoutes(config, nhtsa, ::decodeView, ::rebuild)
+        // "Inspection done" and past inspections (Inspections.kt, issue #53).
+        inspectionRoutes(::rebuild)
+    }
 }
 
 private fun Route.editRoutes(
@@ -141,7 +145,8 @@ private fun Route.editRoutes(
         if (error != null || p.getAll("__upload_error") != null) {
             return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid), licenseFor(g.ctx.state, form)) }
         }
-        var fields = parsed.fields
+        // An inspection record keeps its task name, so it stays in the inspection history (issue #53).
+        var fields = keepInspectionTask(form.entity, target.existing, parsed.fields)
         if (target.existing == null || target.existing.deleted) fields = JsonObject(newRecordDefaults(form.entity) + newRecordSettingDefaults(form.entity, u) + fields)
         if (form.entity != "vehicles") fields = JsonObject(fields + ("vehicleUuid" to JsonPrimitive(target.vehicleUuid)))
         // Non-blocking checks the app shows before saving (it saves after "Save anyway"): shown as a notice.
@@ -370,7 +375,7 @@ private val UPLOAD_TYPES = setOf("jpg", "jpeg", "png", "webp", "gif", "pdf")
  * a new random name. The CSRF field comes first in the form, so files are only stored once it
  * matched. Returns null when it didn't.
  */
-private suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: EditForm, paths: GaragePaths, sync: SyncStore): Pair<Parameters, Map<String, List<Upload>>>? {
+internal suspend fun ApplicationCall.receiveFormWithFiles(s: UserSession, form: EditForm, paths: GaragePaths, sync: SyncStore): Pair<Parameters, Map<String, List<Upload>>>? {
     val params = ParametersBuilder()
     val uploads = HashMap<String, MutableList<Upload>>()
     val fileColumns = form.fields.filter { it.kind == FieldKind.FILE || it.kind == FieldKind.ATTACHMENTS }.map { it.column }.toSet()
@@ -564,6 +569,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
             span("field-label") { +(f.label + unitSuffix(f, units)); if (f.required) span("req") { attributes["aria-hidden"] = "true"; +" *" } }
             val shown = posted?.get(f.column) ?: (if (existing == null || existing.deleted) newRecordWebDefaults(form.entity, units)[f.column] else null) ?: displayValue(f, stored, units)
             val locked = form.keyColumn == f.column && existing != null
+            val inspectionTask = lockedInspectionTask(form, f, existing)
             when (f.kind) {
                 FieldKind.SELECT -> select {
                     name = f.column
@@ -582,19 +588,20 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
                 else -> input(if (f.kind == FieldKind.DATE) InputType.date else InputType.text, name = f.column) {
                     value = shown
                     if (f.required) required = true
-                    if (locked) { readonly = true; attributes["aria-readonly"] = "true" }
+                    if (locked || inspectionTask) { readonly = true; attributes["aria-readonly"] = "true" }
                     if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY)) attributes["inputmode"] = "decimal"
                     if (f.column == "productUrl") { type = InputType.url; placeholder = "https://" }
                     if (f.kind == FieldKind.TEXT) attributes["maxlength"] = "500"
-                    if (suggested.isNotEmpty()) attributes["list"] = "$id-list"
+                    if (suggested.isNotEmpty() && !inspectionTask) attributes["list"] = "$id-list"
                 }
             }
-            if (suggested.isNotEmpty()) dataList {
+            if (suggested.isNotEmpty() && !inspectionTask) dataList {
                 attributes["id"] = "$id-list"
                 for ((v, l) in suggested) option { value = v; label = l }
             }
-            f.hint?.let { span("hint") { +it } }
+            if (!inspectionTask) f.hint?.let { span("hint") { +it } }
             if (locked) span("hint") { +"This identifies the record; delete it and add a new one to change it." }
+            if (inspectionTask) span("hint") { +"Inspection records keep this name, so they stay in the inspection history on the Documents tab." }
             // A fill-up the app saved with a GPS-estimated odometer (Garage v49): typing a reading corrects it (FuelOdometer.applyWebEdit).
             if (form.entity == "fuel_records" && f.column == "mileage" && existing?.deleted == false && FuelOdometer.isEstimate(existing.fields)) {
                 span("hint") { +"${FuelOdometer.MARK} ${FuelOdometer.LABEL}: the app estimated this reading from recorded trips. Type the real reading to correct it; saving it unchanged keeps the estimate." }
