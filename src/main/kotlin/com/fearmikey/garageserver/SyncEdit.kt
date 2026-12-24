@@ -331,7 +331,8 @@ private fun saveNotice(sync: SyncStore, form: EditForm, target: Target, fields: 
             VehicleRules.vinNotice(fields.text("vin"), storedVin(target.existing), others)
         }
         in ODOMETER_ENTITIES -> {
-            val miles = fields.num("mileage") ?: return null
+            // 0 is a blank (unknown) mileage, not a reading (app D11): nothing to compare.
+            val miles = fields.num("mileage")?.takeIf { it > 0 } ?: return null
             val vehicle = target.vehicleUuid ?: return null
             // Only a new or changed reading, so re-saving an old record doesn't warn every time.
             if (target.existing?.deleted == false && target.existing.fields.num("mileage") == miles) return null

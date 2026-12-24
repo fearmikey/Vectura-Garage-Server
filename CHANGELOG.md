@@ -50,6 +50,16 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Only Business, Medical and Charity trips are deductible**, as in Vectura Garage (app PR #148). Personal,
+  Commute and Other trips show no amount on the Trips tab, say "Not deductible" and no longer count toward
+  "Not yet reimbursed". Each trip keeps its stored rate, so switching it back to Business restores its amount.
+  A category value the app doesn't know counts as Other, like in the app.
+- **A service record's mileage of 0 means "not recorded"**, as in Vectura Garage (app PR #147). The schedule
+  uses such a record for the date only, so an oil change logged without a mileage no longer shows overdue from
+  "last done at 0 mi"; the service list shows no "0 mi", the service report PDF prints "—" and the CSV cell
+  stays empty. In the edit form the odometer of a service record may be left blank (stored as 0, like the
+  app), shows blank when it was never recorded, and saving it unchanged keeps the record exactly as it was.
+  A 0 is never taken as an odometer reading (no "lower than the latest reading" notice for it).
 - **Mods tab cards line up.** Cards in a row are now the same height whether a mod has extra photos, a long
   description or a product link. Every card has a cover of the same shape (mods without a photo get a
   placeholder), titles stop after two lines and descriptions after three with a **More** link that shows the

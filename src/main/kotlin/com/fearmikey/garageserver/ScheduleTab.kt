@@ -83,7 +83,10 @@ fun FlowContent.scheduleTab(d: GarageData, v: Vehicle, units: Units, ed: EditCtx
                         span("muted") {
                             +listOfNotNull(
                                 "Every ${intervalText(s.rule, units)}",
-                                s.lastServiceMileage?.let { m -> "last done " + listOfNotNull(s.lastServiceDate?.let { units.date(it) }, "at ${units.distance(m)}").joinToString(" ") } ?: "no record yet",
+                                // A last service saved without a mileage (0 = unknown, app D11) shows only its date.
+                                if (s.lastServiceMileage != null || s.lastServiceDate != null) {
+                                    "last done " + listOfNotNull(s.lastServiceDate?.let { units.date(it) }, s.lastServiceMileage?.let { "at ${units.distance(it)}" }).joinToString(" ")
+                                } else "no record yet",
                             ).joinToString(" · ")
                         }
                         if (!neverLogged(s)) dueText(s, units).takeIf { it.isNotEmpty() }?.let { span("muted") { +it } }
