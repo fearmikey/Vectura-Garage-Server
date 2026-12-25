@@ -467,12 +467,15 @@ fun HTML.dashboardPage(
     // Document dates within the horizon plus overdue / due-soon service from the schedule (ComingUp.kt).
     val upcoming = ComingUp.entries(summaries.map { Triple(it.vehicle, it.dates, it.schedule) }, units, now, license)
     val expired = upcoming.count { it.status == "bad" }
-    // Settings › Dashboard › Fleet overview (off by default, like the app).
-    if (units.prefs.showFleetOverview) div("tiles") {
-        tile("car", "Vehicles", summaries.size.toString())
-        tile("dollar", "Total spent, all time", units.money(summaries.sumOf { it.spent }))
-        tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Overdue or expired" else "Coming up", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
-        summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs)) }
+    // Settings › Dashboard › Fleet overview (on by default on the web; the app's default is off).
+    if (units.prefs.showFleetOverview) {
+        div("tiles") {
+            tile("car", "Vehicles", summaries.size.toString())
+            tile("dollar", "Total spent, all time", units.money(summaries.sumOf { it.spent }))
+            tile(if (expired > 0) "alert" else "calendar", if (expired > 0) "Overdue or expired" else "Coming up", (if (expired > 0) expired else upcoming.size).toString(), if (expired > 0) "bad" else "")
+            summaries.mapNotNull { it.lastService }.maxByOrNull { it.dateMs }?.let { tile("wrench", "Last service", units.date(it.dateMs)) }
+        }
+        if (summaries.isNotEmpty()) p("fleet-link") { a(FleetCostLinks.page(), classes = "btn text sm") { icon("dollar", "icon sm"); +"Fleet costs" }; span("muted small") { +"by year, per vehicle, PDF and CSV" } }
     }
 
     // Vehicles first: they are the way into everything else.
@@ -531,6 +534,11 @@ fun HTML.dashboardPage(
         span("label") { +"Export CSV" }
         a(garageHref("/export/service.csv"), classes = "btn outlined sm") { icon("download", "icon sm"); +"Service history" }
         a(garageHref("/export/fuel.csv"), classes = "btn outlined sm") { icon("download", "icon sm"); +"Fuel log" }
+    }
+    // Fleet cost report (FleetCosts.kt): linked from the fleet overview, or here when that is off.
+    if (summaries.isNotEmpty() && !units.prefs.showFleetOverview) div("exports") {
+        span("label") { +"Fleet costs" }
+        a(FleetCostLinks.page(), classes = "btn outlined sm") { icon("dollar", "icon sm"); +"Fleet costs" }
     }
     // The app's per-vehicle service report PDF (ServiceReport), next to the CSV exports.
     if (summaries.isNotEmpty()) div("exports") {

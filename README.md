@@ -47,6 +47,9 @@ everything in the browser too.
   the cover photo, care investment, recall status, parts, mods, optional fuel & charging log and the
   full service history) with the app's export options: the four "Included sections" switches and
   an Open / Serviced checklist per recall campaign.
+- **Fleet costs**: what every vehicle cost in a year (or all time), by fuel & charging, service &
+  repairs, mods, documents/insurance/registration, other recurring costs and tolls & parking, with
+  cost per mile and fleet totals, as a page, PDF and CSV. The numbers match each vehicle's Expenses tab.
 - **Backup history**: the last 7 backups are kept; switch back to an older one in one click.
 - **Download a backup** (garage owners): the Backups page downloads the data the garage shows now
   as a dated `garage-backup-<date>.zip`, the same layout the app exports, so you can restore it in Vectura Garage

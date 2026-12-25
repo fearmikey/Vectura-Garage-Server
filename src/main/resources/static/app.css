@@ -1105,3 +1105,14 @@ body.auth {
 .sso-list > li + li { border-top: 1px solid var(--outline-variant); }
 .sso-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .35rem 0; }
 .sso-row .row-main { flex: 1; overflow-wrap: anywhere; }
+
+/* Fleet cost report (FleetCosts.kt) */
+.fleet-link { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; margin: -.4rem 0 1rem; }
+.fleet-period { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .75rem; margin: .5rem 0 1rem; }
+.fleet-period .field { margin: 0; min-width: 12rem; }
+table.data.fleet-table thead th { white-space: normal; vertical-align: bottom; min-width: 5.5rem; line-height: 1.25; }
+.fleet-table th:first-child, .fleet-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-container-low); min-width: 9rem; max-width: 15rem; }
+.fleet-table tbody tr:hover td:first-child { background: var(--surface-container); }
+.fleet-table tfoot th, .fleet-table tfoot td { border-top: 2px solid var(--outline); padding: .65rem .6rem; text-align: right; white-space: nowrap; }
+.fleet-table tfoot th { text-align: left; color: var(--on-surface); font-size: inherit; }
+.fleet-legend { margin: 0 0 .5rem; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .9rem; }

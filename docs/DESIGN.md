@@ -85,6 +85,11 @@ Read-only, mirrors what the app shows, phone-friendly layout:
 - **Export**: CSV per table (all vehicles or one), the original backup ZIP, and a per-vehicle PDF
   service report (the app's "Vehicle Service & History Book", written by a small built-in PDF
   writer) with the app's export options page: included sections and per-campaign recall status.
+- **Fleet costs** (`/g/<gid>/costs`, `.pdf`, `.csv`): every vehicle for one calendar year or all time,
+  split into fuel & charging, service & repairs, mods, documents/insurance/registration (by type), other
+  recurring costs and tolls & parking, with total, logged miles and cost per mile. Each row is that
+  vehicle's Expenses numbers for the same window (`ExpenseReport.summary`), so no second set of totals
+  exists; undated costs count only in all time, as on the Expenses tab.
 - **Status page**: last backup received, its app schema version, snapshot history, rollback, and
   (owners) **Download backup**: the shown snapshot as `garage-backup-<date>.zip` (`garage.db` copied with
   `VACUUM INTO` from the read-only snapshot, without the server's `sync_ids` table, plus

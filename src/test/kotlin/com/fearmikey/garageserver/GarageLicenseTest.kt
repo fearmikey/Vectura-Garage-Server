@@ -141,7 +141,7 @@ class GarageLicenseTest {
         assertEquals(GarageLicense("D123-456", "WA", noonIn(15), "Class C", 0), store.state.driversLicense()!!.copy(updatedAt = 0))
         val dash = browser.get("/g/1/").bodyAsText()
         assertTrue("id=\"drivers-license\"" in dash && "D123-456" in dash && "Class C" in dash, dash)
-        val comingUp = dash.substringAfter("Coming up").substringBefore("id=\"drivers-license\"")
+        val comingUp = dash.substringAfter("<h2 class=\"section-title\">Coming up").substringBefore("id=\"drivers-license\"")
         assertTrue(GarageLicense.LABEL.replace("'", "&#39;") in comingUp || GarageLicense.LABEL in comingUp, comingUp)
         assertFalse("style=" in dash)
         // Nothing went to sync.db.
@@ -178,7 +178,7 @@ class GarageLicenseTest {
         assertEquals("web", ranger.deviceId)
         assertNull(live.get("vehicle_registration_insurance", uuidOf("Soul")), "unchecked: nothing copied")
         // The Ranger's copy isn't listed twice in Coming up.
-        val after = browser.get("/g/1/").bodyAsText().substringAfter("Coming up").substringBefore("id=\"drivers-license\"")
+        val after = browser.get("/g/1/").bodyAsText().substringAfter("<h2 class=\"section-title\">Coming up").substringBefore("id=\"drivers-license\"")
         assertEquals(1, Regex("license \\(garage\\)").findAll(after).count(), after)
         assertFalse("Ford Ranger" in after, "the Ranger's copy is the garage license, listed once")
         assertTrue("Honda Accord" in after, "a vehicle's own (different) license is still listed")

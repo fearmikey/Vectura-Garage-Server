@@ -121,7 +121,8 @@ enum class SharedSetting(val key: String, val default: String, val webDefault: S
     DOCUMENT_DAYS("document_expiration_days_window", "30"),
     DEFAULT_HIDDEN_TABS("default_hidden_tabs", ""),
     SHOW_FUEL_TREND("show_fuel_trend_graph", "true"),
-    SHOW_FLEET_OVERVIEW("show_fleet_overview", "false"),
+    // The web dashboard shows the fleet overview until someone turns it off (on the server or a phone).
+    SHOW_FLEET_OVERVIEW("show_fleet_overview", "false", webDefault = "true"),
     DEFAULT_VEHICLE("default_vehicle", ""),
     ;
 
