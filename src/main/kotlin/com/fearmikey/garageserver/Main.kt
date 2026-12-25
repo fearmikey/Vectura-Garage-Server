@@ -63,10 +63,13 @@ fun main(args: Array<String> = emptyArray()) {
         "reset-password" -> kotlin.system.exitProcess(resetPasswordCommand(config, username = args.getOrNull(1)))
         // Turns "SSO only" off when single sign-on is broken (OidcRoutes.kt); safe to run while the server runs.
         "sso-only" -> kotlin.system.exitProcess(ssoOnlyCommand(config, args.getOrNull(1)))
+        // Lists the accounts, and makes one an admin when no working admin is left (People.kt); safe to run while the server runs.
+        "list-users" -> kotlin.system.exitProcess(listUsersCommand(config))
+        "make-admin" -> kotlin.system.exitProcess(makeAdminCommand(config, args.getOrNull(1)))
         // Turns garage 1 back into the layout from before garages (Migration.kt); the server must be stopped.
         "accounts-rollback" -> kotlin.system.exitProcess(AccountsRollback.run(config, dropOthers = "--drop-others" in args))
         else -> {
-            println("Usage: garage-server [reset-password [username] | sso-only [off | status] | accounts-rollback [--drop-others]]")
+            println("Usage: garage-server [reset-password [username] | list-users | make-admin <username> | sso-only [off | status] | accounts-rollback [--drop-others]]")
             kotlin.system.exitProcess(2)
         }
     }
@@ -114,7 +117,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     install(IgnoreTrailingSlash)
     install(AutoHeadResponse)
     // Single sign-on routes log their own outcome (OidcRoutes.kt): the default line would print the redirect to the provider with its state and nonce.
-    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" && !it.request.path().startsWith("/login/oidc/") } }
+    // /invite carries a one-time token in its query string (People.kt), so it stays out of the log too.
+    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" && !it.request.path().startsWith("/login/oidc/") && it.request.path() != "/invite" } }
     install(DefaultHeaders) {
         header("X-Content-Type-Options", "nosniff")
         header("Referrer-Policy", "no-referrer")
@@ -152,14 +156,20 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
 
     // Reminder notifications per person (Settings › Notifications; every channel off by default) for their private garage.
     val notifiers = java.util.concurrent.ConcurrentHashMap<Long, NotificationService>()
-    val notifierJobs = java.util.concurrent.CopyOnWriteArrayList<Job>()
+    val notifierJobs = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     fun notifier(userId: Long): NotificationService? {
         val g = instance.privateGarageOf(userId) ?: return null
         return notifiers.getOrPut(userId) {
             val settings = registry.settings(userId, g.id)
             NotificationService(settings, NotificationStore(config.serverDb, userId, g.id), { config.baseUrl }, { registry.context(g.id).data() }, { AppSettings(settings).units() }, garageId = g.id, license = { registry.context(g.id).state.driversLicense() })
-                .also { notifierJobs += it.start(this) }
+                .also { notifierJobs[userId] = it.start(this) }
         }
+    }
+    // A disabled account gets no notifications (docs/PEOPLE-DESIGN.md section 7); enabling it starts them again.
+    fun accountActive(userId: Long, active: Boolean) {
+        if (active) { notifier(userId); return }
+        notifierJobs.remove(userId)?.cancel()
+        notifiers.remove(userId)
     }
     instance.users().filter { it.active }.forEach { notifier(it.id) }
 
@@ -167,6 +177,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     // Conflict log entries older than 30 days and files unused for 7 days, per garage: at startup, then every 6 hours.
     val retention = launch(Dispatchers.IO) {
         while (isActive) {
+            // Audit entries older than 90 days, and used/expired/revoked invites after 30 (docs/PEOPLE-DESIGN.md sections 8 and 11).
+            runCatching { instance.pruneAudit(); instance.pruneInvites() }.onFailure { log.error("Audit/invite pruning failed", it) }
             for (id in registry.activeIds()) runCatching {
                 val ctx = registry.context(id)
                 SyncRetention(ctx.paths, ctx.sync) { ctx.materializer.requestRebuild(this@garageServer) }.runOnce()
@@ -177,7 +189,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     }
     val idleSweep = registry.startIdleSweep(this)
     monitor.subscribe(ApplicationStopping) {
-        watcher?.cancel(); retention.cancel(); idleSweep.cancel(); notifierJobs.forEach { it.cancel() }
+        watcher?.cancel(); retention.cancel(); idleSweep.cancel(); notifierJobs.values.forEach { it.cancel() }
         registry.close()
     }
 
@@ -277,6 +289,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         settingsPages(limiter, nhtsa) { uid -> notifier(uid)?.activeChannels() }
         connectPhonePages()
         accountRoutes(account)
+        peopleRoutes(account, { uid -> notifier(uid) }, ::accountActive)
         ssoRoutes(account) { uid -> notifier(uid) }
         notificationPages(::notifier, config)
 

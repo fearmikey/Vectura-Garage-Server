@@ -80,7 +80,7 @@ class Account(
     }
 }
 
-private fun pwError(pass: String, again: String?): String? = when {
+internal fun pwError(pass: String, again: String?): String? = when {
     pass.length < 12 -> "Use a password of at least 12 characters."
     pass != again -> "The passwords don't match."
     else -> null

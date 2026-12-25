@@ -83,6 +83,12 @@ everything in the browser too.
   Pocket ID or another OpenID Connect provider: "Sign in with ..." buttons on the sign-in page, linking
   from Settings (never matched by email), optional account creation and admin group, and an optional
   "SSO only" mode. Phones keep using app passwords. See [docs/OIDC.md](docs/OIDC.md).
+- **Several people on one server** (Settings › People): the admin creates an account or an invite
+  link (shown once, with a QR code; the person picks their own password, so the admin never knows it),
+  disables and re-enables accounts, makes one-time reset links, turns off someone's two-step sign-in
+  and grants or removes admin. Everyone has their own private garage, and nobody (admins included)
+  can open a garage they aren't a member of. An audit log (Settings › Audit, kept 90 days) records who
+  changed what.
 - Works on phones; light and dark mode follow the system unless you pick one; can be added to the
   Home Screen.
 
@@ -262,6 +268,9 @@ Umbrel and Home Assistant packages set them.
   forms are CSRF-protected; failed sign-ins are rate limited.
 - Optional **two-step sign-in** with an authenticator app (TOTP), and one-time **recovery codes**
   (Settings › Sign-in & security). The Vectura Garage app keeps using its app password either way.
+- **Accounts are made by invite only**: an admin's one-time link (stored as a SHA-256 hash, valid 1 to
+  30 days, rate limited) lets the person choose their own password. The last active admin can't be
+  disabled or demoted, and admins can't open other people's garages.
 - Optional **single sign-on** (OpenID Connect, Authorization Code + PKCE, signed ID tokens checked
   against the provider's keys). Single sign-on skips this server's two-step sign-in: the provider does
   MFA. [docs/OIDC.md](docs/OIDC.md).
@@ -327,7 +336,13 @@ It prints `<GARAGE_BASE_URL>/reset?token=...` (or `http://localhost:<port>/...` 
 password and signs out every session. Two-step sign-in stays on unless you tick **Also turn off
 two-step sign-in** (for a lost phone). Using the link is written to the server log. Running the
 command again replaces the earlier link. With several accounts, add the username:
-`garage-server reset-password <username>`.
+`garage-server reset-password <username>`. An admin can also make a reset link for someone else in
+the browser (Settings › People › ⋮ › Make reset link); it is shown once and works the same way.
+
+**No working admin left?** `garage-server list-users` lists the accounts (admin, status, last
+sign-in), and `garage-server make-admin <username>` makes one of them a server admin again (and
+enables it if it was disabled). Run them the same way as `reset-password`; both are written to the
+audit log.
 
 **Single sign-on broken?** If **SSO only** is on and the provider is down, run
 `garage-server sso-only off` the same way (password sign-in works again), or use a reset link: with
