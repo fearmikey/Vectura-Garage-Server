@@ -107,8 +107,7 @@ object ServiceReport {
     fun render(data: Data, units: Units, options: Options = Options(), now: Long = System.currentTimeMillis(), open: Set<String> = data.recalls.defaultOpen): ByteArray {
         val v = data.vehicle
         val pdf = PdfWriter()
-        val cur = if (PdfWriter.encodable(units.currency)) units.currency else units.currencyCode + " "
-        fun money(x: Double) = cur + "%,.2f".format(Locale.US, x)
+        fun money(x: Double) = units.pdfMoney("%,.2f".format(Locale.US, x))
         // A row without a cost prints nothing, like the web pages' "–" and the empty CSV cell (not $0.00).
         fun cost(x: Double) = if (x > 0) money(x) else ""
         val title = listOfNotNull(v.year?.toString(), v.make, v.model, v.trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { v.name }

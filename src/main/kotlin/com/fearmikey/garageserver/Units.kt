@@ -9,7 +9,7 @@ import java.util.Locale
  * Display formatting. Garage stores miles and US gallons; [metric] shows km and liters, and
  * [ukMixed] (the app's "UK mixed" units) shows miles, liters and UK (imperial-gallon) mpg.
  * [currency] is the symbol of [currencyCode] (the app's AppCurrency list), written before the
- * amount like the app does. [prefs] carries the other display settings pages need.
+ * amount, or after it for [AppCurrency.SYMBOL_AFTER_AMOUNT], like the app does. [prefs] carries the other display settings pages need.
  */
 data class Units(
     val metric: Boolean,
@@ -53,9 +53,20 @@ data class Units(
     fun distanceValue(miles: Double): Double = if (metric) miles * KM_PER_MILE else miles
     fun volumeValue(gallons: Double): Double = if (liters) gallons * L_PER_GAL else gallons
     /** Unit prices (per mile, per gallon) with 3 decimals, like the Vectura Garage app's trend card. */
-    fun money3(v: Double): String = currency + "%,.3f".format(Locale.US, v)
+    fun money3(v: Double): String = withCurrency("%,.3f".format(Locale.US, v))
 
-    fun money(v: Double): String = currency + "%,.2f".format(Locale.US, v)
+    fun money(v: Double): String = withCurrency("%,.2f".format(Locale.US, v))
+
+    /** [number] with the currency symbol on the side this currency uses; a no-break space keeps "138.00 zł" on one line. */
+    private fun withCurrency(number: String): String =
+        if (currencyCode in AppCurrency.SYMBOL_AFTER_AMOUNT) "$number\u00A0$currency" else currency + number
+
+    /** [number] for a PDF, whose fonts lack some symbols (zł, Kč, ₹): those show the code, "138.00 PLN" or "INR 138.00". */
+    fun pdfMoney(number: String): String = when {
+        PdfWriter.encodable(currency) -> withCurrency(number)
+        currencyCode in AppCurrency.SYMBOL_AFTER_AMOUNT -> "$number\u00A0$currencyCode"
+        else -> "$currencyCode $number"
+    }
 
     fun pricePerVolume(totalCost: Double, gallons: Double): String =
         if (gallons <= 0) "–" else if (liters) money(totalCost / (gallons * L_PER_GAL)) + "/L" else money(totalCost / gallons) + "/gal"

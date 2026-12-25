@@ -354,7 +354,7 @@ and on the server sync per key. Key names are the app's DataStore keys; every va
 | key | values (app default) | server use |
 |---|---|---|
 | `units_type` | `imperial` / `metric` / `uk_mixed` (`imperial`; `uk_mixed` = miles, liters, UK mpg) | all distance, volume and economy display |
-| `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount |
+| `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount, or after it for PLN, CZK, HUF, SEK, NOK and DKK |
 | `theme_type` | `system` / `light` / `dark` (`system`) | `<html data-theme>`; app.css and `/theme.css` switch on it |
 | `include_mods_in_cost` | bool (`false`) | mods in spending, expenses breakdown and cost per distance |
 | `include_purchase_in_cost` | bool (`false`) | purchase price in the cost of ownership and dashboard totals |
