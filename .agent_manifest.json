@@ -260,6 +260,7 @@
     "docs/DESIGN.md",
     "docs/OIDC.md (single sign-on: design, security checks, provider setup)",
     "docs/INSPECTION-DESIGN.md (issue #53 design, approved: inspection records with certificates, 'Inspection done' roll-forward, history; server part in Inspections.kt)",
+    "docs/PEOPLE-DESIGN.md (Settings › People design, waiting for the owner's answers: who manages accounts vs garage members, invite links, roles, remove/disable/delete with trash, SSO invites and placement, phones of removed members, audit, last-owner/last-admin rules, build plan)",
     "CHANGELOG.md",
     "AGENTS.md",
     "docs/SYNC-DESIGN.md (section 6 'Settings': shared keys and merge rules)"
