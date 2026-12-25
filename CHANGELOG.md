@@ -53,6 +53,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Currency symbol after the amount for PLN, CZK, HUF, SEK, NOK and DKK** (Vectura Garage issue #150):
+  "138.00 zł" and "6.50 zł/L" instead of "zł138.00", like the app. The PDF reports, whose fonts have
+  no zł or Kč, print the code on the same side ("138.00 PLN"). Other currencies and the CSV exports are
+  unchanged.
 - **Only Business, Medical and Charity trips are deductible**, as in Vectura Garage (app PR #148). Personal,
   Commute and Other trips show no amount on the Trips tab, say "Not deductible" and no longer count toward
   "Not yet reimbursed". Each trip keeps its stored rate, so switching it back to Business restores its amount.

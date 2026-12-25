@@ -240,6 +240,8 @@ class FleetCostsTest {
             assertTrue("Fleet total" in texts && "What each column includes" in texts && "Documents, insurance & registration by type" in texts, texts.toString())
             assertTrue("$" + String.format(java.util.Locale.US, "%,.2f", r.total) in texts, "fleet total printed")
             assertTrue(texts.any { it.startsWith("Registration fees, insurance premiums and document costs have no date") })
+            val koruna = String(FleetCosts.pdf(r, units.copy(currency = "Kč", currencyCode = "CZK"), "Mike's garage", now), charset("windows-1252"))
+            assertTrue("(" + String.format(java.util.Locale.US, "%,.2f", r.total) + "\u00A0CZK) Tj" in koruna, "currency code after the amount")
             // Many vehicles break onto more pages with the table header again.
             val many = r.copy(rows = List(60) { r.rows[it % 2] })
             val big = FleetCosts.pdf(many, units, "Mike's garage", now)

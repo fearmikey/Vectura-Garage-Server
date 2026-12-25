@@ -251,6 +251,8 @@ class CostsReportsTest {
         val short = ServiceReport.render(data.copy(service = service.take(3), recalls = RecallSet(emptyList(), RecallSource.SAVED)), units.copy(currency = "₹", currencyCode = "INR"), now = now)
         assertEquals(1, assertValidPdf(short))
         assertTrue("(INR 79.99) Tj" in latin1(short))
+        val zloty = ServiceReport.render(data.copy(service = service.take(3)), units.copy(currency = "zł", currencyCode = "PLN"), now = now)
+        assertTrue("(79.99\u00A0PLN) Tj" in latin1(zloty))
         assertEquals("garage-service-report-2018-toyota-tacoma-sr5-v6.pdf", ServiceReport.fileName(v))
     }
 
