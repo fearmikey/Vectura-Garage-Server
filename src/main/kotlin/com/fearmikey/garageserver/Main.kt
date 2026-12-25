@@ -391,6 +391,37 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
         // The service report: export options page and PDF (ReportRoutes.kt).
         reportRoutes(nhtsa)
 
+        // Fleet cost report (FleetCosts.kt): the page, its PDF and CSV, for one year or all time.
+        get("/costs") {
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val units = g.units()
+            val period = FleetPeriod.of(call.request.queryParameters["year"], System.currentTimeMillis(), units.zone)
+            val d = g.ctx.data()
+            d.use {
+                val r = if (d != null) FleetCosts.report(d, units.prefs, units.zone, period) else FleetReport(period, period.label(System.currentTimeMillis(), units.zone), units.prefs, emptyList(), listOfNotNull(period.year))
+                call.respondHtml { fleetCostsPage(g.session, r, units, d != null) }
+            }
+        }
+        get("/costs.{ext}") {
+            val g = call.garage(Role.VIEWER) ?: return@get
+            val ext = call.parameters["ext"]
+            if (ext != "pdf" && ext != "csv") return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)
+            d.use {
+                val units = g.units()
+                val period = FleetPeriod.of(call.request.queryParameters["year"], System.currentTimeMillis(), units.zone)
+                val r = FleetCosts.report(d, units.prefs, units.zone, period)
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${FleetCosts.fileName(period, ext)}\"")
+                call.response.header(HttpHeaders.CacheControl, "private, no-store")
+                if (ext == "pdf") {
+                    call.respondBytes(FleetCosts.pdf(r, units, g.session.garage?.name ?: "Garage"), ContentType.Application.Pdf)
+                } else {
+                    val (header, rows) = FleetCosts.csvRows(r, units)
+                    call.respondText(csv(header, rows), ContentType.Text.CSV)
+                }
+            }
+        }
+
         get("/export/{kind}.csv") {
             val g = call.garage(Role.VIEWER) ?: return@get
             val d = g.ctx.data() ?: return@get call.respondText("No backup yet.", status = HttpStatusCode.NotFound)

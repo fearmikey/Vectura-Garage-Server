@@ -307,7 +307,7 @@ private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, them
 
     // Dashboard
     settingsCard(s, "dashboard", "grid", "Dashboard", synced = true) {
-        toggle("show_fleet_overview", "Fleet overview", "Totals for all vehicles above the vehicle list: spending, dates due and the last service.", units.prefs.showFleetOverview)
+        toggle("show_fleet_overview", "Fleet overview", "Totals for all vehicles above the vehicle list: spending, dates due and the last service, with a link to Fleet costs. On by default here; the app keeps its own default.", units.prefs.showFleetOverview)
         toggle("show_fuel_trend_graph", "Fuel trend graph", "A small fuel economy graph on each vehicle card: the latest fill-up against the average, and the last 10 fill-ups.", units.prefs.showFuelTrend)
         val withUuid = vehicles.filter { it.uuid != null }
         field("Default vehicle", "default_vehicle", "Listed first on the dashboard.") {

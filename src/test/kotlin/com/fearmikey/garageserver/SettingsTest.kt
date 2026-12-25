@@ -135,7 +135,8 @@ class SettingsTest {
         assertEquals("dark", app.themeType) // server-only default: the web starts dark
         assertFalse(prefs.metric)
         assertEquals("USD", prefs.currencyCode)
-        assertEquals(DisplayPrefs(30, 500, 10, false, false, 0.725, true, false, emptySet(), ""), prefs.prefs)
+        // Fleet overview: on in the browser until turned off (server-only default; the app's stays off).
+        assertEquals(DisplayPrefs(30, 500, 10, false, false, 0.725, true, true, emptySet(), ""), prefs.prefs)
     }
 
     @Test
@@ -341,8 +342,9 @@ class SettingsTest {
         val css = browser.get("/theme.css").bodyAsText()
         assertTrue(":root[data-theme=\"dark\"]" in css && "--primary: #b71c1c;" in css, css)
 
-        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "dashboard"); append("show_fleet_overview", "on"); append("default_vehicle", "") })
-        assertEquals("true", store.sharedSetting("show_fleet_overview")!!.value)
+        // Fleet overview is on by default on the web: unticking it stores "false" (synced to phones).
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "dashboard"); append("default_vehicle", "") })
+        assertEquals("false", store.sharedSetting("show_fleet_overview")!!.value)
         assertEquals("false", store.sharedSetting("show_fuel_trend_graph")!!.value) // unchecked box
 
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "vehicles"); append("hidden_tab", "TRIPS"); append("hidden_tab", "MODS"); append("hidden_tab", "TIMELINE") })
@@ -395,10 +397,10 @@ class SettingsTest {
         val browser = createClient { install(io.ktor.client.plugins.cookies.HttpCookies) }
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
         val before = browser.get("/g/1/").bodyAsText()
-        assertFalse("Total spent" in before, "fleet overview is off by default like the app")
+        assertTrue("Total spent" in before, "fleet overview is on by default on the web")
         val s = AppSettings(store)
-        s.setFromWeb(SharedSetting.SHOW_FLEET_OVERVIEW, "true")
-        assertTrue("Total spent" in browser.get("/g/1/").bodyAsText())
+        s.setFromWeb(SharedSetting.SHOW_FLEET_OVERVIEW, "false")
+        assertFalse("Total spent" in browser.get("/g/1/").bodyAsText())
         // Expenses: mods only with "Include mods".
         val expenses = browser.get("/g/1/vehicles/1?tab=expenses").bodyAsText()
         assertTrue("Settings › Costs" in expenses || "No costs recorded yet" in expenses, expenses)
