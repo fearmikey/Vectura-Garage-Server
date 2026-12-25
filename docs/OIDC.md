@@ -63,6 +63,19 @@ such as Authentik, Keycloak, Authelia or Pocket ID. It is off until the admin ad
   warning in the log). Changes are in the audit log. With no admin group set, admins are managed on the
   server only. Note that this also applies to the setup account once it links a provider with an admin
   group: put yourself in the group, or leave the admin group empty.
+- **Also add new accounts to** (per provider, optional, Settings only): a household garage the admin
+  who sets it owns, with the role viewer (default) or editor, never owner. Accounts the provider creates
+  join it at once (audit `member_added`); they still get their own private garage. The setting is
+  ignored, with a note on the provider card, once that household is gone or that admin no longer owns it.
+- **Invite links** (Settings › People): `/invite` shows **Continue with <provider>** for every enabled
+  provider (only those buttons when SSO only is on). The invite is checked again and used only in the
+  callback, after the ID token is verified, and works even when the provider doesn't create accounts:
+  the invite is the admin's permission for that one person. A new identity gets the invite's reserved
+  username (else one from `preferred_username`, never a name another open invite reserves), no
+  password, and the invite's household and role. An identity that already has an account gets no second
+  one: the page names the account and the invite stays unused.
+- **Deleted accounts**: deleting an account in Settings › People can block its identities from making
+  a new account (`blocked_identities`); the callback refuses them, including on invites.
 - Disabled or pending accounts are refused with the same message as any other failure.
 
 ## Configuration

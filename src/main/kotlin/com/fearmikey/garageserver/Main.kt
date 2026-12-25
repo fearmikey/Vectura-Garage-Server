@@ -117,8 +117,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     install(IgnoreTrailingSlash)
     install(AutoHeadResponse)
     // Single sign-on routes log their own outcome (OidcRoutes.kt): the default line would print the redirect to the provider with its state and nonce.
-    // /invite carries a one-time token in its query string (People.kt), so it stays out of the log too.
-    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" && !it.request.path().startsWith("/login/oidc/") && it.request.path() != "/invite" } }
+    // /invite and /invite/sso/<id> carry a one-time token in their query string (People.kt), so they stay out of the log too.
+    install(CallLogging) { filter { !it.request.path().startsWith("/static") && it.request.path() != "/healthz" && !it.request.path().startsWith("/login/oidc/") && !it.request.path().startsWith("/invite") } }
     install(DefaultHeaders) {
         header("X-Content-Type-Options", "nosniff")
         header("Referrer-Policy", "no-referrer")

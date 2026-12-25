@@ -195,7 +195,10 @@ private suspend fun categoryPage(call: io.ktor.server.application.ApplicationCal
     val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
     val vehicles = g.ctx.data()?.use { it.vehicles() }.orEmpty()
     val sso = if (pageId == "server") call.web.account.let { acc ->
-        SsoServerState(acc.sso.providers(), acc.sso.ssoOnlySetting(), acc.sso.ssoOnly(), acc.sso.canSignInWithSso(s.userId), ConnectLink.baseUrl(acc.config, call), acc.config.baseUrl != null)
+        SsoServerState(
+            acc.sso.providers(), acc.sso.ssoOnlySetting(), acc.sso.ssoOnly(), acc.sso.canSignInWithSso(s.userId), ConnectLink.baseUrl(acc.config, call), acc.config.baseUrl != null,
+            acc.sso.providers().mapNotNull { p -> acc.sso.placementLine(p)?.let { p.id to it } }.toMap(),
+        )
     } else null
     call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(300), q["kind"] == "error", tasks, live, security, sso) }
 }

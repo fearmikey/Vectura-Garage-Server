@@ -375,7 +375,28 @@ fun Route.peopleRoutes(acc: Account, trash: Trash, onAccountCreated: (Long) -> U
                 limiter.failure("invite:$ip")
                 return@get call.respondHtml(HttpStatusCode.NotFound) { inviteInvalidPage(null) }
             }
-            call.respondHtml { invitePage(token, inv, null, null, acc.sso.ssoOnly()) }
+            call.respondHtml { invitePage(token, inv, null, null, acc.sso.ssoOnly(), acc.sso.loginOptions().buttons) }
+        }
+        // "Continue with <provider>" (docs/PEOPLE-DESIGN.md section 6.1): a plain link (a form's redirect to another site
+        // would break form-action 'self'). The invite id rides in the pending sign-in; the callback checks and uses it.
+        get("/invite/sso/{pid}") {
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            val ip = call.request.local.remoteAddress
+            val wait = limiter.blockedForSeconds("invite:$ip")
+            if (wait > 0) return@get call.respondHtml(HttpStatusCode.TooManyRequests) { inviteInvalidPage("Too many attempts. Try again in $wait seconds.") }
+            val inv = instance.openInviteByToken(call.request.queryParameters["token"].orEmpty())
+            if (inv == null) {
+                limiter.failure("invite:$ip")
+                return@get call.respondHtml(HttpStatusCode.NotFound) { inviteInvalidPage(null) }
+            }
+            val p = acc.sso.enabledProvider(call.parameters["pid"]) ?: return@get call.respondHtml(HttpStatusCode.NotFound) { ssoErrorPage("Unknown sign-in option", "This sign-in option isn't set up on this server.") }
+            val url = try {
+                acc.sso.start(call, p, null, inv.id)
+            } catch (e: OidcException) {
+                log.warn("Single sign-on with {} can't start for an invite: {}", p.id, e.message)
+                return@get call.respondHtml(HttpStatusCode.ServiceUnavailable) { ssoErrorPage("Sign-in with ${p.name} isn't available", "This server couldn't reach ${p.name}. Try again later, or use a password.") }
+            }
+            call.respondRedirect(url)
         }
         post("/invite") {
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -393,17 +414,18 @@ fun Route.peopleRoutes(acc: Account, trash: Trash, onAccountCreated: (Long) -> U
                 return@post call.respondHtml(HttpStatusCode.NotFound) { inviteInvalidPage(null) }
             }
             val ssoOnly = acc.sso.ssoOnly()
-            if (ssoOnly) return@post call.respondHtml(HttpStatusCode.Forbidden) { invitePage(token, inv, null, null, true) }
+            val buttons = acc.sso.loginOptions().buttons
+            if (ssoOnly) return@post call.respondHtml(HttpStatusCode.Forbidden) { invitePage(token, inv, null, null, true, buttons) }
             val username = (inv.username ?: p["username"].orEmpty()).trim()
             val pass = p["password"].orEmpty()
             val error = when {
                 !Usernames.valid(username) -> Usernames.RULE
                 else -> pwError(pass, p["password2"])
             }
-            if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { invitePage(token, inv, error, username, false) }
+            if (error != null) return@post call.respondHtml(HttpStatusCode.BadRequest) { invitePage(token, inv, error, username, false, buttons) }
             when (val r = instance.redeemInvite(token, username, Passwords.hash(pass))) {
                 InstanceStore.Redeemed.Invalid -> call.respondHtml(HttpStatusCode.NotFound) { inviteInvalidPage(null) }
-                is InstanceStore.Redeemed.Refused -> call.respondHtml(HttpStatusCode.Conflict) { invitePage(token, inv, r.message, username, false) }
+                is InstanceStore.Redeemed.Refused -> call.respondHtml(HttpStatusCode.Conflict) { invitePage(token, inv, r.message, username, false, buttons) }
                 is InstanceStore.Redeemed.Done -> {
                     limiter.success("invite:$ip")
                     acc.redeemed(r, "password", ip)

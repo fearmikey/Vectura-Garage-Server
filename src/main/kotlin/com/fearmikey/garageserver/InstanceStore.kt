@@ -691,6 +691,17 @@ class InstanceStore(file: File) : AutoCloseable {
     @Synchronized
     fun redeemInvite(token: String, chosenUsername: String?, pwHash: String, nowMs: Long = System.currentTimeMillis(), identity: NewIdentity? = null, displayName: String? = null): Redeemed {
         val inv = openInviteByToken(token, nowMs) ?: return Redeemed.Invalid
+        return redeemOpen(inv, chosenUsername, pwHash, nowMs, identity, displayName)
+    }
+
+    /** [redeemInvite] for the invite id a single sign-on kept in its pending sign-in (section 6.1): checked again here. */
+    @Synchronized
+    fun redeemInviteById(id: Long, chosenUsername: String?, pwHash: String, nowMs: Long = System.currentTimeMillis(), identity: NewIdentity? = null, displayName: String? = null): Redeemed {
+        val inv = invite(id)?.takeIf { it.open(nowMs) } ?: return Redeemed.Invalid
+        return redeemOpen(inv, chosenUsername, pwHash, nowMs, identity, displayName)
+    }
+
+    private fun redeemOpen(inv: Invite, chosenUsername: String?, pwHash: String, nowMs: Long, identity: NewIdentity?, displayName: String?): Redeemed {
         val username = (inv.username ?: chosenUsername)?.trim().orEmpty()
         if (!Usernames.valid(username)) return Redeemed.Refused(Usernames.RULE)
         if (usernameTaken(username)) {
@@ -724,6 +735,14 @@ class InstanceStore(file: File) : AutoCloseable {
     ).use { ps ->
         ps.setLong(1, userId)
         ps.executeQuery().use { rs -> buildList { while (rs.next()) Role.of(rs.getString(4))?.let { add(MyGarage(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getInt(5))) } } }
+    }
+
+    /** Adds [userId] to household [garageId] with [role] (single sign-on placement, section 6.2); false when already a member. */
+    @Synchronized
+    fun addMember(garageId: Long, userId: Long, role: Role, invitedBy: Long?, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (membership(garageId, userId) != null) return false
+        insertMembership(garageId, userId, role, nowMs, invitedBy)
+        return true
     }
 
     /** Household garages [userId] is an active owner of (where an admin's invite may place someone, section 2). */

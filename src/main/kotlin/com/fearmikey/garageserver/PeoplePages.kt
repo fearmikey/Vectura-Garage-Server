@@ -393,11 +393,19 @@ fun HTML.auditPage(s: UserSession, units: Units, rows: List<InstanceStore.AuditE
 // ------------------------------------------------------------------------ public /invite
 
 /** /invite with a valid token: pick a username (unless the invite reserved one) and a password. */
-fun HTML.invitePage(token: String, inv: InstanceStore.Invite, error: String?, username: String?, ssoOnly: Boolean) = page("Join", null, Nav.NONE, "auth") {
-    authCard("You're invited", if (inv.username != null) "Choose a password for your account on this Vectura Garage Server." else "Create your account on this Vectura Garage Server.") {
+fun HTML.invitePage(token: String, inv: InstanceStore.Invite, error: String?, username: String?, ssoOnly: Boolean, sso: List<Pair<String, String>> = emptyList()) = page("Join", null, Nav.NONE, "auth") {
+    authCard("You're invited", if (inv.username != null) "Choose how you'll sign in to your account on this Vectura Garage Server." else "Create your account on this Vectura Garage Server.") {
         errorBanner(error)
+        // Single sign-on (section 6.1): plain links; the invite is used only once the provider confirms who you are.
+        if (sso.isNotEmpty()) {
+            div("auth-sso") {
+                for ((id, name) in sso) a("/invite/sso/${encSeg(id)}?token=${enc(token)}", classes = if (ssoOnly) "btn filled block" else "btn tonal block") { icon("user", "icon sm"); +"Continue with $name" }
+            }
+            if (!ssoOnly) p("auth-or muted small") { span { +"or choose a password" } }
+        }
         if (ssoOnly) {
-            p("muted") { +"This server signs in with single sign-on only, so this link can't create a password account. Ask the person who sent it." }
+            if (sso.isEmpty()) p("muted") { +"This server signs in with single sign-on only, so this link can't create a password account. Ask the person who sent it." }
+            else p("muted small") { +"This server signs in with single sign-on only." }
             return@authCard
         }
         form(action = "/invite", method = FormMethod.post, classes = "stack") {

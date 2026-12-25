@@ -2,7 +2,7 @@
 
 Status: **approved by the owner** (Dec 25, 2026: every recommended answer in section 15 accepted). Being
 built in the order of section 14: PR 1 (accounts) is `People.kt` / `PeoplePages.kt`, PR 2 (delete and trash) adds
-`Trash.kt`. Building it was approved in
+`Trash.kt`, PR 3 (SSO on invites and placement) extends `OidcRoutes.kt`. Building it was approved in
 chat as feature 2 of the persona-testing batch, design first.
 
 This page is the user-facing half of [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md) (approved Dec 9,

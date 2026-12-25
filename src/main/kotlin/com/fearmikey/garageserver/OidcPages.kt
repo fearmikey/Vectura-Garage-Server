@@ -21,8 +21,10 @@ import kotlinx.html.li
 import kotlinx.html.link
 import kotlinx.html.main
 import kotlinx.html.meta
+import kotlinx.html.option
 import kotlinx.html.p
 import kotlinx.html.section
+import kotlinx.html.select
 import kotlinx.html.span
 import kotlinx.html.strong
 import kotlinx.html.title
@@ -152,7 +154,7 @@ internal fun FlowContent.noPasswordCard() = section("card") {
 }
 
 /** What the Server page's Single sign-on card shows. */
-data class SsoServerState(val providers: List<OidcProvider>, val ssoOnlySetting: Boolean, val ssoOnlyActive: Boolean, val adminCanSso: Boolean, val base: String, val baseSet: Boolean)
+data class SsoServerState(val providers: List<OidcProvider>, val ssoOnlySetting: Boolean, val ssoOnlyActive: Boolean, val adminCanSso: Boolean, val base: String, val baseSet: Boolean, val placements: Map<String, String> = emptyMap())
 
 /** Settings › Server › Single sign-on: provider list, Add, and the "SSO only" switch. */
 internal fun FlowContent.ssoServerCard(s: UserSession, st: SsoServerState) {
@@ -172,7 +174,7 @@ internal fun FlowContent.ssoServerCard(s: UserSession, st: SsoServerState) {
                     div("sso-row") {
                         span("row-main") {
                             strong { +prov.name }
-                            span("muted small") { +(listOfNotNull(if (prov.enabled) "On" else "Off", prov.issuer, if (prov.fromEnv) "set by GARAGE_OIDC_* variables" else null, if (prov.autoCreate) "creates accounts" else null, prov.adminGroup.takeIf { it.isNotBlank() }?.let { "admin group $it" }).joinToString(" · ")) }
+                            span("muted small") { +(listOfNotNull(if (prov.enabled) "On" else "Off", prov.issuer, if (prov.fromEnv) "set by GARAGE_OIDC_* variables" else null, if (prov.autoCreate) "creates accounts" else null, st.placements[prov.id], prov.adminGroup.takeIf { it.isNotBlank() }?.let { "admin group $it" }).joinToString(" · ")) }
                         }
                         a("/settings/server/sso/${prov.id}", classes = "btn outlined") { icon(if (prov.fromEnv) "eye" else "edit", "icon sm"); +(if (prov.fromEnv) "View" else "Edit") }
                     }
@@ -197,7 +199,11 @@ internal fun FlowContent.ssoServerCard(s: UserSession, st: SsoServerState) {
 }
 
 /** Add or edit one provider ([prov] null = new). Env providers are read-only. Saved secrets are never put back into the form. */
-fun HTML.ssoProviderPage(s: UserSession, prov: OidcProvider?, base: String, baseSet: Boolean, message: String?, isError: Boolean) = settingsSubpage(s, "server") {
+fun HTML.ssoProviderPage(
+    s: UserSession, prov: OidcProvider?, base: String, baseSet: Boolean, message: String?, isError: Boolean,
+    /** Households this admin owns, for "Also add new accounts to"; [placement] is the current setting in words. */
+    households: List<InstanceStore.MyGarage> = emptyList(), placement: String? = null,
+) = settingsSubpage(s, "server") {
     val readOnly = prov?.fromEnv == true
     section("hero compact") {
         div("hero-text") {
@@ -255,6 +261,31 @@ fun HTML.ssoProviderPage(s: UserSession, prov: OidcProvider?, base: String, base
                 }
                 toggleField("enabled", "Enabled", "Show \"Sign in with ${prov?.name ?: "<name>"}\" on the sign-in page.", prov?.enabled ?: true)
                 toggleField("auto_create", "Create accounts for new users", "Off: only accounts linked in Settings › Sign-in & security can sign in. On: the first sign-in of someone unknown creates a member account with its own private garage (username from preferred_username or email). Never matched to existing accounts.", prov?.autoCreate ?: false)
+                if (households.isNotEmpty() || prov?.newAccountGarage != null) {
+                    div("form-grid") {
+                        label("field") {
+                            span { +"Also add new accounts to" }
+                            select {
+                                name = "new_account_garage"
+                                option { value = ""; selected = prov?.newAccountGarage == null; +"Only their own private garage" }
+                                for (h in households) option { value = h.id.toString(); selected = prov?.newAccountGarage == h.id; +h.name }
+                                val current = prov?.newAccountGarage
+                                if (current != null && households.none { it.id == current }) option { value = current.toString(); selected = true; +"A household you don't own (kept as it is)" }
+                            }
+                            span("hint") { +"Accounts this provider creates also join this household, at once. Only households you own. Every account still gets its own private garage." }
+                        }
+                        label("field") {
+                            span { +"With role" }
+                            select {
+                                name = "new_account_role"
+                                option { value = "viewer"; selected = prov?.newAccountRole != "editor"; +"Viewer" }
+                                option { value = "editor"; selected = prov?.newAccountRole == "editor"; +"Editor" }
+                            }
+                            span("hint") { +"Never owner: the household owner raises it." }
+                        }
+                    }
+                    placement?.let { p("hint") { +(it.replaceFirstChar { c -> c.uppercase() } + ".") } }
+                }
                 if (prov?.clientSecret?.isNotEmpty() == true) toggleField("clear_secret", "Remove the saved secret", "Turns this into a public client.", false)
                 p("muted small") { +"Signing in with single sign-on skips this server's two-step sign-in: set up MFA at the provider." }
                 div("form-actions") { button(classes = "btn filled") { icon("check", "icon sm"); +(if (prov == null) "Add provider" else "Save") } }
