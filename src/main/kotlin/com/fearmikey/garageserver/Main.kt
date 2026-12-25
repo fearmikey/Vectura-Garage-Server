@@ -173,12 +173,14 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     }
     instance.users().filter { it.active }.forEach { notifier(it.id) }
 
+    // Deleted accounts' garages wait here for 7 days (People.kt, Trash.kt).
+    val trash = Trash(config, instance, registry)
     val watcher = watchImportFolder(config, instance, registry)
     // Conflict log entries older than 30 days and files unused for 7 days, per garage: at startup, then every 6 hours.
     val retention = launch(Dispatchers.IO) {
         while (isActive) {
             // Audit entries older than 90 days, and used/expired/revoked invites after 30 (docs/PEOPLE-DESIGN.md sections 8 and 11).
-            runCatching { instance.pruneAudit(); instance.pruneInvites() }.onFailure { log.error("Audit/invite pruning failed", it) }
+            runCatching { instance.pruneAudit(); instance.pruneInvites(); trash.purge() }.onFailure { log.error("Audit/invite/trash pruning failed", it) }
             for (id in registry.activeIds()) runCatching {
                 val ctx = registry.context(id)
                 SyncRetention(ctx.paths, ctx.sync) { ctx.materializer.requestRebuild(this@garageServer) }.runOnce()
@@ -211,6 +213,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 if (!instance.hasUser()) return@get call.respondRedirect("/setup")
                 val notice = when (call.request.queryParameters["done"]) {
                     "reset" -> "New password set. Sign in with it."
+                    "deleted" -> "Your account was deleted."
                     else -> null
                 }
                 call.respondHtml { loginPage(null, notice, sso.loginOptions()) }
@@ -289,7 +292,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         settingsPages(limiter, nhtsa) { uid -> notifier(uid)?.activeChannels() }
         connectPhonePages()
         accountRoutes(account)
-        peopleRoutes(account, { uid -> notifier(uid) }, ::accountActive)
+        peopleRoutes(account, trash, { uid -> notifier(uid) }, ::accountActive)
         ssoRoutes(account) { uid -> notifier(uid) }
         notificationPages(::notifier, config)
 

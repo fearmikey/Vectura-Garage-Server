@@ -109,6 +109,8 @@ object InstanceSchema {
                 "CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor_user INTEGER, actor_name TEXT, " +
                     "garage_id INTEGER, action TEXT NOT NULL, target TEXT, detail TEXT, ip TEXT)",
             )
+            // Single sign-on identities of deleted accounts that may not make a new account (docs/PEOPLE-DESIGN.md section 6.3).
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS blocked_identities(issuer TEXT NOT NULL, subject TEXT NOT NULL, blocked_at INTEGER NOT NULL, PRIMARY KEY(issuer, subject))")
         }
     }
 
@@ -329,9 +331,9 @@ class InstanceStore(file: File) : AutoCloseable {
      * a garage can never pass to someone its owner didn't choose.
      */
     private fun insertAccount(username: String, pwHash: String, isAdmin: Boolean, displayName: String?, nowMs: Long, adoptOrphan: Boolean = false): Pair<Long, Long> {
-        val uid = conn.prepareStatement("INSERT INTO users(username,pw_hash,is_admin,status,created,display_name) VALUES(?,?,?,'active',?,?)").use {
-            it.setString(1, username); it.setString(2, pwHash); it.setInt(3, if (isAdmin) 1 else 0); it.setLong(4, nowMs); it.setString(5, displayName?.take(80)); it.executeUpdate()
-            lastId()
+        val uid = nextUserId()
+        conn.prepareStatement("INSERT INTO users(id,username,pw_hash,is_admin,status,created,display_name) VALUES(?,?,?,?,'active',?,?)").use {
+            it.setLong(1, uid); it.setString(2, username); it.setString(3, pwHash); it.setInt(4, if (isAdmin) 1 else 0); it.setLong(5, nowMs); it.setString(6, displayName?.take(80)); it.executeUpdate()
         }
         val orphan = if (!adoptOrphan) null else conn.createStatement().use { st ->
             st.executeQuery("SELECT id FROM garages g WHERE kind='private' AND status='active' AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.garage_id=g.id) ORDER BY id LIMIT 1")
@@ -346,6 +348,18 @@ class InstanceStore(file: File) : AutoCloseable {
         }
         insertMembership(gid, uid, Role.OWNER, nowMs)
         return uid to gid
+    }
+
+    /**
+     * A user id never used before (max ever + 1, kept in meta like garage ids): SQLite would hand a deleted
+     * account's id to the next account, and a session cookie (`u<id>`) or audit entry of the deleted person
+     * must never point at someone new.
+     */
+    private fun nextUserId(): Long {
+        val maxRow = conn.createStatement().use { st -> st.executeQuery("SELECT COALESCE(MAX(id),0) FROM users").use { it.next(); it.getLong(1) } }
+        val next = maxOf(maxRow, meta("user_id_max")?.toLongOrNull() ?: 0) + 1
+        setMeta("user_id_max", next.toString())
+        return next
     }
 
     /** False for accounts made by single sign-on that never set a password ([NO_PASSWORD]). */
@@ -520,6 +534,9 @@ class InstanceStore(file: File) : AutoCloseable {
         }
         return AppPasswordBinding(user.id, match.third)
     }
+
+    @Synchronized
+    fun appPasswordCountOf(userId: Long): Int = conn.prepareStatement("SELECT COUNT(*) FROM app_passwords WHERE user_id=?").use { ps -> ps.setLong(1, userId); ps.executeQuery().use { it.next(); it.getInt(1) } }
 
     @Synchronized
     fun appPasswordCount(): Int = conn.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM app_passwords").use { it.next(); it.getInt(1) } }
@@ -754,6 +771,135 @@ class InstanceStore(file: File) : AutoCloseable {
     @Synchronized
     fun makeAdminFromShell(userId: Long) {
         conn.prepareStatement("UPDATE users SET is_admin=1, status='active' WHERE id=?").use { it.setLong(1, userId); it.executeUpdate() }
+    }
+
+    // ------------------------------------------------------------ delete, trash, restore (docs/PEOPLE-DESIGN.md section 7)
+
+    /** A garage that goes to the trash with its account, and the role the person had in it. */
+    data class TrashedGarage(val id: Long, val kind: String, val name: String, val role: Role)
+
+    /** What [deleteAccount] removed: enough to write `account.json` and to restore the account. */
+    data class DeletedAccount(
+        val userId: Long, val username: String, val displayName: String?, val createdMs: Long?, val isAdmin: Boolean,
+        val garages: List<TrashedGarage>, val identities: List<Identity>, val settings: Map<String, Stamped>, val appPasswords: Int,
+    )
+
+    private data class PlanRow(val garage: MyGarage, val others: Int, val otherOwners: Int)
+
+    sealed interface DeletePlan {
+        data class Ok(val garagesToTrash: List<TrashedGarage>, val leaves: List<MyGarage>, val identities: List<Identity>) : DeletePlan
+        data object NotFound : DeletePlan
+        data object LastAdmin : DeletePlan
+        /** The person is the last active owner of these households, which still have other members. */
+        data class LastOwner(val households: List<String>) : DeletePlan
+    }
+
+    /**
+     * What deleting [userId] would do, or why it can't: the last active admin can't go (section 9.1),
+     * nor the last active owner of a household that still has other members (section 9.2). Garages
+     * where they are the only member go to the trash with them; they leave the others.
+     */
+    @Synchronized
+    fun deletePlan(userId: Long): DeletePlan {
+        val u = user(userId) ?: return DeletePlan.NotFound
+        if (u.isAdmin && u.active && activeAdminCount() <= 1) return DeletePlan.LastAdmin
+        val mine = conn.prepareStatement(
+            "SELECT g.id, g.kind, g.name, m.role, (SELECT COUNT(*) FROM memberships x WHERE x.garage_id=g.id AND x.user_id<>m.user_id AND x.status='active'), " +
+                "(SELECT COUNT(*) FROM memberships x JOIN users ux ON ux.id=x.user_id WHERE x.garage_id=g.id AND x.user_id<>m.user_id AND x.role='owner' AND x.status='active' AND ux.status='active') " +
+                "FROM memberships m JOIN garages g ON g.id=m.garage_id WHERE m.user_id=? AND g.status='active' ORDER BY g.id",
+        ).use { ps ->
+            ps.setLong(1, userId)
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) Role.of(rs.getString(4))?.let { add(PlanRow(MyGarage(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getInt(5) + 1), rs.getInt(5), rs.getInt(6))) } } }
+        }
+        val trash = mutableListOf<TrashedGarage>()
+        val leaves = mutableListOf<MyGarage>()
+        val blocked = mutableListOf<String>()
+        for (r in mine) {
+            val g = r.garage
+            if (r.others == 0) trash += TrashedGarage(g.id, g.kind, g.name, g.role)
+            else {
+                if (g.role == Role.OWNER && r.otherOwners == 0) blocked += g.name
+                leaves += g
+            }
+        }
+        if (blocked.isNotEmpty()) return DeletePlan.LastOwner(blocked)
+        return DeletePlan.Ok(trash, leaves, identities(userId))
+    }
+
+    /**
+     * Deletes [userId] in one transaction, after the [deletePlan] checks pass again under the lock:
+     * the garages where they are the only member are marked `deleted` (the caller moves their folders
+     * to the trash), and the user row, sign-in state, recovery codes, personal settings, identities,
+     * app passwords, memberships, notification targets, push subscriptions and sent-alert marks go.
+     * With [blockIdentities] their single sign-on identities can't make a new account (section 6.3).
+     * Audit entries stay; they name the person as text.
+     */
+    @Synchronized
+    fun deleteAccount(userId: Long, blockIdentities: Boolean, nowMs: Long = System.currentTimeMillis()): Pair<DeletePlan, DeletedAccount?> {
+        val plan = deletePlan(userId)
+        if (plan !is DeletePlan.Ok) return plan to null
+        val row = conn.prepareStatement("SELECT username, display_name, created, is_admin FROM users WHERE id=?").use { ps ->
+            ps.setLong(1, userId); ps.executeQuery().use { rs -> rs.next(); listOf(rs.getString(1), rs.getString(2), rs.getLong(3).takeIf { !rs.wasNull() }, rs.getInt(4) == 1) }
+        }
+        val settings = conn.prepareStatement("SELECT key,value,updated_at FROM user_settings WHERE user_id=?").use { ps ->
+            ps.setLong(1, userId); ps.executeQuery().use { rs -> buildMap { while (rs.next()) put(rs.getString(1), Stamped(rs.getString(2), rs.getLong(3))) } }
+        }
+        val appPasswords = conn.prepareStatement("SELECT COUNT(*) FROM app_passwords WHERE user_id=?").use { ps -> ps.setLong(1, userId); ps.executeQuery().use { it.next(); it.getInt(1) } }
+        tx {
+            for (g in plan.garagesToTrash) conn.prepareStatement("UPDATE garages SET status='deleted' WHERE id=?").use { it.setLong(1, g.id); it.executeUpdate() }
+            if (blockIdentities) for (i in plan.identities) blockIdentity(i.issuer, i.subject, nowMs)
+            for (table in listOf("user_auth", "recovery_codes", "user_settings", "user_identities", "app_passwords", "memberships", "notify_targets", "push_subscriptions", "notified_alerts")) {
+                conn.prepareStatement("DELETE FROM $table WHERE user_id=?").use { it.setLong(1, userId); it.executeUpdate() }
+            }
+            conn.prepareStatement("DELETE FROM users WHERE id=?").use { it.setLong(1, userId); it.executeUpdate() }
+        }
+        return plan to DeletedAccount(userId, row[0] as String, row[1] as String?, row[2] as Long?, row[3] as Boolean, plan.garagesToTrash, plan.identities, settings, appPasswords)
+    }
+
+    sealed interface RestoreResult {
+        data class Done(val userId: Long) : RestoreResult
+        data class Refused(val message: String) : RestoreResult
+    }
+
+    /**
+     * Brings a deleted account back from `account.json` (section 7): a new user row (new id, same
+     * username, display name, created time and admin flag, no password, no identities, no app
+     * passwords), owner (or earlier) membership of its trashed garages, which become active again,
+     * and its personal settings. The caller has already moved the garage folders back.
+     */
+    @Synchronized
+    fun restoreAccount(a: DeletedAccount, nowMs: Long = System.currentTimeMillis()): RestoreResult {
+        if (usernameTaken(a.username) || usernameReserved(a.username, nowMs)) return RestoreResult.Refused("The username \"${a.username}\" is taken now, so this account can't be restored.")
+        for (g in a.garages) if (garage(g.id)?.status != "deleted") return RestoreResult.Refused("Garage ${g.id} isn't in the trash any more.")
+        return tx {
+            val uid = nextUserId()
+            conn.prepareStatement("INSERT INTO users(id,username,pw_hash,is_admin,status,created,display_name,sessions_valid_after) VALUES(?,?,?,?,'active',?,?,?)").use {
+                it.setLong(1, uid); it.setString(2, a.username); it.setString(3, NO_PASSWORD); it.setInt(4, if (a.isAdmin) 1 else 0)
+                it.setLong(5, a.createdMs ?: nowMs); it.setString(6, a.displayName); it.setLong(7, nowMs); it.executeUpdate()
+            }
+            for (g in a.garages) {
+                conn.prepareStatement("UPDATE garages SET status='active' WHERE id=?").use { it.setLong(1, g.id); it.executeUpdate() }
+                insertMembership(g.id, uid, g.role, nowMs)
+            }
+            for ((k, v) in a.settings) putUserSetting(uid, k, v.value, v.updatedAt)
+            RestoreResult.Done(uid)
+        }
+    }
+
+    /** Marks a trashed garage as purged (its folder is gone); the row stays so its id is never reused. */
+    @Synchronized
+    fun markPurged(garageId: Long) {
+        conn.prepareStatement("UPDATE garages SET status='purged' WHERE id=? AND status='deleted'").use { it.setLong(1, garageId); it.executeUpdate() }
+    }
+
+    private fun blockIdentity(issuer: String, subject: String, nowMs: Long) {
+        conn.prepareStatement("INSERT OR IGNORE INTO blocked_identities(issuer,subject,blocked_at) VALUES(?,?,?)").use { it.setString(1, issuer); it.setString(2, subject); it.setLong(3, nowMs); it.executeUpdate() }
+    }
+
+    /** A deleted account's identity that may not make a new account by single sign-on (section 6.3). */
+    @Synchronized
+    fun identityBlocked(issuer: String, subject: String): Boolean = conn.prepareStatement("SELECT 1 FROM blocked_identities WHERE issuer=? AND subject=?").use { ps ->
+        ps.setString(1, issuer); ps.setString(2, subject); ps.executeQuery().use { it.next() }
     }
 
     /** Expired, used and revoked invites are kept [INVITE_KEEP_MS] (so audit details resolve), then deleted. */

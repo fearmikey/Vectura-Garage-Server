@@ -121,6 +121,32 @@ class GarageRegistry(private val config: Config, val instance: InstanceStore) : 
         }
     }
 
+    /**
+     * Moves garage [id]'s folder to [target] in the trash (an account was deleted, docs/PEOPLE-DESIGN.md
+     * section 7). The caller has already marked the garage `deleted`, so [context] refuses to open it
+     * again; an open context is closed first, after any ingest and rebuild in progress.
+     */
+    suspend fun moveToTrash(id: Long, target: File) {
+        val ctx = open[id]
+        if (ctx != null) {
+            ctx.ingestor.exclusive { synchronized(ctx.materializer) { synchronized(this) { open.remove(id, ctx); ctx.close() } } }
+        }
+        themes.keys.removeIf { it.second == id }
+        target.parentFile.mkdirs()
+        val src = paths(id).dir
+        if (src.exists()) java.nio.file.Files.move(src.toPath(), target.toPath()) else target.mkdirs()
+        log.info("Garage {} moved to the trash ({})", id, target.name)
+    }
+
+    /** Moves a trashed garage folder back to `garages/<id>/` (restore); the garage must still be marked `deleted`. */
+    fun restoreFromTrash(id: Long, from: File) {
+        val dst = paths(id).dir
+        check(!dst.exists()) { "garages/$id already exists" }
+        dst.parentFile.mkdirs()
+        java.nio.file.Files.move(from.toPath(), dst.toPath())
+        log.info("Garage {} restored from the trash ({})", id, from.name)
+    }
+
     /** Active garage ids, for background jobs that loop over garages. */
     fun activeIds(): List<Long> = instance.garages().filter { it.active }.map { it.id }
 
