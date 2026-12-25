@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
 ### Added
 
 - Store packages updated to the current TrueNAS, Unraid, ZimaOS/CasaOS and Umbrel rules, and `packaging/set-store-version.sh` to point them at a release. The TrueNAS app defaults to port 30693, because another catalog app took 30659.
