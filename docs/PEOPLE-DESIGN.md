@@ -1,7 +1,7 @@
 # Vectura Garage Server: Settings › People (design)
 
-Status: **design only, waiting for the owner's answers** (section 15). No code yet. Building it was
-approved by the owner in chat as feature 2 of the persona-testing batch, design first.
+Status: **approved by the owner** (Dec 25, 2026: every recommended answer in section 15 accepted). No code
+yet. Building it was approved in chat as feature 2 of the persona-testing batch, design first.
 
 This page is the user-facing half of [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md) (approved Dec 9,
 2026). Everything decided there still holds: roles **owner / editor / viewer** (section 4.1), a
@@ -437,7 +437,7 @@ PR 1 to 3 are useful without households (a family where everyone has their own g
 big one and also delivers MULTI-USER PR 4; the invite form's "household + role" fields appear once it
 lands.
 
-## 15. Open questions (one recommended answer each)
+## 15. Decisions (owner accepted every recommended answer, Dec 25, 2026)
 
 1. **Can household owners make invite links for new people?** Recommended: **no, admin only**
    (decision 18.4 stands); owners add existing accounts. Alternative: a server setting "Owners may
@@ -472,5 +472,4 @@ lands.
 15. **Build order:** PR 1 → 2 → 3 now (no households needed), PR 4 after (recommended). Or wait and
     build everything with households.
 
-**Accept all recommended:** reply "accept all recommended" (or answer by number, e.g. "1 alt, 4 neutral,
-rest recommended").
+**Decided:** the owner accepted all recommended answers above.
