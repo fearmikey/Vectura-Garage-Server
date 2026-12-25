@@ -761,6 +761,8 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
         div("record-meta") {
             // A blank mileage is stored as 0 ("unknown", app D11): no "0 mi" line, like the app's timeline.
             if (r.miles > 0) span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(r.miles) }
+            // Who did the work (Garage v50, app discussion #131).
+            if (r.shop.isNotBlank()) span("record-shop") { attributes["title"] = "Shop / garage"; icon("store", "icon sm"); span("sr-only") { +"Shop: " }; +r.shop }
             if (r.attachments.isNotEmpty()) span { icon("file", "icon sm"); +"${r.attachments.size} file${if (r.attachments.size == 1) "" else "s"}" }
         }
         if (r.description.isNotBlank()) p("record-desc") { +r.description }
@@ -785,7 +787,7 @@ internal fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units:
     val q = query.trim().lowercase(Locale.US)
     val shown = all.filter { r ->
         (category.isBlank() || r.category == category) &&
-            (q.isEmpty() || listOf(r.task, r.description, r.category).any { it.lowercase(Locale.US).contains(q) })
+            (q.isEmpty() || listOf(r.task, r.description, r.category, r.shop).any { it.lowercase(Locale.US).contains(q) })
     }
     if (ed != null) div("tab-actions") { addButton(ed, "maintenance_records") }
     section("card") {

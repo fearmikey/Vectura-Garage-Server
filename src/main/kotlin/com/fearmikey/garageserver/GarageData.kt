@@ -42,6 +42,8 @@ data class ServiceRecord(
     val category: String,
     val cost: Double,
     val attachments: List<Attachment>,
+    /** The shop or garage that did the work (maintenance_records.shop, Garage v50+, discussion #131); "" when unset or older. */
+    val shop: String = "",
 )
 
 data class FuelRecord(
@@ -66,6 +68,12 @@ const val MISSED_FUEL_UP_FEATURE = "missedFuelUp"
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.notes (Garage v46). */
 const val FUEL_NOTES_FEATURE = "fuelNotes"
+
+/** `/api/sync/v1/info` feature: the server understands maintenance_records.shop (Garage v50, app discussion #131). */
+const val MAINTENANCE_SHOP_FEATURE = "maintenanceShop"
+
+/** A service record's shop (Garage v50+, discussion #131), trimmed; null when unset or on older schemas. */
+fun Map<String, Any?>.serviceShop(): String? = (this["shop"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
 
 /** `/api/sync/v1/info` feature: the server understands modification_records.partNumber (Garage v47, issue #45). */
 const val MOD_PART_NUMBER_FEATURE = "modPartNumber"
@@ -172,6 +180,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 category = r.str("category").orEmpty(),
                 cost = r.dbl("cost") ?: 0.0,
                 attachments = parseAttachments(r.str("attachments"), r.str("receiptUri")),
+                shop = r.str("shop")?.trim().orEmpty(),
             )
         }
 

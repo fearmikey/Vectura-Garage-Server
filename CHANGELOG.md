@@ -26,6 +26,12 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   the form keeps the single photo field. Phones on the old and new app can sync the same garage: no
   field is dropped, attached files are never cleaned up while a document names them, and a document
   saved with a photo on an old phone shows that photo on new phones. Bundles schema 48 (MAX_KNOWN 48).
+- **Shop / garage on service records** (Garage DB v50, `maintenance_records.shop`; `/info` feature
+  `maintenanceShop`; Vectura Garage discussion #131). The shop or garage that did a job shows on the
+  Service tab (and the tab's search finds it), in the service CSV's new `shop` column and on the service
+  report PDF. The service form has a Shop / garage box that suggests the shops used before. Phones on the
+  older app keep syncing: their edits never remove a shop, and they simply don't show it. Bundles schema
+  50 (MAX_KNOWN 50).
 - **GPS-estimated odometer readings** (Garage DB v49; `/info` feature `fuelOdometerSource`; Vectura
   Garage issue #113). A fill-up the app saved without an odometer, estimated from recorded GPS trips,
   shows as "≈ 10,312 mi" with "GPS estimate" on the fuel tab (also on phones), on the vehicle's

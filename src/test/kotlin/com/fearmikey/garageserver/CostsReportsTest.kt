@@ -323,7 +323,7 @@ class CostsReportsTest {
         assertEquals(cpm, tile(overview, "Cost per mile, all time"), overview)
         // CSV (F19): whole-number odometers, 2-decimal money or empty, readable categories, a currency column.
         val serviceCsv = browser.get("/g/1/export/service.csv?vehicle=1").bodyAsText().lines().filter { it.isNotBlank() }
-        assertTrue(serviceCsv.first().endsWith("\"cost\",\"currency\""), serviceCsv.first())
+        assertTrue(serviceCsv.first().endsWith("\"cost\",\"shop\",\"currency\""), serviceCsv.first())
         for (row in serviceCsv.drop(1)) {
             val cells = row.removePrefix("\"").removeSuffix("\"").split("\",\"")
             assertTrue(Regex("\\d*").matches(cells[2]), "odometer: $row")
