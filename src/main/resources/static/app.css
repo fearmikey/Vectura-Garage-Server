@@ -1134,7 +1134,7 @@ table.data.fleet-table thead th { white-space: normal; vertical-align: bottom; m
 .audit-filter .field { min-width: 180px; }
 .pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; }
 code.link-text { display: block; overflow-wrap: anywhere; font-size: .9rem; }
-.btn.filled.danger-fill { background: var(--error); color: var(--on-error, #fff); }
+.btn.filled.danger-fill { background: var(--error-container); color: var(--on-error-container); }
 @media (max-width: 640px) {
   .card-head:has(.card-actions) { flex-wrap: wrap; }
   .card-actions { width: 100%; justify-content: stretch; }
