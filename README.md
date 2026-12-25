@@ -156,7 +156,7 @@ in [`packaging/truenas/`](packaging/truenas/); once it is in the catalog, instal
        restart: unless-stopped
        user: "568:568"
        ports:
-         - "30659:8080"
+         - "30693:8080"
        volumes:
          - /mnt/tank/apps/garage-server:/data
          # Optional: a folder that already receives garage-backup.zip.

@@ -1,32 +1,30 @@
 # Getting Vectura Garage Server into NAS app stores
 
 One section per store: what's in this repo, the exact steps I take to submit, and what the agent can
-do. Store rules were re-read on December 12, 2026 (links in each section); check them again before
+do. Store rules were re-read on December 25, 2026 (links in each section); check them again before
 submitting, they change.
 
 | Store | Files | Where it goes | Review | Status |
 |---|---|---|---|---|
-| TrueNAS Community catalog | [`truenas/`](truenas/) | PR to truenas/apps | TrueNAS staff | Drafted, see [`truenas/SUBMISSION.md`](truenas/SUBMISSION.md) and issue #13 |
-| Unraid Community Applications | [`unraid/`](unraid/) | my own template repo, submitted at ca.unraid.net | CA moderators | Ready once the repo is public |
-| ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready once the image is public |
-| Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready once the image is public (plus digest) |
-| Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: new apps go to community stores first, and setup must work without the logs |
-| Home Assistant add-on | [`homeassistant/`](homeassistant/) + `repository.yaml` at the repo root | this repo (users add its URL) | none | Live once merged; bump its version with each release, see [`homeassistant/README.md`](homeassistant/README.md) |
+| TrueNAS Community catalog | [`truenas/`](truenas/) | PR to truenas/apps | TrueNAS staff | Ready, see [`truenas/SUBMISSION.md`](truenas/SUBMISSION.md) and issue #13 |
+| Unraid Community Applications | [`unraid/`](unraid/) | my own template repo, submitted at ca.unraid.net | CA moderators | Ready |
+| ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready |
+| Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready |
+| Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: setup must work without the logs, and new apps go to a community store first |
+| Home Assistant add-on | [`homeassistant/`](homeassistant/) + `repository.yaml` at the repo root | this repo (users add its URL) | none | Live; bump its version with each release, see [`homeassistant/README.md`](homeassistant/README.md) |
 
 ## Before any store
 
-All of them pull the image anonymously and link to the repo, so first:
+The repo and the GHCR package are public, and the icon and screenshot URLs answer. For the release
+being submitted:
 
-- [ ] Make `fearmikey/Vectura-Garage-Server` public.
-- [ ] Make the GHCR package `garage-server` public (package settings › Change visibility).
-- [ ] Tag `v1.0.0`; CI pushes `1.0.0`, `1.0` and `latest` for amd64 and arm64.
-- [ ] Check it logged out: `docker logout ghcr.io; docker pull ghcr.io/fearmikey/garage-server:1.0.0`.
-- [ ] Check the raw asset URLs answer 200, e.g.
-      `curl -I https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg`
-      (Unraid, Umbrel and the TrueNAS claim issue link to them).
-- [ ] `CHANGELOG.md` has a `## [1.0.0]` section.
-- [ ] Get the index digest for the stores that pin it:
-      `docker buildx imagetools inspect ghcr.io/fearmikey/garage-server:1.0.0` (top-level `Digest:`).
+- [ ] The tag's CI run has pushed the image (amd64 and arm64).
+- [ ] `packaging/set-store-version.sh X.Y.Z` has been run and committed. It pins the version (and the
+      digest, where a store wants one) in the TrueNAS, ZimaOS/CasaOS and Umbrel packages.
+- [ ] `CHANGELOG.md` has a section for that version.
+
+Submit 1.2.0 or newer, not 1.1.0: on 1.1.0 the store's "open" button leads to an account form that can
+only fail, because it needs the token from the logged setup link. Later versions say where to find it.
 
 ## TrueNAS Community catalog
 
@@ -60,12 +58,11 @@ What I do:
    `unraid/README.md`) and check: the container starts, `/mnt/user/appdata/garage-server` is created
    as `nobody:users` and filled with files owned by `99:100`, the log has the setup link with my Base
    URL, setup works, the WebUI button opens the right port, and the phone syncs over WebDAV.
-4. Post the support thread drafted in `unraid/README.md` in Application Support › Docker Containers
-   and wait for moderator approval.
-5. Put the thread URL in `<Support>` (template) and `<Forum>` (`ca_profile.xml`), push.
-6. Sign in at <https://ca.unraid.net/submit/new>, enter the repo, run **Validate** and **Scan**, fix
+4. Sign in at <https://ca.unraid.net/submit/new>, enter the repo, run **Validate** and **Scan**, fix
    what they report, **Submit**. Approved apps show up after the next catalog build.
-7. Answer questions in the thread. CA expects maintainers to keep templates working and to say when
+5. Optional: post the support thread drafted in `unraid/README.md` and put its URL in `<Support>`.
+   CA accepts the GitHub issues link that is there now.
+6. Answer questions. CA expects maintainers to keep templates working and to say when
    support ends.
 
 What the agent can do: keep `packaging/unraid/` in sync with new `GARAGE_*` settings, prepare the
@@ -107,14 +104,14 @@ What I do:
    with **App Store › Custom install › Import**, or by adding my fork's built store. Check that
    `garage-server-init` exits 0, `/DATA/AppData/garage-server/data` is owned by my ZimaOS user, the log
    shows `http://<this-server>:30659/setup?token=...`, setup works, and the app survives a restart.
-5. Open the PR, title `feat(appstore): add Vectura Garage Server 1.0.0`. Body:
+5. Open the PR, title `feat(appstore): add Vectura Garage Server X.Y.Z`. Body:
 
    ```markdown
    New app: [Vectura Garage Server](https://github.com/fearmikey/Vectura-Garage-Server), an open-source (MIT) web dashboard and sync server for Vectura Garage, my vehicle maintenance app for Android. It shows vehicles, service history, fuel economy, costs, documents and the maintenance schedule in a browser, takes the app's backups over its built-in WebDAV target, and can sync edits both ways. I am the developer.
 
    ## What the package installs
 
-   - `garage-server`: the web app (`ghcr.io/fearmikey/garage-server:1.0.0`, amd64 and arm64) on port 30659. It runs as `$PUID:$PGID` with a read-only root filesystem, a tmpfs `/tmp` and `no-new-privileges`; everything it writes is in `/data` (`/DATA/AppData/$AppID/data`). `GARAGE_PORT` matches the published port so the setup link in the log shows the right port.
+   - `garage-server`: the web app (`ghcr.io/fearmikey/garage-server:X.Y.Z`, amd64 and arm64) on port 30659. It runs as `$PUID:$PGID` with a read-only root filesystem, a tmpfs `/tmp` and `no-new-privileges`; everything it writes is in `/data` (`/DATA/AppData/$AppID/data`). `GARAGE_PORT` matches the published port so the setup link in the log shows the right port.
    - `garage-server-init`: the same image, run once as root to give `/data` to `$PUID:$PGID`, because Docker creates bind-mounted folders as root. It uses no shell, so ZimaOS's double interpolation doesn't matter.
 
    There are no default credentials: on first start the server logs a one-time setup link that creates the only account. The install tips say where to find it and to set `GARAGE_BASE_URL`. No outbound connections unless the user turns on notifications or NHTSA recall lookups.
@@ -150,7 +147,7 @@ What I do for the community store:
 1. Create a public repo, e.g. `fearmikey/umbrel-apps` (or use **Use this template** on
    getumbrel/umbrel-community-app-store and delete the sample app).
 2. Copy `packaging/umbrel/*` (including `fearmikey-garage-server/data/.gitkeep`) to its root.
-3. Pin the image: `ghcr.io/fearmikey/garage-server:1.0.0@sha256:<index digest>`.
+3. Check the image is pinned to the release (`set-store-version.sh` does it).
 4. Optional: lint it with Umbrel's tool from a getumbrel/umbrel-apps checkout
    (`npm install && cp -r <store>/fearmikey-garage-server . && npm run lint:apps -- fearmikey-garage-server --check-images`).
    Expected: only the `security_opt` warning.

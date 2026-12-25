@@ -21,12 +21,12 @@ Rules checked on December 12, 2026: getumbrel/umbrel-apps `README.md` ("Getting 
 
 ## What it sets up
 
-- `app_proxy`: Umbrel's proxy in front of the server on the app port `30659` (the TrueNAS default too;
-  free in the official store as of today). `APP_HOST` is `fearmikey-garage-server_server_1`,
+- `app_proxy`: Umbrel's proxy in front of the server on the app port `30659` (free in the
+  official store as of December 25, 2026). `APP_HOST` is `fearmikey-garage-server_server_1`,
   `APP_PORT` is `8080`. The Umbrel login stays on, except for `/dav`, `/dav/*` and `/api/sync/*`: the
   Vectura Garage app talks to those with HTTP Basic and an app password and can't send an Umbrel cookie. The
   server checks the app password itself.
-- `server`: `ghcr.io/fearmikey/garage-server:1.0.0` as `1000:1000` (the owner umbrelOS gives app data),
+- `server`: `ghcr.io/fearmikey/garage-server`, pinned by version and digest, as `1000:1000` (the owner umbrelOS gives app data),
   read-only root filesystem, `tmpfs` on `/tmp`, `no-new-privileges` (the linter warns about
   `security_opt` so it can be justified: it only stops privilege escalation, which the app never needs).
   `GARAGE_BASE_URL` is `http://${DEVICE_DOMAIN_NAME}:30659`, so the setup link and the WebDAV URL in the
@@ -45,11 +45,9 @@ submission (see STORES.md).
 
 ## Validated so far
 
-`npm run lint:apps` from a getumbrel/umbrel-apps checkout with the app folder copied in:
+`npm run lint:apps` from a getumbrel/umbrel-apps checkout with the app folder copied in
+(`--check-images`, December 25, 2026), 0 errors:
 
-- `ERROR image.pinned`: the image needs `@sha256:<digest>` after the tag. Add it once `1.0.0` is
-  published: `docker buildx imagetools inspect ghcr.io/fearmikey/garage-server:1.0.0` (use the index
-  digest, which covers amd64 and arm64).
 - `WARNING access.security_opt`: intended, see above.
 - No other findings (manifest, port, app_proxy, persistence, user).
 
