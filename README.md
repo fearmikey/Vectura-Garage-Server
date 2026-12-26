@@ -87,7 +87,8 @@ everything in the browser too.
   link (shown once, with a QR code; the person picks their own password, so the admin never knows it),
   disables and re-enables accounts, makes one-time reset links, turns off someone's two-step sign-in
   grants or removes admin, and deletes accounts (the garage waits 7 days in the trash and can be
-  restored until then; people can also delete their own account). Everyone has their own private garage, and nobody (admins included)
+  restored until then; people can also delete their own account). Invite links work with single
+  sign-on too. Everyone has their own private garage, and nobody (admins included)
   can open a garage they aren't a member of. An audit log (Settings › Audit, kept 90 days) records who
   changed what.
 - Works on phones; light and dark mode follow the system unless you pick one; can be added to the

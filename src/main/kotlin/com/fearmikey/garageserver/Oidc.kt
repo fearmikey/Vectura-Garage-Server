@@ -97,6 +97,14 @@ data class OidcProvider(
     val adminGroup: String = "",
     /** Defined by GARAGE_OIDC_* variables: shown read-only in Settings. */
     val fromEnv: Boolean = false,
+    /**
+     * "Also add new accounts to" (docs/PEOPLE-DESIGN.md section 6.2): a household the configuring admin
+     * ([newAccountBy]) owns, with [newAccountRole] viewer or editor, never owner. Ignored once that admin
+     * no longer owns it.
+     */
+    val newAccountGarage: Long? = null,
+    val newAccountRole: String = "viewer",
+    val newAccountBy: Long? = null,
 ) {
     /** The scopes to request, always starting with `openid`. */
     val scopeList: List<String> get() = listOf("openid") + scopes.split(' ', ',').map { it.trim() }.filter { it.isNotEmpty() && it != "openid" }.distinct()
@@ -360,7 +368,9 @@ object Oidc {
                 "client_id" to JsonPrimitive(p.clientId), "client_secret" to JsonPrimitive(p.clientSecret), "scopes" to JsonPrimitive(p.scopes),
                 "enabled" to JsonPrimitive(p.enabled), "auto_create" to JsonPrimitive(p.autoCreate),
                 "groups_claim" to JsonPrimitive(p.groupsClaim), "admin_group" to JsonPrimitive(p.adminGroup),
-            ),
+            ) + (if (p.newAccountGarage != null && p.newAccountBy != null) mapOf(
+                "new_account_garage" to JsonPrimitive(p.newAccountGarage), "new_account_role" to JsonPrimitive(p.newAccountRole), "new_account_by" to JsonPrimitive(p.newAccountBy),
+            ) else emptyMap()),
         )
     }).toString()
 
@@ -377,6 +387,8 @@ object Oidc {
                 clientSecret = s("client_secret").orEmpty(), scopes = s("scopes") ?: DEFAULT_SCOPES,
                 enabled = b("enabled") ?: true, autoCreate = b("auto_create") ?: false,
                 groupsClaim = s("groups_claim")?.ifBlank { null } ?: DEFAULT_GROUPS_CLAIM, adminGroup = s("admin_group").orEmpty(),
+                newAccountGarage = s("new_account_garage")?.toLongOrNull(), newAccountRole = s("new_account_role")?.takeIf { it == "editor" } ?: "viewer",
+                newAccountBy = s("new_account_by")?.toLongOrNull(),
             )
         }
     }

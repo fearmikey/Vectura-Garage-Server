@@ -33,8 +33,12 @@ import java.security.MessageDigest
 
 private val log = LoggerFactory.getLogger("GarageServer")
 
-/** A sign-in in progress, bound to one browser by the `garage_oidc` cookie. [linkUserId]: Settings › Link (else a sign-in). */
-class SsoPending(val providerId: String, val state: String, val nonce: String, val verifier: String, val redirectUri: String, val linkUserId: Long?)
+/**
+ * A sign-in in progress, bound to one browser by the `garage_oidc` cookie. [linkUserId]: Settings › Link (else a sign-in).
+ * [inviteId]: "Continue with <provider>" on /invite (docs/PEOPLE-DESIGN.md section 6.1); the invite is checked
+ * again and used only in the callback, after the ID token is verified.
+ */
+class SsoPending(val providerId: String, val state: String, val nonce: String, val verifier: String, val redirectUri: String, val linkUserId: Long?, val inviteId: Long? = null)
 
 /** What the sign-in page shows: one button per enabled provider, and whether the password form is hidden. */
 data class LoginSso(val buttons: List<Pair<String, String>> = emptyList(), val ssoOnly: Boolean = false)
@@ -93,6 +97,26 @@ class SsoService(val config: Config, val instance: InstanceStore, val client: Oi
         }
     }
 
+    /**
+     * Where [p] puts accounts it creates (section 6.2): its household and role, while the admin who chose
+     * it still owns that household and is an active admin; null otherwise (the setting is then ignored).
+     */
+    fun placement(p: OidcProvider): Pair<Garage, Role>? {
+        val gid = p.newAccountGarage ?: return null
+        val by = p.newAccountBy?.let(instance::user)?.takeIf { it.active && it.isAdmin } ?: return null
+        val g = instance.garage(gid)?.takeIf { it.active && it.kind == InstanceStore.HOUSEHOLD } ?: return null
+        if (instance.membership(gid, by.id)?.let { it.active && it.role == Role.OWNER } != true) return null
+        val role = if (p.newAccountRole == Role.EDITOR.wire) Role.EDITOR else Role.VIEWER
+        return g to role
+    }
+
+    /** The provider card's line about placement: where new accounts go, or why the setting is ignored. */
+    fun placementLine(p: OidcProvider): String? {
+        if (p.newAccountGarage == null) return null
+        val pl = placement(p) ?: return "adding new accounts to a household is ignored: that household is gone or its admin no longer owns it"
+        return "adds new accounts to ${pl.first.name} (${pl.second.wire})"
+    }
+
     fun cookie(value: String, maxAge: Int) = Cookie(
         name = COOKIE, value = value, maxAge = maxAge, path = "/login/oidc",
         secure = config.secureCookies, httpOnly = true, extensions = mapOf("SameSite" to "Lax"),
@@ -102,10 +126,10 @@ class SsoService(val config: Config, val instance: InstanceStore, val client: Oi
      * Starts a sign-in or a link: discovery (cached), new state/nonce/verifier kept under a random
      * key set as the cookie. Returns the provider's authorization URL.
      */
-    suspend fun start(call: ApplicationCall, p: OidcProvider, linkUserId: Long?): String {
+    suspend fun start(call: ApplicationCall, p: OidcProvider, linkUserId: Long?, inviteId: Long? = null): String {
         val d = withContext(Dispatchers.IO) { client.discovery(p) }
         val base = ConnectLink.baseUrl(config, call)
-        val pend = SsoPending(p.id, Passwords.token(24), Passwords.token(24), Oidc.newVerifier(), redirectUri(base, p), linkUserId)
+        val pend = SsoPending(p.id, Passwords.token(24), Passwords.token(24), Oidc.newVerifier(), redirectUri(base, p), linkUserId, inviteId)
         val key = Passwords.token(24)
         if (!pending.put(key, pend, MAX_PENDING)) throw OidcException("Too many sign-ins in progress. Try again in a few minutes.")
         call.response.cookies.append(cookie(key, (PENDING_MS / 1000).toInt()))
@@ -202,6 +226,41 @@ fun Route.ssoRoutes(acc: Account, onAccountCreated: (Long) -> Unit) {
                 return@get call.respondHtml { ssoContinuePage(back("sso", msg.first, msg.second)) }
             }
 
+            // ---------------------------------------------------------------- invite (/invite › Continue with <provider>)
+            val inviteId = pending.inviteId
+            if (inviteId != null) {
+                val existing = instance.identityUser(identity.issuer, identity.subject)
+                if (existing != null) {
+                    // No second account, and the invite stays unused (docs/PEOPLE-DESIGN.md section 15, decision 12).
+                    limiter.success(limitKey)
+                    log.info("Single sign-on invite with {}: that identity already has an account; invite left unused", p.id)
+                    val uname = instance.user(existing)?.username ?: "another account"
+                    return@get call.respondHtml(HttpStatusCode.Conflict) {
+                        ssoErrorPage("You already have an account here", "This ${p.name} account already has an account on this server ($uname). Sign in with it instead; to join a household, ask its owner to add you.")
+                    }
+                }
+                if (instance.identityBlocked(identity.issuer, identity.subject)) {
+                    return@get fail(HttpStatusCode.Forbidden, "blocked identity used an invite", title = "No account for this ${p.name} sign-in", message = "This ${p.name} account can't make an account on this server. Ask the person who sent the invite.")
+                }
+                val inv = instance.invite(inviteId)
+                val taken = instance.users().map { it.username } + instance.openInvites(System.currentTimeMillis()).mapNotNull { it.username }
+                val username = inv?.username ?: Oidc.usernameFor(identity, taken)
+                val newIdentity = InstanceStore.NewIdentity(p.id, identity.issuer, identity.subject, identity.email)
+                when (val r = instance.redeemInviteById(inviteId, username, InstanceStore.NO_PASSWORD, identity = newIdentity, displayName = identity.name)) {
+                    InstanceStore.Redeemed.Invalid -> return@get fail(HttpStatusCode.NotFound, "invite no longer valid", title = "This invite link is no longer valid", message = "Invite links work once and expire. Ask the person who sent it for a new one.")
+                    is InstanceStore.Redeemed.Refused -> return@get fail(HttpStatusCode.Conflict, "invite refused", title = "The account couldn't be created", message = r.message)
+                    is InstanceStore.Redeemed.Done -> {
+                        acc.redeemed(r, "single sign-on (${p.id})", ip)
+                        onAccountCreated(r.userId)
+                        instance.user(r.userId)?.let { sso.applyAdminGroup(p, identity, it, ip) }
+                        instance.touchIdentity(identity.issuer, identity.subject, p.id, identity.email)
+                        limiter.success(limitKey)
+                        acc.newSession(call, r.userId)
+                        return@get call.respondHtml { ssoContinuePage(ConnectPhone.url(first = true)) }
+                    }
+                }
+            }
+
             // ---------------------------------------------------------------- sign-in
             var userId = instance.identityUser(identity.issuer, identity.subject)
             // The identity of a deleted account the admin blocked (docs/PEOPLE-DESIGN.md section 6.3): no new account.
@@ -221,12 +280,19 @@ fun Route.ssoRoutes(acc: Account, onAccountCreated: (Long) -> Unit) {
                     )
                 }
                 // Never matched to an existing account by username or email: always a new one.
-                val username = Oidc.usernameFor(identity, instance.users().map { it.username })
+                // Never a name an open invite reserves (Settings › People › Create account).
+                val username = Oidc.usernameFor(identity, instance.users().map { it.username } + instance.openInvites(System.currentTimeMillis()).mapNotNull { it.username })
                 val admin = p.adminGroup.isNotBlank() && p.adminGroup in identity.groups(p.groupsClaim)
                 val created = instance.createSsoAccount(username, identity.name, admin, p.id, identity.issuer, identity.subject, identity.email)
                 if (created != null) {
                     instance.audit("account_created", created.first, username, created.second, username, "single sign-on (${p.id})${if (admin) ", admin" else ""}", ip)
                     log.info("Single sign-on: created account {} on first sign-in with {}", username, p.id)
+                    // "Also add new accounts to" (section 6.2): active at once, the household's owner set it up.
+                    sso.placement(p)?.let { (g, role) ->
+                        if (instance.addMember(g.id, created.first, role, p.newAccountBy)) {
+                            instance.audit("member_added", created.first, username, g.id, username, "single sign-on (${p.id}) as ${role.wire}", ip)
+                        }
+                    }
                     onAccountCreated(created.first)
                 }
                 userId = created?.first ?: instance.identityUser(identity.issuer, identity.subject)
@@ -295,7 +361,8 @@ private fun Route.ssoAdminRoutes(acc: Account) {
         val prov = if (pid == "new") null else (sso.provider(pid) ?: return@get call.respondRedirect(back("sso-providers", "That provider doesn't exist.", true)))
         val q = call.request.queryParameters
         val base = ConnectLink.baseUrl(acc.config, call)
-        call.respondHtml { ssoProviderPage(g.session, prov, base, acc.config.baseUrl != null, q["msg"]?.take(300), q["kind"] == "error") }
+        val households = instance.householdsOwnedBy(g.session.userId)
+        call.respondHtml { ssoProviderPage(g.session, prov, base, acc.config.baseUrl != null, q["msg"]?.take(300), q["kind"] == "error", households, prov?.let { sso.placementLine(it) }) }
     }
 
     post("/settings/server/sso/{pid}") {
@@ -322,6 +389,15 @@ private fun Route.ssoAdminRoutes(acc: Account) {
             else -> null
         }
         if (error != null) return@post call.respondRedirect(again(error))
+        // "Also add new accounts to": only a household this admin owns (section 6.2); an unchanged pick made by another admin stays as it was.
+        val pickedGarage = p["new_account_garage"].orEmpty().toLongOrNull()
+        val pickedRole = if (p["new_account_role"] == Role.EDITOR.wire) Role.EDITOR.wire else Role.VIEWER.wire
+        val placementBy = when {
+            pickedGarage == null -> null
+            old != null && pickedGarage == old.newAccountGarage && instance.householdsOwnedBy(s.userId).none { it.id == pickedGarage } -> old.newAccountBy
+            instance.householdsOwnedBy(s.userId).any { it.id == pickedGarage } -> s.userId
+            else -> return@post call.respondRedirect(again("New accounts can only be added to a household you own."))
+        }
         val secret = when {
             p["clear_secret"] == "on" -> ""
             secretIn.isNotEmpty() -> secretIn
@@ -333,6 +409,7 @@ private fun Route.ssoAdminRoutes(acc: Account) {
             scopes = p["scopes"].orEmpty().trim().ifEmpty { Oidc.DEFAULT_SCOPES }.take(300),
             enabled = p["enabled"] == "on", autoCreate = p["auto_create"] == "on",
             groupsClaim = groupsClaim, adminGroup = p["admin_group"].orEmpty().trim(),
+            newAccountGarage = pickedGarage, newAccountRole = pickedRole, newAccountBy = placementBy,
         )
         val next = if (old == null) stored + updated else stored.map { if (it.id == old.id) updated else it }
         lockoutError(sso, s, next)?.let { return@post call.respondRedirect(again(it)) }
