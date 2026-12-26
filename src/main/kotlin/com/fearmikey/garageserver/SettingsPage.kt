@@ -16,14 +16,14 @@ import kotlinx.html.InputType
 import kotlinx.html.a
 import kotlinx.html.button
 import kotlinx.html.div
-import kotlinx.html.fieldSet
+import kotlinx.html.li
 import kotlinx.html.form
 import kotlinx.html.h1
 import kotlinx.html.h2
 import kotlinx.html.hiddenInput
 import kotlinx.html.input
 import kotlinx.html.label
-import kotlinx.html.legend
+import kotlinx.html.ul
 import kotlinx.html.option
 import kotlinx.html.p
 import kotlinx.html.section
@@ -65,8 +65,10 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
         SecurityState(auth.totpEnabled(), auth.recoveryCodesLeft(), SsoUserState(sso.enabled(), sso.providers(), acc.instance.identities(userId), hasPassword, sso.ssoOnly()), hasPassword)
     }
 
-    // Until garage settings move to /g/<gid>/settings (household garages), these pages show the
-    // person's own settings and their private garage's (currency, mileage rate, hidden tabs, custom tasks).
+    // These pages show the person's own settings (MULTI-USER-DESIGN.md section 13). The garage's settings
+    // (currency, mileage rate, tabs hidden for new vehicles, custom tasks) are on /g/<gid>/settings (Households.kt);
+    // the "units", "vehicles" and "costs" sections below still accept them from a form opened before the move,
+    // for the private garage only.
     routeClass(RouteClass.USER) {
         get("/settings") {
             val g = call.privateGarage() ?: return@get
@@ -130,8 +132,10 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
                 set(SharedSetting.DOCUMENT_DAYS, p["document_expiration_days_window"])
             }
             "costs" -> {
+                // The mileage rate moved to each garage's settings (Households.kt); a form from before the move
+                // (another tab) still carries it and sets the private garage's, as it did then.
                 val rate = p["mileage_reimbursement_rate"]?.trim()?.replace(",", ".")
-                if (rate == null || SharedSetting.MILEAGE_RATE.normalize(rate) == null) {
+                if (rate != null && SharedSetting.MILEAGE_RATE.normalize(rate) == null) {
                     return@post call.respondRedirect(back("Mileage rate: enter a number, 0 or more.", section, true))
                 }
                 set(SharedSetting.INCLUDE_MODS, bool("include_mods_in_cost"))
@@ -190,8 +194,6 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
 private suspend fun categoryPage(call: io.ktor.server.application.ApplicationCall, g: GarageCall, pageId: String, security: SecurityState) {
     val s = g.session
     val q = call.request.queryParameters
-    val tasks = if (pageId == "vehicles") CustomTasks.list(g.ctx.sync) else emptyList()
-    val live = !g.ctx.sync.isEmpty()
     val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
     val vehicles = g.ctx.data()?.use { it.vehicles() }.orEmpty()
     val sso = if (pageId == "server") call.web.account.let { acc ->
@@ -200,7 +202,7 @@ private suspend fun categoryPage(call: io.ktor.server.application.ApplicationCal
             acc.sso.providers().mapNotNull { p -> acc.sso.placementLine(p)?.let { p.id to it } }.toMap(),
         )
     } else null
-    call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(300), q["kind"] == "error", tasks, live, security, sso) }
+    call.respondHtml { settingsPage(pageId, s, g.app, theme, vehicles, q["msg"]?.take(300), q["kind"] == "error", security, sso) }
 }
 
 /** The category pages this file renders (SettingsMenu.PAGES minus notifications). */
@@ -227,7 +229,7 @@ fun HTML.settingsHome(
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
     val rows = SettingsMenu.PAGES.mapNotNull { p ->
         val summary = when (p.id) {
-            "general" -> SettingsMenu.generalSummary(units, settings.currency.code, settings.themeType)
+            "general" -> SettingsMenu.generalSummary(units, settings.themeType)
             "vehicles" -> SettingsMenu.vehiclesSummary(units)
             "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
             "security" -> security?.let { if (!it.hasPassword) "Single sign-on" else SettingsMenu.securitySummary(it.totpOn, it.codesLeft) + if (it.sso?.identities?.isNotEmpty() == true) " · SSO linked" else "" } ?: "Sign-in password"
@@ -250,15 +252,13 @@ fun HTML.settingsPage(
     vehicles: List<Vehicle>,
     message: String?,
     isError: Boolean,
-    customTasks: List<CustomTasks.Task> = emptyList(),
-    syncLive: Boolean = false,
     security: SecurityState? = null,
     sso: SsoServerState? = null,
 ) = settingsSubpage(s, pageId) {
     val units = settings.units()
     val intro = when (pageId) {
-        "general" -> "Units, currency, theme and what the dashboard shows."
-        "vehicles" -> "Defaults for new vehicles, when service and documents count as due soon, custom tasks and costs."
+        "general" -> "Units, theme and what the dashboard shows."
+        "vehicles" -> "When service and documents count as due soon, and what counts toward costs. Settings that belong to a garage are on its own settings page."
         "security" -> "Your sign-in password, two-step sign-in, recovery codes and single sign-on."
         else -> "This server's time zone, date format, online lookups and single sign-on."
     }
@@ -271,7 +271,7 @@ fun HTML.settingsPage(
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
     when (pageId) {
         "general" -> { syncNote(); generalCards(s, settings, theme, vehicles, units) }
-        "vehicles" -> { syncNote(); vehicleCards(s, units, customTasks, syncLive) }
+        "vehicles" -> { syncNote(); vehicleCards(s, units) }
         "security" -> securityPageCards(s, security)
         "server" -> { serverCards(s, settings); sso?.let { ssoServerCard(s, it) } }
     }
@@ -279,7 +279,7 @@ fun HTML.settingsPage(
 
 private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, theme: ThemeService.Theme, vehicles: List<Vehicle>, units: Units) {
     // Units & currency
-    settingsCard(s, "units", "gauge", "Units & currency", synced = true) {
+    settingsCard(s, "units", "gauge", "Units", synced = true) {
         field("Units", "units_type", "Switching between miles and kilometers converts the mileage reimbursement rate too.") {
             select {
                 name = "units_type"; attributes["id"] = "units_type"
@@ -288,13 +288,10 @@ private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, them
                 option { value = "uk_mixed"; selected = units.ukMixed; +"UK (miles, liters, UK mpg)" }
             }
         }
-        field("Currency", "currency_code", "Money is shown with this currency's symbol.") {
-            select {
-                name = "currency_code"; attributes["id"] = "currency_code"
-                val current = settings.currency
-                val list = if (AppCurrency.SUPPORTED.any { it.code == current.code }) AppCurrency.SUPPORTED else AppCurrency.SUPPORTED + current
-                for (c in list) option { value = c.code; selected = c.code == current.code; +c.displayName }
-            }
+        p("muted small wide") {
+            +"Units are yours: everyone sees a garage in their own units. Currency belongs to each garage (amounts were entered in it): "
+            a(SettingsMenu.cardUrl("garage-settings")) { +"garage settings" }
+            +"."
         }
     }
 
@@ -329,18 +326,19 @@ private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, them
 
 }
 
-private fun FlowContent.vehicleCards(s: UserSession, units: Units, customTasks: List<CustomTasks.Task>, syncLive: Boolean) {
-    // Vehicles
-    settingsCard(s, "vehicles", "car", "Vehicles", synced = true) {
-        val hidden = units.prefs.defaultHiddenTabs
-        fieldSet("tab-picks wide") {
-            legend { +"Tabs hidden by default" }
-            p("hint") { +"New vehicles start with these tabs hidden, like in the app. Each vehicle keeps its own choice (changed in the app)." }
-            div("check-grid") {
-                for ((name, label) in VehicleTabs.HIDEABLE) label("check-field") {
-                    input(InputType.checkBox, name = "hidden_tab") { value = name; checked = name in hidden }
-                    span { +label }
+private fun FlowContent.vehicleCards(s: UserSession, units: Units) {
+    // What moved to each garage's settings page (MULTI-USER-DESIGN.md section 13): one link per garage.
+    section("card settings-card") {
+        attributes["id"] = "garage-settings"
+        div("card-head") { h2 { icon("sliders"); +"Garage settings" } }
+        p("muted small") { +"Currency, mileage rate, tabs hidden for new vehicles and custom tasks belong to a garage and apply to everyone in it." }
+        ul("rows") {
+            for (g in Households.ordered(s.garages)) li {
+                div("row-main") {
+                    strong { +g.name }
+                    span("muted") { +"${Households.kindWord(g)} · you: ${g.role.wire}" }
                 }
+                a(Households.settingsPath(g.id), classes = "btn outlined sm") { attributes["aria-label"] = "Settings of ${g.name}"; icon("sliders", "icon sm"); +"Settings" }
             }
         }
     }
@@ -374,22 +372,11 @@ private fun FlowContent.vehicleCards(s: UserSession, units: Units, customTasks: 
         p("muted small wide") { +"These windows decide what shows as due soon on these pages, in the app and in this server's notifications." }
     }
 
-    // Custom tasks (Garage issue #75): their own add/rename/delete forms (CustomTasks.kt).
-    customTasksCard(s, customTasks, syncLive)
-
     // Costs
     settingsCard(s, "costs", "dollar", "Costs", synced = true) {
         toggle("include_mods_in_cost", "Include mods in costs", "Modifications count toward spending and the cost breakdown.", units.prefs.includeMods)
         toggle("include_purchase_in_cost", "Include purchase price", "The purchase price (Documents › Purchase) counts toward the cost of ownership.", units.prefs.includePurchase)
-        field("Mileage reimbursement rate", "mileage_reimbursement_rate", "${units.currency} per ${if (units.metric) "km" else "mile"}. New trips start with this rate; each trip keeps its own.") {
-            input(InputType.number, name = "mileage_reimbursement_rate") {
-                attributes["id"] = "mileage_reimbursement_rate"
-                // 4 decimals like the app: a km <-> mi switch converts the rate to 4 decimals (0.4505).
-                min = "0"; step = "0.0001"; required = true
-                attributes["inputmode"] = "decimal"
-                value = trimNum(units.prefs.mileageRate, 4).ifEmpty { "0" }
-            }
-        }
+        p("muted small wide") { +"The mileage reimbursement rate is set per garage, under garage settings." }
     }
 
 }

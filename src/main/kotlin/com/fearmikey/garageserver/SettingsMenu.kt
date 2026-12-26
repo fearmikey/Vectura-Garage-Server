@@ -27,7 +27,8 @@ object SettingsMenu {
     /** In menu order. "notifications" is NotificationsPage.kt's page, "connect" ConnectPhonePage.kt's; the others are SettingsPage.kt's. */
     val PAGES = listOf(
         Page("general", "General", "sliders", listOf("units", "appearance", "dashboard")),
-        Page("vehicles", "Vehicles & reminders", "car", listOf("vehicles", "reminders", "custom-tasks", "costs")),
+        // Tabs hidden for new vehicles, custom tasks, currency and mileage rate belong to a garage: /g/<gid>/settings (Households.kt).
+        Page("vehicles", "Reminders & costs", "car", listOf("garage-settings", "reminders", "costs")),
         Page("notifications", "Notifications", "bell", listOf("notifications")),
         Page("security", "Sign-in & security", "shield", listOf("password", "two-step", "recovery-codes", "sso")),
         Page("people", "People", "users", listOf("people")),
@@ -53,8 +54,11 @@ object SettingsMenu {
         return if (p != null && p.cards.size > 1) "$base#$card" else base
     }
 
+    /** Cards that moved to each garage's settings page: their old anchors land on the card that links there. */
+    private val MOVED_TO_GARAGE = listOf("vehicles", "custom-tasks")
+
     /** Old one-page anchor -> new URL, for app.js. Includes the old page's jump-link ids. */
-    val LEGACY: Map<String, String> = PAGES.flatMap { p -> p.cards.map { it to cardUrl(it) } }.toMap()
+    val LEGACY: Map<String, String> = PAGES.flatMap { p -> p.cards.map { it to cardUrl(it) } }.toMap() + MOVED_TO_GARAGE.associateWith { cardUrl("garage-settings") }
 
     // ------------------------------------------------------------ one-line summaries on /settings
 
@@ -70,16 +74,14 @@ object SettingsMenu {
         else -> "System theme"
     }
 
-    /** "Miles · USD · Dark" */
-    fun generalSummary(units: Units, currencyCode: String, themeType: String) =
-        listOf(unitsWord(units), currencyCode, themeWord(themeType)).joinToString(" · ")
+    /** "Miles · Dark" (the currency belongs to each garage now). */
+    fun generalSummary(units: Units, themeType: String) =
+        listOf(unitsWord(units), themeWord(themeType)).joinToString(" · ")
 
-    /** "Due soon: 1,000 mi or 14 days · 2 tabs hidden" */
+    /** "Due soon: 1,000 mi or 14 days" */
     fun vehiclesSummary(units: Units): String {
         val p = units.prefs
-        val hidden = p.defaultHiddenTabs.size
-        val tabs = when (hidden) { 0 -> "No tabs hidden"; 1 -> "1 tab hidden"; else -> "$hidden tabs hidden" }
-        return "Due soon: ${units.distance(p.maintenanceMiles.toDouble())} or ${p.maintenanceDays} days · $tabs"
+        return "Due soon: ${units.distance(p.maintenanceMiles.toDouble())} or ${p.maintenanceDays} days"
     }
 
     private val CHANNEL_WORDS = mapOf(

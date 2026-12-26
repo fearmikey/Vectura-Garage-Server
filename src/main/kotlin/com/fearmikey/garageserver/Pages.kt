@@ -111,10 +111,13 @@ private fun HTML.pageShell(titleText: String, session: UserSession?, active: Nav
             fun navAttrs(tag: kotlinx.html.A, mine: Nav) { if (active == mine) tag.attributes["aria-current"] = "page" }
             header("topbar") {
                 div("topbar-inner") {
-                    a(session.g("/"), classes = "brand state") {
-                        attributes["aria-label"] = "Vectura Garage Server, all vehicles"
-                        img(alt = "", src = "/static/logo.png", classes = "brand-logo")
-                        span("brand-name") { +"Vectura Garage"; span("brand-accent") { +" Server" } }
+                    div("topbar-start") {
+                        a(session.g("/"), classes = "brand state") {
+                            attributes["aria-label"] = "Vectura Garage Server, all vehicles"
+                            img(alt = "", src = "/static/logo.png", classes = "brand-logo")
+                            span("brand-name") { +"Vectura Garage"; span("brand-accent") { +" Server" } }
+                        }
+                        garageSwitcher(session)
                     }
                     nav("mainnav") {
                         attributes["aria-label"] = "Main"

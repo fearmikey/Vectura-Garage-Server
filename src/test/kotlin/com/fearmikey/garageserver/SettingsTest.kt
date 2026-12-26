@@ -297,7 +297,8 @@ class SettingsTest {
         browser.submitForm("/login", parameters { append("username", "mike"); append("password", "a-long-password!") })
         val page = browser.get("/settings/general").bodyAsText()
         assertTrue("value=\"metric\" selected" in page, page)
-        assertTrue("value=\"EUR\" selected" in page, page)
+        // The currency is the garage's: its settings page (MULTI-USER-DESIGN.md section 13).
+        assertTrue("value=\"EUR\" selected" in browser.get("/g/1/settings").bodyAsText())
     }
 
     @Test
@@ -311,7 +312,7 @@ class SettingsTest {
         assertEquals(HttpStatusCode.OK, home.status)
         val menu = home.bodyAsText()
         for (p in SettingsMenu.PAGES) assertTrue("href=\"${p.path}\"" in menu, p.id)
-        assertTrue("Miles · USD · Dark" in menu, menu)
+        assertTrue("Miles · Dark" in menu, menu)
         assertTrue("Two-step off · 10 recovery codes left" in menu, menu)
         assertTrue("Off" in menu) // notifications
         assertEquals(0, Regex("name=\"csrf\"").findAll(menu).count())
@@ -319,7 +320,7 @@ class SettingsTest {
         // Each page: its cards and one CSRF form per card (sign-out has none).
         val expected = mapOf(
             "general" to (listOf("units", "appearance", "dashboard") to 3),
-            "vehicles" to (listOf("vehicles", "reminders", "custom-tasks", "costs") to 3), // custom tasks need sync data for forms
+            "vehicles" to (listOf("garage-settings", "reminders", "costs") to 2), // currency, rate, tabs and custom tasks: /g/<gid>/settings
             "security" to (listOf("password", "two-step", "recovery-codes") to 3),
             "server" to (listOf("server", "online-lookups", "server-links", "sso-providers") to 3), // + the SSO only form (OidcPages.kt)
         )

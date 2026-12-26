@@ -214,7 +214,7 @@ class MigrationTest {
         val backups = browser.get("/g/1/status").bodyAsText()
         assertTrue("Pixel 9" in backups && "/g/1/app-passwords/1/revoke" in backups)
         assertEquals(HttpStatusCode.OK, browser.get("/g/1/files/car.jpg").status)
-        assertTrue("Clutch fluid" in browser.get("/settings/vehicles").bodyAsText())
+        assertTrue("Clutch fluid" in browser.get("/g/1/settings").bodyAsText())
         // Recovery codes and personal settings came along.
         assertTrue("1 of 10 left" in browser.get("/settings/security").bodyAsText() || "2 of 10 left" in browser.get("/settings/security").bodyAsText())
         assertTrue("America/Chicago" in browser.get("/settings/server").bodyAsText())

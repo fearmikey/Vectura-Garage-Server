@@ -34,6 +34,8 @@ data class UserSession(
     val userId: Long = 0,
     val isAdmin: Boolean = false,
     val garage: GarageView? = null,
+    /** The garages this person is an active member of (the garage switcher), filled per request by [auth]. */
+    val garages: List<InstanceStore.MyGarage> = emptyList(),
 ) {
     /** A path inside the garage this page shows: `/vehicles/3` -> `/g/1/vehicles/3`. */
     fun g(path: String): String = garage?.let { "/g/${it.id}$path" } ?: path
@@ -113,7 +115,7 @@ suspend fun ApplicationCall.auth(): UserSession? {
         respondRedirect("/login"); return null
     }
     val home = w.instance.privateGarageOf(s.userId)
-    return s.copy(garage = home?.let { w.view(it.id, Role.OWNER, s.userId) })
+    return s.copy(garage = home?.let { w.view(it.id, Role.OWNER, s.userId) }, garages = w.instance.garagesOf(s.userId))
 }
 
 /** The signed-in user when they are a server admin; 404 for everyone else (section 12). */
@@ -137,6 +139,19 @@ suspend fun ApplicationCall.garage(need: Role): GarageCall? {
     }
     val s = auth() ?: return null
     return garageFor(s, gid, need)
+}
+
+/**
+ * An owner action on a page every member can open (garage settings, members): 404 for non-members as
+ * always, 403 for viewers and editors, who can see the page but not change it (docs/PEOPLE-DESIGN.md
+ * section 12).
+ */
+suspend fun ApplicationCall.garageOwnerAction(): GarageCall? {
+    val g = garage(Role.VIEWER) ?: return null
+    if (g.role < Role.OWNER) {
+        respondText("Only owners of this garage can change this.", status = HttpStatusCode.Forbidden); return null
+    }
+    return g
 }
 
 /**
