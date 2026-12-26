@@ -204,6 +204,14 @@ fun Route.ssoRoutes(acc: Account, onAccountCreated: (Long) -> Unit) {
 
             // ---------------------------------------------------------------- sign-in
             var userId = instance.identityUser(identity.issuer, identity.subject)
+            // The identity of a deleted account the admin blocked (docs/PEOPLE-DESIGN.md section 6.3): no new account.
+            if (userId == null && instance.identityBlocked(identity.issuer, identity.subject)) {
+                return@get fail(
+                    HttpStatusCode.Forbidden, "identity of a deleted account, blocked from making a new one",
+                    title = "No account for this ${p.name} sign-in",
+                    message = "This ${p.name} account isn't linked to an account on this server. Ask the server admin.",
+                )
+            }
             if (userId == null) {
                 if (!p.autoCreate) {
                     return@get fail(

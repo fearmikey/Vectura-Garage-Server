@@ -440,6 +440,7 @@ private fun FlowContent.securityPageCards(s: UserSession, security: SecurityStat
     if (security?.hasPassword == false) {
         noPasswordCard()
         security.sso?.let { ssoSecurityCard(s, it) }
+        deleteAccountCard()
         return
     }
     section("card") {
@@ -467,6 +468,15 @@ private fun FlowContent.securityPageCards(s: UserSession, security: SecurityStat
     security?.let { securityCards(s, it.totpOn, it.codesLeft) }
     // Link/unlink identity provider accounts (OidcPages.kt); only when a provider is set up or one is linked.
     security?.sso?.let { ssoSecurityCard(s, it) }
+    deleteAccountCard()
+}
+
+/** Delete my account (People.kt): a link to the confirmation page, at the bottom of Sign-in & security. */
+private fun FlowContent.deleteAccountCard() = section("card") {
+    attributes["id"] = "delete-account"
+    div("card-head") { h2 { icon("trash"); +"Delete account" } }
+    p("muted") { +"Deletes your account and puts your private garage in the trash for 7 days (an admin can restore it until then). Download a backup first if you want to keep your data." }
+    div("form-actions") { a("/settings/delete-account", classes = "btn outlined danger") { +"Delete my account…" } }
 }
 
 /** What the security cards show: two-step sign-in on/off, recovery codes left, single sign-on, and whether the account has a password. */

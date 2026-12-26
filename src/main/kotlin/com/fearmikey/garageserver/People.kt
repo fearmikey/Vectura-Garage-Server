@@ -11,6 +11,8 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.sessions.clear
+import io.ktor.server.sessions.sessions
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.PrintStream
@@ -109,22 +111,68 @@ data class PeopleData(
     val invites: List<InviteRow>?,
     val garages: List<InstanceStore.MyGarage>,
     val activity: List<InstanceStore.AuditEntry>,
+    /** Deleted accounts still in the trash (admins). */
+    val trash: List<Trash.Entry>? = null,
 )
 
 /**
  * Routes of Settings › People. [onAccountCreated] starts the new person's notifications (Main.kt);
  * [onAccountActive] stops them when an account is disabled and starts them again when it is enabled.
  */
-fun Route.peopleRoutes(acc: Account, onAccountCreated: (Long) -> Unit, onAccountActive: (Long, Boolean) -> Unit) {
+fun Route.peopleRoutes(acc: Account, trash: Trash, onAccountCreated: (Long) -> Unit, onAccountActive: (Long, Boolean) -> Unit) {
     val instance = acc.instance
     val limiter = acc.limiter
 
+    /** After [Trash.delete]: notifications stopped, pending sign-ins dropped, and the audit entries of section 8. */
+    fun deleted(a: InstanceStore.DeletedAccount, actorId: Long?, actorName: String, by: String, blocked: Boolean, ip: String?) {
+        onAccountActive(a.userId, false)
+        acc.signOutEverywhere(a.userId)
+        val detail = listOfNotNull(by, "${a.garages.size} garage(s) to the trash", "${a.appPasswords} app password(s) revoked".takeIf { a.appPasswords > 0 }, "sign-in blocked".takeIf { blocked && a.identities.isNotEmpty() })
+        instance.audit("account_deleted", actorId, actorName, a.garages.firstOrNull { it.kind == "private" }?.id, a.username, detail.joinToString(", "), ip)
+        if (a.appPasswords > 0) instance.audit("app_passwords_revoked", actorId, actorName, null, a.username, "${a.appPasswords}, account deleted", ip)
+        if (blocked) for (i in a.identities) instance.audit("identity_blocked", actorId, actorName, null, a.username, i.providerId, ip)
+        log.warn("Account {} deleted ({})", a.username, by)
+    }
+
     routeClass(RouteClass.USER) {
+        // Delete my own account (Sign-in & security): current password and the typed username.
+        get("/settings/delete-account") {
+            val s = call.auth() ?: return@get
+            val target = instance.user(s.userId) ?: return@get
+            call.respondHtml { deleteAccountPage(s, deleteSummary(call, target), self = true, error = null) }
+        }
+        post("/settings/delete-account") {
+            val s = call.auth() ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val target = instance.user(s.userId) ?: return@post
+            suspend fun refuse(msg: String, status: HttpStatusCode = HttpStatusCode.BadRequest) = call.respondHtml(status) { deleteAccountPage(s, deleteSummary(call, target), self = true, error = msg) }
+            if (!instance.hasPassword(s.userId)) return@post refuse("Your account signs in with single sign-on only. Ask an admin to delete it.", HttpStatusCode.Forbidden)
+            val key = "password:${s.user}"
+            val wait = limiter.blockedForSeconds(key)
+            if (wait > 0) return@post refuse("Too many attempts. Try again in $wait seconds.", HttpStatusCode.TooManyRequests)
+            if (instance.checkUser(s.user, p["password"].orEmpty()) == null) {
+                limiter.failure(key)
+                return@post refuse("The current password is wrong.", HttpStatusCode.Unauthorized)
+            }
+            limiter.success(key)
+            if (!usernameConfirmed(p["confirm"], s.user)) return@post refuse("Type your username exactly as shown to confirm.")
+            // Leaving on your own doesn't block your single sign-on: with account creation on you can come back.
+            when (val r = trash.delete(s.userId, blockIdentities = false)) {
+                is Trash.Deleted.Refused -> refuse(planMessage(r.plan, s.user, self = true), HttpStatusCode.Conflict)
+                is Trash.Deleted.Done -> {
+                    deleted(r.account, null, s.user, "by themselves", false, call.request.local.remoteAddress)
+                    call.sessions.clear<UserSession>()
+                    call.respondRedirect("/login?done=deleted")
+                }
+            }
+        }
+
         get(People.PATH) {
             val g = call.privateGarage() ?: return@get
             val s = g.session
             val q = call.request.queryParameters
-            val data = peopleData(call, s)
+            val data = peopleData(call, s, trash)
             call.respondHtml { peoplePage(s, g.units(), data, q["msg"]?.take(300), q["kind"] == "error") }
         }
     }
@@ -177,6 +225,47 @@ fun Route.peopleRoutes(acc: Account, onAccountCreated: (Long) -> Unit, onAccount
             if (!instance.revokeInvite(inv.id)) return@post call.respondRedirect(People.back("That invite was already used or revoked.", true))
             instance.audit("invite_revoked", s.userId, s.user, inv.garageId, inv.username ?: "open", null, call.request.local.remoteAddress)
             call.respondRedirect(People.back("Invite revoked. The link no longer works."))
+        }
+
+        // ---------------------------------------------------------------- delete and restore (section 7)
+        get("${People.PATH}/accounts/{uid}/delete") {
+            val s = call.admin() ?: return@get
+            val target = call.parameters["uid"]?.toLongOrNull()?.let(instance::user) ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            if (target.id == s.userId) return@get call.respondRedirect(People.back(SELF_DELETE_MSG, true))
+            call.respondHtml { deleteAccountPage(s, deleteSummary(call, target), self = false, error = null) }
+        }
+        post("${People.PATH}/accounts/{uid}/delete") {
+            val s = call.admin() ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val target = call.parameters["uid"]?.toLongOrNull()?.let(instance::user) ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            if (target.id == s.userId) return@post call.respondRedirect(People.back(SELF_DELETE_MSG, true))
+            if (!usernameConfirmed(p["confirm"], target.username)) {
+                return@post call.respondHtml(HttpStatusCode.BadRequest) { deleteAccountPage(s, deleteSummary(call, target), self = false, error = "Nothing was deleted: type the username exactly as shown to confirm.") }
+            }
+            val block = p["block"] == "on"
+            when (val r = trash.delete(target.id, block)) {
+                is Trash.Deleted.Refused -> call.respondHtml(HttpStatusCode.Conflict) { deleteAccountPage(s, deleteSummary(call, target), self = false, error = planMessage(r.plan, target.username, self = false)) }
+                is Trash.Deleted.Done -> {
+                    deleted(r.account, s.userId, s.user, "by ${s.user}", block, call.request.local.remoteAddress)
+                    call.respondRedirect(People.back("${target.username} was deleted. Their garage stays in the trash for 7 days; you can restore the account until then."))
+                }
+            }
+        }
+        post("${People.PATH}/trash/{folder}/restore") {
+            val s = call.admin() ?: return@post
+            val p = call.receiveParameters()
+            if (!call.checkCsrf(s, p["csrf"])) return@post
+            val folder = call.parameters["folder"].orEmpty()
+            val name = trash.entry(folder)?.account?.username ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
+            when (val r = trash.restore(folder)) {
+                is InstanceStore.RestoreResult.Refused -> call.respondRedirect(People.back(r.message, true))
+                is InstanceStore.RestoreResult.Done -> {
+                    onAccountCreated(r.userId)
+                    instance.audit("account_restored", s.userId, s.user, instance.privateGarageOf(r.userId)?.id, name, null, call.request.local.remoteAddress)
+                    call.respondRedirect(People.back("$name is back, with their garage. The account has no password now: make them a reset link."))
+                }
+            }
         }
 
         // An invite or reset link, shown once right after it was made.
@@ -341,9 +430,39 @@ internal fun Account.redeemed(r: InstanceStore.Redeemed.Done, via: String, ip: S
 }
 
 private const val SELF_MSG = "That isn't available for your own account here. Change your own sign-in under Settings › Sign-in & security."
+private const val SELF_DELETE_MSG = "Delete your own account under Settings › Sign-in & security."
+
+/** The typed confirmation matches [username]: surrounding spaces and case don't count (sign-in ignores case too). */
+internal fun usernameConfirmed(typed: String?, username: String): Boolean = typed != null && typed.trim().equals(username, ignoreCase = true)
+
+internal fun planMessage(plan: InstanceStore.DeletePlan, username: String, self: Boolean): String = when (plan) {
+    InstanceStore.DeletePlan.LastAdmin -> if (self) "You are the last active admin. Make someone else an admin first." else "$username is the last active admin. Make someone else an admin first."
+    is InstanceStore.DeletePlan.LastOwner -> "Make someone else an owner of ${plan.households.joinToString(", ")} first${if (self) "" else " (or ask $username to)"}: a household keeps at least one owner."
+    InstanceStore.DeletePlan.NotFound -> "That account doesn't exist any more."
+    is InstanceStore.DeletePlan.Ok -> ""
+}
+
+/** What the delete page says will happen: disk use of the garages that go to the trash (numbers only), the households they leave. */
+data class DeleteSummary(
+    val target: User, val displayName: String?, val plan: InstanceStore.DeletePlan, val diskBytes: Map<Long, Long>, val appPasswords: Int,
+    val identities: List<String>, val blockDefault: Boolean, val hasPassword: Boolean,
+)
+
+private fun deleteSummary(call: ApplicationCall, target: User): DeleteSummary {
+    val w = call.web
+    val plan = w.instance.deletePlan(target.id)
+    val trashed = (plan as? InstanceStore.DeletePlan.Ok)?.garagesToTrash.orEmpty()
+    val providers = w.account.sso.providers()
+    val names = providers.associate { it.id to it.name }
+    return DeleteSummary(
+        target, w.instance.displayName(target.id), plan, trashed.associate { it.id to People.diskUse(w.config.garage(it.id).dir) },
+        w.instance.appPasswordCountOf(target.id), w.instance.identities(target.id).map { names[it.providerId] ?: it.providerId },
+        providers.any { it.enabled && it.autoCreate }, w.instance.hasPassword(target.id),
+    )
+}
 private const val AUDIT_PAGE = 50
 
-private fun peopleData(call: ApplicationCall, s: UserSession): PeopleData {
+private fun peopleData(call: ApplicationCall, s: UserSession, trash: Trash): PeopleData {
     val w = call.web
     val instance = w.instance
     val now = System.currentTimeMillis()
@@ -360,7 +479,7 @@ private fun peopleData(call: ApplicationCall, s: UserSession): PeopleData {
     val names = accounts.associate { it.info.id to it.info.username }
     val invites = instance.openInvites(now).map { InviteRow(it, names[it.createdBy] ?: "an admin", it.garageId?.let { id -> instance.garage(id)?.name }) }
     val (activity, _) = instance.auditEntries(limit = 20)
-    return PeopleData(accounts, invites, garages, activity)
+    return PeopleData(accounts, invites, garages, activity, trash.entries())
 }
 
 // ------------------------------------------------------------------------ shell commands

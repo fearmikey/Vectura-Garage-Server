@@ -54,12 +54,12 @@ private fun roleWord(r: Role) = r.wire.replaceFirstChar { it.uppercase() }
 fun HTML.peoplePage(s: UserSession, units: Units, d: PeopleData, message: String?, isError: Boolean) = settingsSubpage(s, "people") {
     hero("People", if (s.isAdmin) "The accounts on this server, invite links for new people, and the garages you are in." else "The garages you are in and what changed in them.")
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
-    if (d.accounts != null) accountsCard(s, units, d.accounts, d.invites.orEmpty())
+    if (d.accounts != null) accountsCard(s, units, d.accounts, d.invites.orEmpty(), d.trash.orEmpty())
     garagesCard(d.garages)
     activityCard(s, units, d.activity)
 }
 
-private fun FlowContent.accountsCard(s: UserSession, units: Units, accounts: List<AccountRow>, invites: List<InviteRow>) = section("card") {
+private fun FlowContent.accountsCard(s: UserSession, units: Units, accounts: List<AccountRow>, invites: List<InviteRow>, trash: List<Trash.Entry>) = section("card") {
     attributes["id"] = "people"
     div("card-head") {
         h2 { icon("users"); +"Accounts" }
@@ -124,6 +124,22 @@ private fun FlowContent.accountsCard(s: UserSession, units: Units, accounts: Lis
             }
         }
     }
+    if (trash.isNotEmpty()) {
+        h3("sub-head") { +"Deleted accounts" }
+        ul("rows trash-list") {
+            for (e in trash) li {
+                attributes["id"] = "deleted-${e.account.username}"
+                div("row-main") {
+                    strong { +e.account.username }
+                    span("muted") { +"Deleted ${units.date(e.deletedMs)} · purged for good on ${units.date(e.purgeAtMs)} · ${if (e.account.garages.size == 1) "1 garage" else "${e.account.garages.size} garages"} in the trash" }
+                }
+                form(action = "${People.PATH}/trash/${e.folder}/restore", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    button(classes = "btn outlined sm") { attributes["aria-label"] = "Restore ${e.account.username}"; icon("history", "icon sm"); +"Restore" }
+                }
+            }
+        }
+    }
     p("muted small") {
         +"Whoever runs the server can still read its data folder from the host; this page keeps people out of each other's garages in the browser. "
         a("/settings/audit") { +"Audit log" }
@@ -141,6 +157,7 @@ private fun FlowContent.accountMenu(s: UserSession, acct: InstanceStore.AccountI
         else a("$base/admin-on", classes = "btn text") { icon("shield", "icon sm"); +"Make admin" }
         if (acct.active) a("$base/disable", classes = "btn text danger") { icon("alert", "icon sm"); +"Disable" }
         else postItem(s, "$base/enable", "check", "Enable")
+        a("$base/delete", classes = "btn text danger") { icon("trash", "icon sm"); +"Delete" }
     }
 }
 
@@ -408,4 +425,68 @@ fun HTML.inviteInvalidPage(error: String?) = page("Invite", null, Nav.NONE, "aut
         errorBanner(error)
         p("auth-links") { a("/login") { +"Sign in" } }
     }
+}
+
+/** Delete an account: the admin's page (typed username, block single sign-on) or Sign-in & security's (password + typed username). */
+fun HTML.deleteAccountPage(s: UserSession, d: DeleteSummary, self: Boolean, error: String?) {
+    val name = d.target.username
+    val body: FlowContent.() -> Unit = {
+        hero(if (self) "Delete your account?" else "Delete $name?", if (self) "This can be undone only by an admin, within 7 days." else "An admin can restore the account within 7 days; after that it is gone for good.")
+        errorBanner(error)
+        val plan = d.plan
+        section("card") {
+            attributes["id"] = "delete-account"
+            when (plan) {
+                is InstanceStore.DeletePlan.Ok -> {
+                    ul("delete-facts") {
+                        for (g in plan.garagesToTrash) li {
+                            strong { +(if (g.kind == "private") (if (self) "Your private garage" else "$name's private garage") else g.name) }
+                            +" (${humanSize(d.diskBytes[g.id] ?: 0)} on disk) goes to the trash for 7 days, then is deleted for good. It is never given to another account."
+                        }
+                        for (g in plan.leaves) li { +(if (self) "You leave " else "$name leaves "); strong { +g.name }; +". Records ${if (self) "you" else "they"} added there stay." }
+                        if (d.appPasswords > 0) li { +"${if (d.appPasswords == 1) "1 phone stops" else "${d.appPasswords} phones stop"} syncing (app passwords deleted)." }
+                        li { +"Sign-in, recovery codes, two-step sign-in, notifications and personal settings are deleted. The audit log keeps entries with the username as text." }
+                    }
+                    p("muted small") {
+                        +"To keep a car, ${if (self) "download your backup" else "$name can download a backup"} first (Backups › Download backup). "
+                        if (!self) +"Restoring brings the account back without a password: you make a reset link afterward."
+                    }
+                    if (self && !d.hasPassword) {
+                        p { +"Your account signs in with single sign-on only, so it can't confirm with a password here. Ask an admin to delete it." }
+                        div("form-actions") { a(SettingsMenu.cardUrl("password"), classes = "btn text") { +"Back" } }
+                        return@section
+                    }
+                    form(action = if (self) "/settings/delete-account" else "${People.PATH}/accounts/${d.target.id}/delete", method = FormMethod.post, classes = "stack") {
+                        hiddenInput(name = "csrf") { value = s.csrf }
+                        div("form-grid") {
+                            if (self) {
+                                input(InputType.text, name = "username") { attributes["hidden"] = ""; attributes["autocomplete"] = "username"; value = name; readonly = true; attributes["tabindex"] = "-1"; attributes["aria-hidden"] = "true" }
+                                label("field") { span { +"Current password" }; passwordInput("password", "current-password") }
+                            }
+                            label("field") {
+                                span { +"Type ${if (self) "your username" else "the username"} to confirm: "; code { +name } }
+                                textInput(name = "confirm") { required = true; attributes["autocomplete"] = "off"; attributes["autocapitalize"] = "none"; attributes["spellcheck"] = "false" }
+                            }
+                        }
+                        if (!self && d.identities.isNotEmpty()) label("check-field") {
+                            checkBoxInput(name = "block") { checked = d.blockDefault }
+                            span {
+                                strong { +"Block this sign-in from making a new account" }
+                                span("hint block") { +"$name signs in with ${d.identities.joinToString(", ")}. With account creation on, that sign-in would otherwise get a fresh account next time. To keep someone out for a while, Disable is the normal way." }
+                            }
+                        }
+                        div("form-actions") {
+                            button(classes = "btn filled danger-fill") { icon("trash", "icon sm"); +(if (self) "Delete my account" else "Delete $name") }
+                            a(if (self) SettingsMenu.cardUrl("password") else People.PATH, classes = "btn text") { +"Cancel" }
+                        }
+                    }
+                }
+                else -> {
+                    p { +planMessage(plan, name, self) }
+                    div("form-actions") { a(if (self) SettingsMenu.cardUrl("password") else People.PATH, classes = "btn tonal") { +"Back" } }
+                }
+            }
+        }
+    }
+    if (self) settingsSubpage(s, "security", body) else settingsSubpage(s, "people", body)
 }
