@@ -36,6 +36,8 @@ data class UserSession(
     val garage: GarageView? = null,
     /** The garages this person is an active member of (the garage switcher), filled per request by [auth]. */
     val garages: List<InstanceStore.MyGarage> = emptyList(),
+    /** Household invitations waiting for this person's answer (switcher and Settings badge). */
+    val invitations: Int = 0,
 ) {
     /** A path inside the garage this page shows: `/vehicles/3` -> `/g/1/vehicles/3`. */
     fun g(path: String): String = garage?.let { "/g/${it.id}$path" } ?: path
@@ -115,7 +117,7 @@ suspend fun ApplicationCall.auth(): UserSession? {
         respondRedirect("/login"); return null
     }
     val home = w.instance.privateGarageOf(s.userId)
-    return s.copy(garage = home?.let { w.view(it.id, Role.OWNER, s.userId) }, garages = w.instance.garagesOf(s.userId))
+    return s.copy(garage = home?.let { w.view(it.id, Role.OWNER, s.userId) }, garages = w.instance.garagesOf(s.userId), invitations = w.instance.invitationsFor(s.userId).size)
 }
 
 /** The signed-in user when they are a server admin; 404 for everyone else (section 12). */

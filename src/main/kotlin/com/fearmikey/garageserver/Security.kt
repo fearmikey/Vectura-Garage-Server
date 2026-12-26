@@ -84,4 +84,11 @@ class RateLimiter(private val now: () -> Long = System::currentTimeMillis) {
         if (windows.size > 10_000) windows.entries.removeIf { it.value.isEmpty() || it.value.last() <= t - windowMs }
         return true
     }
+
+    /** How many calls [allow] counted for [key] in the last [windowMs], without counting this one (to check a budget before acting). */
+    @Synchronized
+    fun used(key: String, windowMs: Long): Int {
+        val t = now()
+        return windows[key]?.count { it > t - windowMs } ?: 0
+    }
 }

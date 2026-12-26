@@ -61,6 +61,12 @@ object People {
 
     /** The Settings menu line: accounts and open invites for admins, the garage count for everyone else. */
     fun menuSummary(instance: InstanceStore, s: UserSession, nowMs: Long = System.currentTimeMillis()): String {
+        // Household invitations waiting for an answer lead the line (the Settings badge, section 5.1).
+        val waiting = instance.invitationsFor(s.userId).size.let { if (it == 0) "" else if (it == 1) "1 invitation for you · " else "$it invitations for you · " }
+        return waiting + accountsSummary(instance, s, nowMs)
+    }
+
+    private fun accountsSummary(instance: InstanceStore, s: UserSession, nowMs: Long): String {
         if (!s.isAdmin) return instance.garagesOf(s.userId).size.let { if (it == 1) "1 garage" else "$it garages" }
         val accounts = instance.users().size
         val open = instance.openInvites(nowMs).size
@@ -113,6 +119,10 @@ data class PeopleData(
     val activity: List<InstanceStore.AuditEntry>,
     /** Deleted accounts still in the trash (admins). */
     val trash: List<Trash.Entry>? = null,
+    /** Household invitations waiting for my answer (section 5.1). */
+    val invitations: List<InstanceStore.Invitation> = emptyList(),
+    /** Every household with its member count, active owners and disk use (admins; decision 10: never contents). */
+    val households: List<Pair<InstanceStore.HouseholdInfo, Long>>? = null,
 )
 
 /**
@@ -489,9 +499,10 @@ private fun peopleData(call: ApplicationCall, s: UserSession, trash: Trash): Peo
     val instance = w.instance
     val now = System.currentTimeMillis()
     val garages = instance.garagesOf(s.userId)
+    val invitations = instance.invitationsFor(s.userId)
     if (!s.isAdmin) {
         val activity = instance.auditForPerson(s.userId, s.user, instance.userCreated(s.userId), garages.filter { it.kind != "private" }.map { it.id }, People.PERSONAL_ACTIONS)
-        return PeopleData(null, null, garages, activity)
+        return PeopleData(null, null, garages, activity, invitations = invitations)
     }
     val providerNames = w.account.sso.providers().associate { it.id to it.name }
     val accounts = instance.accounts().map { a ->
@@ -501,7 +512,8 @@ private fun peopleData(call: ApplicationCall, s: UserSession, trash: Trash): Peo
     val names = accounts.associate { it.info.id to it.info.username }
     val invites = instance.openInvites(now).map { InviteRow(it, names[it.createdBy] ?: "an admin", it.garageId?.let { id -> instance.garage(id)?.name }) }
     val (activity, _) = instance.auditEntries(limit = 20)
-    return PeopleData(accounts, invites, garages, activity, trash.entries())
+    val households = instance.households().map { it to People.diskUse(w.config.garage(it.id).dir) }
+    return PeopleData(accounts, invites, garages, activity, trash.entries(), invitations, households)
 }
 
 // ------------------------------------------------------------------------ shell commands

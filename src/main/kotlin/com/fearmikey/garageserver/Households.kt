@@ -164,6 +164,7 @@ internal fun FlowContent.garageSwitcher(s: UserSession) {
             attributes["aria-label"] = "Garage: ${current.name}. Switch garage"
             icon(if (s.garages.firstOrNull { it.id == current.id }?.kind == InstanceStore.HOUSEHOLD) "users" else "home", "icon sm")
             span("garage-switch-name") { +current.name }
+            if (s.invitations > 0) span("badge-dot") { attributes["title"] = "Invitations for you" }
             icon("expand", "icon sm garage-switch-caret")
         }
         div("menu-panel garage-switch-panel") {
@@ -183,6 +184,8 @@ internal fun FlowContent.garageSwitcher(s: UserSession) {
                 }
             }
             div("garage-switch-actions") {
+                if (s.invitations > 0) a("/settings/people#invitations", classes = "btn text") { icon("mail", "icon sm"); +(if (s.invitations == 1) "1 invitation for you" else "${s.invitations} invitations for you") }
+                if (s.garages.firstOrNull { it.id == current.id }?.kind == InstanceStore.HOUSEHOLD) a(Members.path(current.id), classes = "btn text") { icon("users", "icon sm"); +"Members" }
                 a(Households.settingsPath(current.id), classes = "btn text") { icon("sliders", "icon sm"); +"Garage settings" }
                 a("/garages/new", classes = "btn text") { icon("plus", "icon sm"); +"New household garage" }
             }
@@ -256,6 +259,16 @@ fun HTML.garageSettingsPage(
         readOnlyValue("Kind", if (household) "Household garage, ${if (members == 1) "1 member" else "$members members"}" else "Private garage: only you")
         readOnlyValue("Your role", role.wire.replaceFirstChar { it.uppercase() })
         if (!household) p("muted small wide") { +"Private garages can't have other members. Make a household garage to share vehicles with family." }
+    }
+
+    if (household) section("card") {
+        attributes["id"] = "members-link"
+        div("card-head") { h2 { icon("users"); +"Members" } }
+        p("muted small") { +(if (owner) "Add people by username, change what they may do, remove them or disconnect their phones." else "See who else is in this garage, or leave it.") }
+        div("form-actions") {
+            a(Members.path(garage.id), classes = "btn tonal") { icon("users", "icon sm"); +(if (members == 1) "1 member" else "$members members") }
+            a(s.g("/leave"), classes = "btn text danger") { +"Leave this garage…" }
+        }
     }
 
     garageCard(s, "money", "dollar", "Currency & mileage rate", editable = owner, synced = true) {

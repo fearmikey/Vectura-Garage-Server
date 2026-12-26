@@ -294,6 +294,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         accountRoutes(account)
         peopleRoutes(account, trash, { uid -> notifier(uid) }, ::accountActive)
         householdRoutes()
+        invitationRoutes()
+        householdAdminRoutes()
         ssoRoutes(account) { uid -> notifier(uid) }
         notificationPages(::notifier, config)
 
@@ -304,6 +306,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             customTaskRoutes()
             garageLicenseRoutes()
             garageSettingsRoutes()
+            memberRoutes()
         }
     }
 }

@@ -54,8 +54,10 @@ private fun roleWord(r: Role) = r.wire.replaceFirstChar { it.uppercase() }
 fun HTML.peoplePage(s: UserSession, units: Units, d: PeopleData, message: String?, isError: Boolean) = settingsSubpage(s, "people") {
     hero("People", if (s.isAdmin) "The accounts on this server, invite links for new people, and the garages you are in." else "The garages you are in and what changed in them.")
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
+    if (d.invitations.isNotEmpty()) invitationsCard(s, units, d.invitations)
     if (d.accounts != null) accountsCard(s, units, d.accounts, d.invites.orEmpty(), d.trash.orEmpty())
     garagesCard(d.garages)
+    d.households?.let { householdsCard(it) }
     activityCard(s, units, d.activity)
 }
 
@@ -183,12 +185,63 @@ private fun FlowContent.garagesCard(garages: List<InstanceStore.MyGarage>) = sec
                 span("muted") { +"${Households.kindWord(g)} · you: ${g.role.wire}" }
             }
             div("row-actions") {
+                if (g.kind == InstanceStore.HOUSEHOLD) a(Members.path(g.id), classes = "btn text sm") { attributes["aria-label"] = "Members of ${g.name}"; +"Members" }
                 a(Households.settingsPath(g.id), classes = "btn text sm") { attributes["aria-label"] = "Settings of ${g.name}"; +"Settings" }
                 a("/g/${g.id}/", classes = "btn outlined sm") { attributes["aria-label"] = "Open ${g.name}"; +"Open" }
             }
         }
     }
     p("muted small") { +"Your private garage is yours alone. A household garage is shared: everyone in it sees its vehicles, and owners and editors can change them." }
+}
+
+/** Invitations for you (section 5.1): Accept / Decline, plain forms. Nothing shows in my garages before I accept. */
+private fun FlowContent.invitationsCard(s: UserSession, units: Units, invitations: List<InstanceStore.Invitation>) = section("card") {
+    attributes["id"] = "invitations"
+    div("card-head") { h2 { icon("mail"); +"Invitations for you" } }
+    ul("rows") {
+        for (inv in invitations) li {
+            attributes["id"] = "invitation-${inv.garageId}"
+            div("row-main") {
+                strong { +inv.garageName }
+                span("muted") { +listOfNotNull("as ${inv.role.wire}", inv.invitedBy?.let { "from $it" }, units.date(inv.sinceMs)).joinToString(" · ") }
+            }
+            div("row-actions") {
+                form(action = "/garages/invitations/${inv.garageId}/accept", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    button(classes = "btn filled sm") { attributes["aria-label"] = "Accept the invitation to ${inv.garageName}"; icon("check", "icon sm"); +"Accept" }
+                }
+                form(action = "/garages/invitations/${inv.garageId}/decline", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    button(classes = "btn text sm") { attributes["aria-label"] = "Decline the invitation to ${inv.garageName}"; +"Decline" }
+                }
+            }
+        }
+    }
+    p("muted small") { +"Accepting adds the garage to your garage switcher. Members of a household see its vehicles; what you may change depends on your role." }
+}
+
+/** Admins: every household with members, disk use and whether it still has an active owner (section 9.3). */
+private fun FlowContent.householdsCard(households: List<Pair<InstanceStore.HouseholdInfo, Long>>) = section("card") {
+    attributes["id"] = "households"
+    div("card-head") { h2 { icon("users"); +"Households" } }
+    if (households.isEmpty()) {
+        p("muted small") { +"None yet. Anyone can make one from New household garage." }
+        return@section
+    }
+    ul("rows") {
+        for ((h, bytes) in households) li {
+            attributes["id"] = "household-${h.id}"
+            div("row-main") {
+                span("person-name") {
+                    strong { +h.name }
+                    if (h.activeOwners == 0) span("pill bad") { icon("alert", "icon sm"); +"No active owner" }
+                }
+                span("muted") { +"${if (h.members == 1) "1 member" else "${h.members} members"} · ${humanSize(bytes)}" }
+            }
+            if (h.activeOwners == 0) a("${People.PATH}/households/${h.id}/owner", classes = "btn outlined sm") { attributes["aria-label"] = "Make an owner of ${h.name}"; +"Make owner…" }
+        }
+    }
+    p("muted small") { +"You see names, member counts and disk use only. Owners add and remove their members; you can't add anyone, yourself included, to a household you aren't in." }
 }
 
 private fun FlowContent.activityCard(s: UserSession, units: Units, entries: List<InstanceStore.AuditEntry>) = section("card") {
