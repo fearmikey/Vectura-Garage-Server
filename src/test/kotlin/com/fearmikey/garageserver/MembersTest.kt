@@ -347,6 +347,19 @@ class MembersTest {
     }
 
     @Test
+    fun emptyHouseholdDashboardShowsHowToFillIt() = testApplication {
+        application { garageServer(config) }
+        val fx = fixture()
+        val anna = browser().also { it.login("anna") }.get("/g/${fx.h}/").bodyAsText()
+        assertTrue("<h1>Smith household</h1>" in anna && "id=\"household-start\"" in anna && "/g/${fx.h}/sync/edit/vehicles/new" in anna)
+        assertFalse("Settings › Connect a phone" in anna, "the private garage's QR steps would bind the phone elsewhere")
+        val cleo = browser().also { it.login("cleo") }.get("/g/${fx.h}/").bodyAsText()
+        assertTrue("id=\"household-start\"" in cleo && "/sync/edit/vehicles/new" !in cleo, "viewers can't add")
+        // The private garage keeps its onboarding.
+        assertTrue("Connect the Vectura Garage app" in browser().also { it.login("finn") }.get("/g/${fx.i.privateGarageOf(fx.f)!!.id}/").bodyAsText())
+    }
+
+    @Test
     fun deleteOfAnInvitedAccountAndDeletePlanIgnoresInvitations() = testApplication {
         application { garageServer(config) }
         val fx = fixture()

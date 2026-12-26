@@ -433,6 +433,8 @@ fun HTML.dashboardPage(
     messageBanner(msg)
     warnBanner(warn)
     if (d == null || snap == null) {
+        // An empty household: how to fill it and share it, not the private garage's "connect your app" steps.
+        s.garages.firstOrNull { it.id == s.garage?.id && it.kind == InstanceStore.HOUSEHOLD }?.let { householdEmpty(s, it); return@page }
         section("hero") {
             div("hero-text") {
                 h1 { +"Your garage, in the browser" }
@@ -457,7 +459,8 @@ fun HTML.dashboardPage(
     }
     section("hero tinted") {
         div("hero-text") {
-            h1 { +"Your garage" }
+            // A household is named; the private garage stays "Your garage".
+            h1 { +(s.garages.firstOrNull { it.id == s.garage?.id && it.kind == InstanceStore.HOUSEHOLD }?.name ?: "Your garage") }
         }
         div("hero-actions") {
             if (snap.source == SyncMaterializer.SOURCE) syncLine(snap) else statusLine(snap, units)

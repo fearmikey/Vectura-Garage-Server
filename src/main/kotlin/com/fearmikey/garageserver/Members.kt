@@ -527,3 +527,24 @@ fun HTML.rescueOwnerPage(s: UserSession, garage: Garage, candidates: List<Instan
         }
     }
 }
+
+/** The dashboard of a household with no vehicles yet (Pages.kt dashboardPage). */
+internal fun FlowContent.householdEmpty(s: UserSession, g: InstanceStore.MyGarage) {
+    val editor = g.role >= Role.EDITOR
+    section("hero") {
+        div("hero-text") {
+            h1 { +g.name }
+            p { +"A household garage with no vehicles yet. Everyone in it sees its vehicles; owners and editors add and change them." }
+        }
+        if (editor) div("hero-actions") { a(garageHref("/sync/edit/vehicles/new?back=${enc("/")}"), classes = "btn filled") { icon("plus", "icon sm"); +"Add vehicle" } }
+    }
+    section("card") {
+        attributes["id"] = "household-start"
+        div("card-head") { h2 { icon("users"); +"Get started" } }
+        ul("delete-facts") {
+            li { a(Members.path(g.id)) { +"Members" }; +(": " + if (g.role == Role.OWNER) "add family members by username and pick what they may do." else "see who else is in this garage.") }
+            if (editor) li { +"Add vehicles and records here in the browser, or sync a phone that keeps only this garage's vehicles: make an app password on its "; a(garageHref("/status#app-passwords")) { +"Backups page" }; +" and enter it in the app (Vectura Garage Server sync). Each phone syncs one garage today." }
+            li { a(Households.settingsPath(g.id)) { +"Garage settings" }; +": currency, mileage rate and tabs hidden for new vehicles in this garage." }
+        }
+    }
+}
