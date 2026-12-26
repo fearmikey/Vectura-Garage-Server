@@ -81,7 +81,7 @@ object People {
             "two_step_disabled_by_admin", "identity_blocked",
         )),
         "members" to ("Members" to setOf(
-            "household_created", "household_renamed", "member_invited", "member_accepted", "member_declined", "member_invite_revoked", "member_added",
+            "household_created", "household_renamed", "household_deleted", "household_restored", "household_purged", "member_invited", "member_accepted", "member_declined", "member_invite_revoked", "member_added",
             "member_role_changed", "member_removed", "member_left",
         )),
         "sign-in" to ("Sign-in" to setOf(
@@ -119,6 +119,8 @@ data class PeopleData(
     val activity: List<InstanceStore.AuditEntry>,
     /** Deleted accounts still in the trash (admins). */
     val trash: List<Trash.Entry>? = null,
+    /** Deleted households still in the trash (admins; section 7.1). */
+    val trashedHouseholds: List<Trash.HouseholdEntry>? = null,
     /** Household invitations waiting for my answer (section 5.1). */
     val invitations: List<InstanceStore.Invitation> = emptyList(),
     /** Every household with its member count, active owners and disk use (admins; decision 10: never contents). */
@@ -267,6 +269,20 @@ fun Route.peopleRoutes(acc: Account, trash: Trash, onAccountCreated: (Long) -> U
             val p = call.receiveParameters()
             if (!call.checkCsrf(s, p["csrf"])) return@post
             val folder = call.parameters["folder"].orEmpty()
+            // A deleted household (section 7.1): back with the members still on the server; the admin doesn't join it.
+            trash.household(folder)?.let { h ->
+                val (r, members) = trash.restoreHousehold(folder)
+                return@post when (r) {
+                    is InstanceStore.RestoreResult.Refused -> call.respondRedirect(People.back(r.message, true))
+                    is InstanceStore.RestoreResult.Done -> {
+                        val ip = call.request.local.remoteAddress
+                        instance.audit("household_restored", s.userId, s.user, h.garageId, h.name, "${members.size} member(s) back", ip)
+                        for (m in members) instance.audit("member_added", s.userId, s.user, h.garageId, m.username, "${h.name} was restored from the trash", ip)
+                        log.warn("Household {} ({}) restored by admin {}", h.garageId, h.name, s.user)
+                        call.respondRedirect(People.back("${h.name} is back, with ${if (members.size == 1) "its 1 member" else "its ${members.size} members"} and their roles. Phones need a new app password to sync it again."))
+                    }
+                }
+            }
             val name = trash.entry(folder)?.account?.username ?: return@post call.respondText("Not found.", status = HttpStatusCode.NotFound)
             when (val r = trash.restore(folder)) {
                 is InstanceStore.RestoreResult.Refused -> call.respondRedirect(People.back(r.message, true))
@@ -513,7 +529,7 @@ private fun peopleData(call: ApplicationCall, s: UserSession, trash: Trash): Peo
     val invites = instance.openInvites(now).map { InviteRow(it, names[it.createdBy] ?: "an admin", it.garageId?.let { id -> instance.garage(id)?.name }) }
     val (activity, _) = instance.auditEntries(limit = 20)
     val households = instance.households().map { it to People.diskUse(w.config.garage(it.id).dir) }
-    return PeopleData(accounts, invites, garages, activity, trash.entries(), invitations, households)
+    return PeopleData(accounts, invites, garages, activity, trash.entries(), trash.households(), invitations, households)
 }
 
 // ------------------------------------------------------------------------ shell commands

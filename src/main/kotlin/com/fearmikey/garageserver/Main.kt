@@ -173,8 +173,8 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     }
     instance.users().filter { it.active }.forEach { notifier(it.id) }
 
-    // Deleted accounts' garages wait here for 7 days (People.kt, Trash.kt).
-    val trash = Trash(config, instance, registry)
+    // Deleted accounts' and households' garages wait here for 7 days (People.kt, Households.kt, Trash.kt).
+    val trash = web.trash
     val watcher = watchImportFolder(config, instance, registry)
     // Conflict log entries older than 30 days and files unused for 7 days, per garage: at startup, then every 6 hours.
     val retention = launch(Dispatchers.IO) {

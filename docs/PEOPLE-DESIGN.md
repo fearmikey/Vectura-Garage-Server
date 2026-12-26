@@ -4,7 +4,7 @@ Status: **approved by the owner** (Dec 25, 2026: every recommended answer in sec
 built in the order of section 14: PR 1 (accounts) is `People.kt` / `PeoplePages.kt`, PR 2 (delete and trash) adds
 `Trash.kt`, PR 3 (SSO on invites and placement) extends `OidcRoutes.kt`, PR 4 (households and members) is
 `Households.kt` (create, switcher, garage settings, settings scope split) and `Members.kt` (`/g/{gid}/people`,
-invitations, the orphaned-household rescue).
+invitations, the orphaned-household rescue). Deleting a household (section 7.1, approved in chat on Dec 26, 2026) reuses `Trash.kt`.
 Building it was approved in chat as feature 2 of the persona-testing batch, design first; PR 4 was approved in
 chat on Dec 25, 2026.
 
@@ -250,6 +250,28 @@ purge runs with `SyncRetention`'s daily loop.
 sees it in their activity). "Turn off two-step" clears that user's TOTP and recovery codes and signs
 them out everywhere. Neither shows anything of the person's data.
 
+### 7.1 Delete a household
+
+Added after PR 4 (approved by the owner in chat, Dec 26, 2026): the PR #82 report flagged that the only member of a
+household was stuck with it, since the last owner can't leave (section 9.2). An owner can now delete a household
+garage, and it goes to the same 7-day trash as a deleted account's garages.
+
+| | Delete a household |
+|---|---|
+| Who | any active **owner** of that household (`garage:owner`: 404 for non-members, admins included; 403 for viewers and editors). Never a private garage: it belongs to its person (section 7, data ownership), by the route and by `InstanceStore.deleteHousehold` |
+| Where | Garage settings (`/g/<gid>/settings`) › Danger zone › **Delete <name>…** → `/g/<gid>/delete`, a confirmation page that lists every other member (role, phones) and needs the household name typed (same rule as Erase all data: spaces and curly apostrophes don't count) |
+| Members | lose access at once: the garage is marked `deleted`, so `call.garage()`, the switcher and Settings › People stop showing it. Their member rows stay, unused, so a restore brings everyone back with their roles; pending invitations are deleted |
+| Phones | every app password bound to the garage is deleted, for all members, then `SyncAuth.clear()`: phones get 401 at once. A restore doesn't bring them back (new app password) |
+| Notifications | its sent-alert marks are deleted. (Today's notifications cover only the private garage, so nothing else runs for a household.) |
+| Data | the folder moves to `/data/trash/garage-<id>-<ms>/` with a `household.json` (name, who deleted it, members' usernames and roles; no secrets) and is purged after 7 days by the daily loop; the `garages` row stays as `purged`, so the id is never reused, and the member rows go |
+| Restore | an **admin**, from Settings › People › Households › Deleted households, as for accounts (section 7: restoring is an admin action). The admin doesn't join the household (decision 10). Refused when nobody who was in it still has an account |
+| Activity | one `household_deleted` audit row (target: the household's name); each other member gets a `member_removed` row ("Smith household was deleted; 1 phone disconnected") that shows in their own activity; `app_passwords_revoked` with the count. Restore writes `household_restored` and a `member_added` row per member; the purge `household_purged` |
+
+The owner who deleted it can't restore it unless they are an admin: the trash design keeps restoring with the
+admin, and the confirmation page says so. A self-restore by the deleting owner would be a small follow-up if wanted.
+Deleting an **account** still refuses the last owner of a household with other members (section 9.2); that owner can
+delete the household first, or hand it over.
+
 ## 8. Audit log
 
 New actions (no secrets, no tokens, no record contents; `ip` as today):
@@ -261,8 +283,8 @@ New actions (no secrets, no tokens, no record contents; `ip` as today):
 `two_step_disabled_by_admin`, `admin_granted` / `admin_revoked` (exists), `household_created`,
 `member_invited`, `member_accepted`, `member_declined`, `member_invite_revoked`, `member_added`
 (SSO placement or invite), `member_role_changed` (old → new), `member_removed`, `member_left`,
-`app_passwords_revoked` (count, reason: removed / demoted / owner disconnected / account deleted),
-`identity_blocked`.
+`app_passwords_revoked` (count, reason: removed / demoted / owner disconnected / account deleted / household deleted),
+`identity_blocked`, `household_deleted`, `household_restored`, `household_purged` (section 7.1).
 
 - Settings › Audit (admins): newest first, filter by action group (accounts, members, sign-in,
   phones) and by username, 50 per page, plain links (no JS).
@@ -284,6 +306,7 @@ added with this work).
 
 Every household keeps at least one active owner: the last one can't leave, be demoted or be
 removed, and their account can't be deleted while other members remain. Same transaction rule.
+The last owner (or the only member) can delete the household instead (section 7.1).
 A private garage keeps exactly its one owner; none of the member actions apply to it (the page shows
 "Private garages can't have other members. Move a vehicle into a household to share it.").
 
@@ -441,6 +464,7 @@ Each PR ships on its own, with tests and screenshots. Estimates are agent work.
 | 3 | SSO on invites and placement | "Continue with <provider>" on `/invite`, `inviteId` in the pending sign-in, provider "Also add new accounts to", tests with `FakeIdp` | 1 to 1.5 days |
 | 4 | Households and members | = MULTI-USER PR 4 (household create, switcher, garage settings page, settings scope split) plus `/g/{gid}/people`: add by username with accept/decline, roles, remove, leave, disconnect phones, last-owner and orphan rules, the section 12 matrix | 4 to 5 days |
 | 5 | Optional | Email an invite link through SMTP | 0.5 day |
+| 6 | Delete a household (after 4) | Section 7.1: owner deletes a household to the 7-day trash (typed name, members listed), app passwords revoked, admin restore, purge; the only member is no longer stuck | 1 day |
 
 PR 1 to 3 are useful without households (a family where everyone has their own garage). PR 4 is the
 big one and also delivers MULTI-USER PR 4; the invite form's "household + role" fields appear once it

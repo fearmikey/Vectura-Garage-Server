@@ -57,7 +57,7 @@ fun HTML.peoplePage(s: UserSession, units: Units, d: PeopleData, message: String
     if (d.invitations.isNotEmpty()) invitationsCard(s, units, d.invitations)
     if (d.accounts != null) accountsCard(s, units, d.accounts, d.invites.orEmpty(), d.trash.orEmpty())
     garagesCard(d.garages)
-    d.households?.let { householdsCard(it) }
+    d.households?.let { householdsCard(s, units, it, d.trashedHouseholds.orEmpty()) }
     activityCard(s, units, d.activity)
 }
 
@@ -221,13 +221,14 @@ private fun FlowContent.invitationsCard(s: UserSession, units: Units, invitation
 }
 
 /** Admins: every household with members, disk use and whether it still has an active owner (section 9.3). */
-private fun FlowContent.householdsCard(households: List<Pair<InstanceStore.HouseholdInfo, Long>>) = section("card") {
+private fun FlowContent.householdsCard(s: UserSession, units: Units, households: List<Pair<InstanceStore.HouseholdInfo, Long>>, trashed: List<Trash.HouseholdEntry>) = section("card") {
     attributes["id"] = "households"
     div("card-head") { h2 { icon("users"); +"Households" } }
-    if (households.isEmpty()) {
+    if (households.isEmpty() && trashed.isEmpty()) {
         p("muted small") { +"None yet. Anyone can make one from New household garage." }
         return@section
     }
+    if (households.isEmpty()) p("muted small") { +"None right now." }
     ul("rows") {
         for ((h, bytes) in households) li {
             attributes["id"] = "household-${h.id}"
@@ -241,7 +242,30 @@ private fun FlowContent.householdsCard(households: List<Pair<InstanceStore.House
             if (h.activeOwners == 0) a("${People.PATH}/households/${h.id}/owner", classes = "btn outlined sm") { attributes["aria-label"] = "Make an owner of ${h.name}"; +"Make owner…" }
         }
     }
-    p("muted small") { +"You see names, member counts and disk use only. Owners add and remove their members; you can't add anyone, yourself included, to a household you aren't in." }
+    // Deleted by an owner (section 7.1): restoring brings back the folder and the members; the admin doesn't join.
+    if (trashed.isNotEmpty()) {
+        h3("sub-head") { +"Deleted households" }
+        ul("rows trash-list") {
+            for (e in trashed) li {
+                attributes["id"] = "deleted-household-${e.garageId}"
+                div("row-main") {
+                    strong { +e.name }
+                    span("muted") {
+                        +listOfNotNull(
+                            "Deleted ${units.date(e.deletedMs)}" + (e.deletedBy.takeIf { it.isNotEmpty() }?.let { " by $it" } ?: ""),
+                            "purged for good on ${units.date(e.purgeAtMs)}",
+                            if (e.members.size == 1) "1 member" else "${e.members.size} members",
+                        ).joinToString(" · ")
+                    }
+                }
+                form(action = "${People.PATH}/trash/${e.folder}/restore", method = FormMethod.post, classes = "inline") {
+                    hiddenInput(name = "csrf") { value = s.csrf }
+                    button(classes = "btn outlined sm") { attributes["aria-label"] = "Restore ${e.name}"; icon("history", "icon sm"); +"Restore" }
+                }
+            }
+        }
+    }
+    p("muted small") { +"You see names, member counts and disk use only. Owners add and remove their members; you can't add anyone, yourself included, to a household you aren't in. Restoring a deleted household brings back its own members; it doesn't add you." }
 }
 
 private fun FlowContent.activityCard(s: UserSession, units: Units, entries: List<InstanceStore.AuditEntry>) = section("card") {

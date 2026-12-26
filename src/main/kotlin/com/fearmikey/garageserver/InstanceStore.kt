@@ -1126,10 +1126,69 @@ class InstanceStore(file: File) : AutoCloseable {
         }
     }
 
-    /** Marks a trashed garage as purged (its folder is gone); the row stays so its id is never reused. */
+    /**
+     * Marks a trashed garage as purged (its folder is gone); the row stays so its id is never reused. A deleted
+     * household's member rows, kept for a restore, go now.
+     */
     @Synchronized
     fun markPurged(garageId: Long) {
-        conn.prepareStatement("UPDATE garages SET status='purged' WHERE id=? AND status='deleted'").use { it.setLong(1, garageId); it.executeUpdate() }
+        tx {
+            val n = conn.prepareStatement("UPDATE garages SET status='purged' WHERE id=? AND status='deleted'").use { it.setLong(1, garageId); it.executeUpdate() }
+            if (n == 1) for (table in listOf("memberships", "notified_alerts")) {
+                conn.prepareStatement("DELETE FROM $table WHERE garage_id=?").use { it.setLong(1, garageId); it.executeUpdate() }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ delete a household (docs/PEOPLE-DESIGN.md section 7.1)
+
+    /** A member of a deleted household: who lost access and how many of their phones were disconnected. */
+    data class DroppedMember(val userId: Long, val username: String, val role: Role, val phones: Int)
+
+    /** What [deleteHousehold] did: the household, everyone who was in it, the app passwords revoked. */
+    data class DeletedHousehold(val garage: Garage, val members: List<DroppedMember>, val appPasswords: Int)
+
+    sealed interface HouseholdDelete {
+        data class Done(val deleted: DeletedHousehold) : HouseholdDelete
+        data class Refused(val change: MemberChange) : HouseholdDelete
+    }
+
+    /**
+     * Owner [actorId] deletes household [garageId] (section 7.1), under the store lock: the garage is marked
+     * `deleted` (the caller moves its folder to the trash), so `call.garage()`, the switcher and sync refuse it
+     * at once; every app password bound to it is deleted (for all members), pending invitations and sent-alert
+     * marks go. The active member rows stay, untouched, so a restore brings everyone back with their roles; they
+     * grant nothing while the garage isn't active, and the purge deletes them. A private garage is never deleted
+     * this way ([MemberChange.PRIVATE]); only an active owner may do it ([MemberChange.NOT_ALLOWED]).
+     */
+    @Synchronized
+    fun deleteHousehold(garageId: Long, actorId: Long): HouseholdDelete {
+        val (g, refused) = householdOr(garageId)
+        if (refused != null) return HouseholdDelete.Refused(refused)
+        if (!isActiveOwner(garageId, actorId)) return HouseholdDelete.Refused(MemberChange.NOT_ALLOWED)
+        val members = members(garageId).filter { it.active }.map { DroppedMember(it.userId, it.username, it.role, it.phones) }
+        val revoked = tx {
+            conn.prepareStatement("UPDATE garages SET status='deleted' WHERE id=? AND status='active'").use { it.setLong(1, garageId); it.executeUpdate() }
+            conn.prepareStatement("DELETE FROM memberships WHERE garage_id=? AND status<>'active'").use { it.setLong(1, garageId); it.executeUpdate() }
+            conn.prepareStatement("DELETE FROM notified_alerts WHERE garage_id=?").use { it.setLong(1, garageId); it.executeUpdate() }
+            revokeGarageAppPasswords(garageId)
+        }
+        return HouseholdDelete.Done(DeletedHousehold(g!!, members, revoked))
+    }
+
+    /**
+     * Makes deleted household [garageId] active again (the caller has moved its folder back). Its member rows
+     * are still there, minus the people whose accounts were deleted meanwhile; with nobody left it stays in the
+     * trash. Returns the members who are back. No app passwords come back: phones connect again with new ones.
+     */
+    @Synchronized
+    fun restoreHousehold(garageId: Long): Pair<RestoreResult, List<Member>> {
+        val g = garage(garageId)
+        if (g == null || g.kind != HOUSEHOLD || g.status != "deleted") return RestoreResult.Refused("That household isn't in the trash any more.") to emptyList()
+        val members = members(garageId).filter { it.active }
+        if (members.isEmpty()) return RestoreResult.Refused("Nobody who was in ${g.name} has an account any more, so it can't be restored.") to emptyList()
+        conn.prepareStatement("UPDATE garages SET status='active' WHERE id=? AND status='deleted'").use { it.setLong(1, garageId); it.executeUpdate() }
+        return RestoreResult.Done(members.firstOrNull { it.role == Role.OWNER }?.userId ?: members.first().userId) to members
     }
 
     private fun blockIdentity(issuer: String, subject: String, nowMs: Long) {
