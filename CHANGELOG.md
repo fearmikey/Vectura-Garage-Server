@@ -6,7 +6,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-25
+## [1.3.0] - 2026-12-25
 
 ### Added
 
@@ -15,6 +15,16 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 - **Single sign-on on invite links**: an invite link shows **Continue with <provider>** next to the password form (only the provider buttons with SSO only on). The new account gets the invite's username and household and is linked to that provider account, even when the provider doesn't create accounts by itself. A provider account that already has an account here gets no second one, and the invite stays unused. Providers that create accounts can also **add new accounts to** a household the admin owns, as viewer or editor.
 - **Settings › Audit** (admins): who created, disabled or changed accounts, invites, admins, sign-in and app passwords, newest first, filtered by group or username, 50 per page. Entries are kept 90 days; used, expired and revoked invites are deleted after 30.
 - `garage-server list-users` and `garage-server make-admin <username>` (break-glass when no working admin is left; it also enables a disabled account).
+- **Shop / garage on service records** (Garage DB v50, `maintenance_records.shop`; `/info` feature
+  `maintenanceShop`; Vectura Garage discussion #131). The shop or garage that did a job shows on the
+  Service tab (and the tab's search finds it), in the service CSV's new `shop` column and on the service
+  report PDF. The service form has a Shop / garage box that suggests the shops used before. Phones on the
+  older app keep syncing: their edits never remove a shop, and they simply don't show it. Bundles schema
+  50 (MAX_KNOWN 50).
+
+## [1.2.0] - 2026-12-25
+
+### Added
 
 - Store packages updated to the current TrueNAS, Unraid, ZimaOS/CasaOS and Umbrel rules, and `packaging/set-store-version.sh` to point them at a release. The TrueNAS app defaults to port 30693, because another catalog app took 30659.
 - **Fleet costs report**: a page for every vehicle in the garage, opened from **Fleet costs** on the dashboard. Pick a year or All time to see what each vehicle cost, split into fuel & charging, service & repairs, mods, documents, insurance & registration (also broken down by type), other recurring costs and tolls & parking, with the total, the miles driven and the cost per mile (or km), plus fleet totals. Each column says what it includes. The numbers are the same as each vehicle's Expenses tab for that period. Registration fees, insurance premiums and document costs have no date, so they count only in All time, and a year view shows how much was left out. Download it as a PDF or CSV.
@@ -35,12 +45,6 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   the form keeps the single photo field. Phones on the old and new app can sync the same garage: no
   field is dropped, attached files are never cleaned up while a document names them, and a document
   saved with a photo on an old phone shows that photo on new phones. Bundles schema 48 (MAX_KNOWN 48).
-- **Shop / garage on service records** (Garage DB v50, `maintenance_records.shop`; `/info` feature
-  `maintenanceShop`; Vectura Garage discussion #131). The shop or garage that did a job shows on the
-  Service tab (and the tab's search finds it), in the service CSV's new `shop` column and on the service
-  report PDF. The service form has a Shop / garage box that suggests the shops used before. Phones on the
-  older app keep syncing: their edits never remove a shop, and they simply don't show it. Bundles schema
-  50 (MAX_KNOWN 50).
 - **GPS-estimated odometer readings** (Garage DB v49; `/info` feature `fuelOdometerSource`; Vectura
   Garage issue #113). A fill-up the app saved without an odometer, estimated from recorded GPS trips,
   shows as "≈ 10,312 mi" with "GPS estimate" on the fuel tab (also on phones), on the vehicle's
