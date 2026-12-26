@@ -29,6 +29,8 @@ No telemetry and no outbound connections unless you turn on notifications or NHT
   <Screenshot>https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png</Screenshot>
   <License>MIT</License>
   <Changes>
+### 1.4.0
+- Household garages to share with family: members with owner, editor and viewer roles, a garage switcher and per-garage settings.
 ### 1.3.0
 - Settings › People (accounts, invite links, disable, delete with a 7-day trash, single sign-on on invites) and Shop / garage on service records (Garage DB v50).
 ### 1.2.0

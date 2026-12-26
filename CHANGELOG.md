@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
 ### Added
 
 - **Household garages** ([design](docs/PEOPLE-DESIGN.md)): anyone can make a garage to share with family from **New household garage** (Settings › People › Your garages, or the garage switcher) and becomes its owner. A **garage switcher** in the top bar lists your private garage and your households and opens each one; it works without JavaScript and on phones.
