@@ -2,8 +2,14 @@
 
 Status: **approved by the owner** (Dec 25, 2026: every recommended answer in section 15 accepted). Being
 built in the order of section 14: PR 1 (accounts) is `People.kt` / `PeoplePages.kt`, PR 2 (delete and trash) adds
-`Trash.kt`, PR 3 (SSO on invites and placement) extends `OidcRoutes.kt`. Building it was approved in
-chat as feature 2 of the persona-testing batch, design first.
+`Trash.kt`, PR 3 (SSO on invites and placement) extends `OidcRoutes.kt`, PR 4 (households and members) is
+`Households.kt` (create, switcher, garage settings, settings scope split; members follow in part 2).
+Building it was approved in chat as feature 2 of the persona-testing batch, design first; PR 4 was approved in
+chat on Dec 25, 2026.
+
+Where PR 4 settled something this page left open: owner actions on pages every member can open (garage
+settings and members) answer **403** to viewers and editors (section 12's table), not the 404 of
+MULTI-USER section 9.2, which applies to owner-only pages members never see.
 
 This page is the user-facing half of [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md) (approved Dec 9,
 2026). Everything decided there still holds: roles **owner / editor / viewer** (section 4.1), a

@@ -64,6 +64,10 @@ class RouteClassTest {
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/backup") || route.startsWith("/g/{gid}/erase") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
+                // Household garages (Households.kt): making one is a user route; garage settings are read by every member, changed by owners.
+                route.startsWith("/garages") -> assertEquals(RouteClass.USER, c, route)
+                raw.endsWith("/settings/(method:GET)") && inGarage -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
+                raw.endsWith("/settings/(method:POST)") && inGarage -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") || route.startsWith("/g/{gid}/license") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
             }
         }

@@ -104,7 +104,7 @@ class AppParityTest {
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "metric"); append("currency_code", "USD") })
         assertEquals("metric", store.sharedSetting("units_type")!!.value)
         assertEquals("0.4505", store.sharedSetting("mileage_reimbursement_rate")!!.value)
-        assertTrue("0.4505" in browser.get("/settings/vehicles").bodyAsText())
+        assertTrue("0.4505" in browser.get("/g/1/settings").bodyAsText()) // the rate is the garage's (garage settings)
 
         // A phone that switched to imperial sends its own matching pair: stored as sent, not converted again.
         val later = System.currentTimeMillis() + 5_000

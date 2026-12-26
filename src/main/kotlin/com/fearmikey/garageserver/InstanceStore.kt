@@ -745,6 +745,31 @@ class InstanceStore(file: File) : AutoCloseable {
         return true
     }
 
+    /**
+     * A new household garage with [userId] as its only member and owner (MULTI-USER-DESIGN.md section 4.1,
+     * decision 3: any account may make one). Refused (null) once [userId] made [MAX_HOUSEHOLDS] that still
+     * exist, so a script can't fill the disk with garages; counted under the store lock.
+     */
+    @Synchronized
+    fun createHousehold(userId: Long, name: String, nowMs: Long = System.currentTimeMillis()): Long? {
+        val made = conn.prepareStatement("SELECT COUNT(*) FROM garages WHERE created_by=? AND kind=? AND status='active'").use { ps ->
+            ps.setLong(1, userId); ps.setString(2, HOUSEHOLD); ps.executeQuery().use { it.next(); it.getInt(1) }
+        }
+        if (made >= MAX_HOUSEHOLDS) return null
+        return tx {
+            val gid = insertGarage(HOUSEHOLD, name, userId, nowMs)
+            insertMembership(gid, userId, Role.OWNER, nowMs)
+            gid
+        }
+    }
+
+    /** Renames household [garageId]; private garages keep "<username>'s garage". False when it isn't an active household. */
+    @Synchronized
+    fun renameHousehold(garageId: Long, name: String): Boolean =
+        conn.prepareStatement("UPDATE garages SET name=? WHERE id=? AND kind=? AND status='active'").use {
+            it.setString(1, name.take(GarageNames.MAX)); it.setLong(2, garageId); it.setString(3, HOUSEHOLD); it.executeUpdate()
+        } == 1
+
     /** Household garages [userId] is an active owner of (where an admin's invite may place someone, section 2). */
     fun householdsOwnedBy(userId: Long): List<MyGarage> = garagesOf(userId).filter { it.kind == HOUSEHOLD && it.role == Role.OWNER }
 
@@ -1013,7 +1038,16 @@ class InstanceStore(file: File) : AutoCloseable {
         const val MAX_OPEN_INVITES = 20
         const val INVITE_KEEP_MS = 30L * 24 * 3600 * 1000
         const val AUDIT_KEEP_MS = 90L * 24 * 3600 * 1000
+        /** Household garages one account may have made (and not deleted). */
+        const val MAX_HOUSEHOLDS = 20
     }
+}
+
+/** Household names: what people type, trimmed; no control characters (MULTI-USER-DESIGN.md section 4.1). */
+object GarageNames {
+    const val MAX = 60
+    const val RULE = "Name: 1 to $MAX characters."
+    fun clean(raw: String?): String? = raw?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() && it.length <= MAX && it.none(Char::isISOControl) }
 }
 
 /** Username rules from first-run setup (docs/MULTI-USER-DESIGN.md section 5.1); unique ignoring case ([InstanceStore.usernameTaken]). */

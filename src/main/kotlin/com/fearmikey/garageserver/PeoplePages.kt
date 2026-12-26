@@ -169,20 +169,26 @@ private fun FlowContent.postItem(s: UserSession, action: String, iconName: Strin
 
 private fun FlowContent.garagesCard(garages: List<InstanceStore.MyGarage>) = section("card") {
     attributes["id"] = "your-garages"
-    div("card-head") { h2 { icon("car"); +"Your garages" } }
-    ul("rows") {
-        for (g in garages) li {
-            div("row-main") {
-                strong { +g.name }
-                span("muted") {
-                    +(if (g.kind == "private") "Private" else if (g.members == 1) "Household · 1 member" else "Household · ${g.members} members")
-                    +" · you: ${g.role.wire}"
-                }
-            }
-            a("/g/${g.id}/", classes = "btn outlined sm") { +"Open" }
+    div("card-head") {
+        h2 { icon("car"); +"Your garages" }
+        div("card-actions") {
+            a("/garages/new", classes = "btn tonal sm") { attributes["id"] = "new-household"; icon("plus", "icon sm"); +"New household garage" }
         }
     }
-    p("muted small") { +"Your private garage is yours alone. Household garages, shared with family members, come in a later version." }
+    ul("rows") {
+        for (g in Households.ordered(garages)) li {
+            attributes["id"] = "garage-${g.id}"
+            div("row-main") {
+                strong { +g.name }
+                span("muted") { +"${Households.kindWord(g)} · you: ${g.role.wire}" }
+            }
+            div("row-actions") {
+                a(Households.settingsPath(g.id), classes = "btn text sm") { attributes["aria-label"] = "Settings of ${g.name}"; +"Settings" }
+                a("/g/${g.id}/", classes = "btn outlined sm") { attributes["aria-label"] = "Open ${g.name}"; +"Open" }
+            }
+        }
+    }
+    p("muted small") { +"Your private garage is yours alone. A household garage is shared: everyone in it sees its vehicles, and owners and editors can change them." }
 }
 
 private fun FlowContent.activityCard(s: UserSession, units: Units, entries: List<InstanceStore.AuditEntry>) = section("card") {

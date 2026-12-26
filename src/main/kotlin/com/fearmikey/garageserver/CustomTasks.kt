@@ -92,13 +92,12 @@ object CustomTasks {
     }
 }
 
-/** POST routes behind the Settings page's Custom tasks card (garage:editor; custom tasks are per garage). Each form carries the CSRF token. */
+/** POST routes behind the garage settings page's Custom tasks card (garage:editor; custom tasks are per garage). Each form carries the CSRF token. */
 fun Route.customTaskRoutes() {
-    fun back(msg: String, error: Boolean) = SettingsMenu.back("custom-tasks", msg, error)
-
-    suspend fun ApplicationCall.done(materializer: SyncMaterializer, error: String?, ok: String) {
-        if (error == null) withContext(Dispatchers.IO) { runCatching { materializer.rebuildNow() } }
-        respondRedirect(back(error ?: ok, error != null))
+    // Custom tasks belong to the garage, so they live on its settings page (Households.kt).
+    suspend fun ApplicationCall.done(g: GarageCall, error: String?, ok: String) {
+        if (error == null) withContext(Dispatchers.IO) { runCatching { g.ctx.materializer.rebuildNow() } }
+        respondRedirect(Households.back(g.ctx.id, "custom-tasks", error ?: ok, error != null))
     }
 
     routeClass(RouteClass.GARAGE_EDITOR) {
@@ -107,21 +106,21 @@ fun Route.customTaskRoutes() {
             val p = call.receiveParameters()
             if (!call.checkCsrf(g.session, p["csrf"])) return@post
             if (g.ctx.sync.isEmpty()) return@post call.respondText("Custom tasks need Vectura Garage Server sync.", status = HttpStatusCode.Conflict)
-            call.done(g.ctx.materializer, CustomTasks.add(g.ctx.sync, p["category"], p["name"]), "Task added. Phones get it on their next sync.")
+            call.done(g, CustomTasks.add(g.ctx.sync, p["category"], p["name"]), "Task added. Phones get it on their next sync.")
         }
 
         post("/settings/custom-tasks/{uuid}") {
             val g = call.garage(Role.EDITOR) ?: return@post
             val p = call.receiveParameters()
             if (!call.checkCsrf(g.session, p["csrf"])) return@post
-            call.done(g.ctx.materializer, CustomTasks.rename(g.ctx.sync, call.parameters["uuid"].orEmpty(), p["name"]), "Task renamed. Records keep the name they were saved with.")
+            call.done(g, CustomTasks.rename(g.ctx.sync, call.parameters["uuid"].orEmpty(), p["name"]), "Task renamed. Records keep the name they were saved with.")
         }
 
         post("/settings/custom-tasks/{uuid}/delete") {
             val g = call.garage(Role.EDITOR) ?: return@post
             val p = call.receiveParameters()
             if (!call.checkCsrf(g.session, p["csrf"])) return@post
-            call.done(g.ctx.materializer, CustomTasks.delete(g.ctx.sync, call.parameters["uuid"].orEmpty()), "Task removed from the list. Records keep the name.")
+            call.done(g, CustomTasks.delete(g.ctx.sync, call.parameters["uuid"].orEmpty()), "Task removed from the list. Records keep the name.")
         }
     }
 }

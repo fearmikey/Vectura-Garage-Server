@@ -6,6 +6,15 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- **Household garages** ([design](docs/PEOPLE-DESIGN.md)): anyone can make a garage to share with family from **New household garage** (Settings › People › Your garages, or the garage switcher) and becomes its owner. A **garage switcher** in the top bar lists your private garage and your households and opens each one; it works without JavaScript and on phones.
+- **Garage settings** (`/g/<garage>/settings`, from the switcher): the household's name, its currency and mileage reimbursement rate, the tabs hidden for new vehicles and its custom tasks. Every member can open it; owners change the garage's settings, editors its custom tasks, viewers only read.
+
+### Changed
+
+- **Settings that belong to a garage moved to its garage settings page**: currency, mileage reimbursement rate, tabs hidden for new vehicles and custom tasks. Everything that is yours stays under Settings (units, theme, dashboard, reminder windows, which costs count, date and time) and now applies to every garage you open. Settings › Vehicles & reminders is now **Reminders & costs**, with a link to each garage's settings. Nothing changes for phones: a phone still syncs its garage's currency, rate and tabs and its person's own settings.
+
 ## [1.3.0] - 2026-12-25
 
 ### Added

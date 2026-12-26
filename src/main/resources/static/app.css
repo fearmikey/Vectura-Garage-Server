@@ -1141,3 +1141,29 @@ code.link-text { display: block; overflow-wrap: anywhere; font-size: .9rem; }
   .card-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
 .delete-facts { margin: 0 0 1rem; padding-left: 1.2rem; display: grid; gap: .4rem; }
+
+/* Household garages (Households.kt): the garage switcher in the top bar, garage settings. */
+.topbar-start { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.garage-switch { position: relative; min-width: 0; }
+.garage-switch > summary { list-style: none; }
+.garage-switch > summary::-webkit-details-marker { display: none; }
+.garage-switch-btn {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 40px; max-width: 260px; padding: 0 .7rem 0 .8rem;
+  border-radius: var(--shape-full); border: 1px solid var(--outline-variant); color: var(--on-surface); font-size: .9rem; font-weight: 500; cursor: pointer;
+}
+.garage-switch[open] > .garage-switch-btn { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+.garage-switch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.garage-switch-caret { flex: none; }
+.garage-switch-panel { left: 0; right: auto; min-width: 280px; max-width: min(360px, calc(100vw - 1rem)); }
+.garage-switch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.garage-switch-item { align-items: flex-start; min-height: 52px; padding: .45rem .75rem; text-align: left; }
+.garage-switch-item.current { background: var(--secondary-container); color: var(--on-secondary-container); }
+.garage-switch-text { display: flex; flex-direction: column; min-width: 0; font-weight: 500; }
+.garage-switch-title { overflow-wrap: anywhere; }
+.garage-switch-actions { border-top: 1px solid var(--outline-variant); margin-top: .35rem; padding-top: .35rem; display: flex; flex-direction: column; }
+.read-only-field strong { font-weight: 500; overflow-wrap: anywhere; }
+.read-only-field .field-label { color: var(--on-surface-variant); font-size: .85rem; }
+@media (max-width: 640px) {
+  .topbar-start:has(.garage-switch) .brand-name { display: none; }
+  .garage-switch-btn { max-width: calc(100vw - 9rem); }
+}

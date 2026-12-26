@@ -75,7 +75,7 @@ object People {
             "two_step_disabled_by_admin", "identity_blocked",
         )),
         "members" to ("Members" to setOf(
-            "household_created", "member_invited", "member_accepted", "member_declined", "member_invite_revoked", "member_added",
+            "household_created", "household_renamed", "member_invited", "member_accepted", "member_declined", "member_invite_revoked", "member_added",
             "member_role_changed", "member_removed", "member_left",
         )),
         "sign-in" to ("Sign-in" to setOf(

@@ -33,6 +33,9 @@ class SettingsMenuTest {
             assertTrue(old in SettingsMenu.LEGACY, old)
         }
         assertEquals("/settings/vehicles#reminders", SettingsMenu.cardUrl("reminders"))
+        // Moved to each garage's settings page: old anchors land on the card that links there.
+        assertEquals("/settings/vehicles#garage-settings", SettingsMenu.LEGACY["vehicles"])
+        assertEquals("/settings/vehicles#garage-settings", SettingsMenu.LEGACY["custom-tasks"])
         assertEquals("/settings/security#recovery-codes", SettingsMenu.cardUrl("recovery-codes"))
         assertEquals("/settings/notifications", SettingsMenu.cardUrl("notifications"))
         assertEquals("/settings/server#server", SettingsMenu.cardUrl("server"))
@@ -56,11 +59,11 @@ class SettingsMenuTest {
     @Test
     fun summaries() {
         val miles = Units(metric = false, currency = "$", prefs = DisplayPrefs(maintenanceMiles = 1000, maintenanceDays = 14, defaultHiddenTabs = setOf("TRIPS", "MODS")))
-        assertEquals("Miles · USD · Dark", SettingsMenu.generalSummary(miles, "USD", "dark"))
-        assertEquals("Kilometers · EUR · System theme", SettingsMenu.generalSummary(Units(metric = true, currency = "€"), "EUR", "system"))
-        assertEquals("UK units · GBP · Light", SettingsMenu.generalSummary(Units(metric = false, ukMixed = true, currency = "£"), "GBP", "light"))
-        assertEquals("Due soon: 1,000 mi or 14 days · 2 tabs hidden", SettingsMenu.vehiclesSummary(miles))
-        assertTrue(SettingsMenu.vehiclesSummary(Units(metric = false, currency = "$")).endsWith("No tabs hidden"))
+        // Currency and hidden tabs belong to each garage now (garage settings), so the menu shows only personal values.
+        assertEquals("Miles · Dark", SettingsMenu.generalSummary(miles, "dark"))
+        assertEquals("Kilometers · System theme", SettingsMenu.generalSummary(Units(metric = true, currency = "€"), "system"))
+        assertEquals("UK units · Light", SettingsMenu.generalSummary(Units(metric = false, ukMixed = true, currency = "£"), "light"))
+        assertEquals("Due soon: 1,000 mi or 14 days", SettingsMenu.vehiclesSummary(miles))
         assertEquals("Off", SettingsMenu.notificationsSummary(emptyList()))
         assertEquals("Push + email on", SettingsMenu.notificationsSummary(listOf(Channels.EMAIL, Channels.WEBPUSH)))
         assertEquals("ntfy + Gotify + webhook on", SettingsMenu.notificationsSummary(listOf(Channels.WEBHOOK, Channels.GOTIFY, Channels.NTFY)))
