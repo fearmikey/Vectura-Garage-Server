@@ -243,8 +243,7 @@ object FleetCosts {
 
     fun pdf(r: FleetReport, units: Units, garageName: String, now: Long = System.currentTimeMillis()): ByteArray {
         val pdf = PdfWriter(PW, PH)
-        val cur = if (PdfWriter.encodable(units.currency)) units.currency else units.currencyCode + " "
-        fun money(x: Double) = if (x > 0) cur + "%,.2f".format(Locale.US, x) else "–"
+        fun money(x: Double) = if (x > 0) units.pdfMoney("%,.2f".format(Locale.US, x)) else "–"
         val du = units.distanceUnit
         var page = pdf.newPage()
         var y = TOP
@@ -299,7 +298,7 @@ object FleetCosts {
         }
         fun tail(miles: Double?, cpm: Double?): List<String> = listOf(
             miles?.let { "%,d".format(Locale.US, Math.round(units.distanceValue(it))) } ?: "–",
-            cpm?.let { cur + "%.3f".format(Locale.US, it / units.distanceValue(1.0)) } ?: "–",
+            cpm?.let { units.pdfMoney("%.3f".format(Locale.US, it / units.distanceValue(1.0))) } ?: "–",
         )
         tableHead()
         for (row in r.rows) {

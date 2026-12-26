@@ -107,8 +107,7 @@ object ServiceReport {
     fun render(data: Data, units: Units, options: Options = Options(), now: Long = System.currentTimeMillis(), open: Set<String> = data.recalls.defaultOpen): ByteArray {
         val v = data.vehicle
         val pdf = PdfWriter()
-        val cur = if (PdfWriter.encodable(units.currency)) units.currency else units.currencyCode + " "
-        fun money(x: Double) = cur + "%,.2f".format(Locale.US, x)
+        fun money(x: Double) = units.pdfMoney("%,.2f".format(Locale.US, x))
         // A row without a cost prints nothing, like the web pages' "–" and the empty CSV cell (not $0.00).
         fun cost(x: Double) = if (x > 0) money(x) else ""
         val title = listOfNotNull(v.year?.toString(), v.make, v.model, v.trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { v.name }
@@ -385,7 +384,7 @@ object ServiceReport {
             else "No recall campaigns saved in Vectura Garage for $ymm. Not verified with NHTSA by this server."
     }
 
-    /** The app's recordText: task and description, the attachment count, then the notes on their own line. */
+    /** The app's recordText: task and description, the attachment count and shop, then the notes on their own line. */
     internal fun recordText(r: ServiceRecord, notes: String?): String {
         val text = when {
             r.task.isNotBlank() && r.description.isNotBlank() && r.task != r.description -> "${r.task}: ${r.description}"
@@ -394,7 +393,9 @@ object ServiceReport {
         }
         val n = r.attachments.size
         val withAttachments = if (n == 0) text else "$text · ${plural(n, "attachment", "attachments")}"
-        return if (notes.isNullOrEmpty()) withAttachments else "$withAttachments\n$notes"
+        // The shop (Garage v50, app discussion #131) after the attachment count, as in the app's report.
+        val withShop = if (r.shop.isBlank()) withAttachments else "$withAttachments · Shop: ${r.shop}"
+        return if (notes.isNullOrEmpty()) withShop else "$withShop\n$notes"
     }
 
     private fun plural(n: Int, one: String, other: String) = "$n ${if (n == 1) one else other}"

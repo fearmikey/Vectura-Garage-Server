@@ -134,6 +134,11 @@ data class EditForm(
             // A column an older app didn't send, posted as the default the form showed, stays absent when that
             // is also the column's own default (a v47 document's category reads as OTHER either way).
             if (old != null && f.column !in old && f.default != null && raw == f.default && columnDefault(entity, f.column) == f.default) continue
+            // Likewise a text column an older app didn't send (a v49 service record's shop), left blank, when its
+            // own default is '': the record keeps not having it instead of gaining an empty value.
+            if (old != null && f.column !in old && f.default == null && raw.isEmpty() && (f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT) &&
+                columnDefault(entity, f.column) == ""
+            ) continue
             if (raw.isEmpty()) {
                 if (f.required) return fail("${f.label} is required.")
                 out[f.column] = when {
@@ -396,7 +401,8 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             date("date", "Date", required = true),
             EditField("mileage", "Odometer", FieldKind.DISTANCE, hint = "Leave blank if you don't know it", zeroIsBlank = true),
             select("category", "Category", MAINTENANCE_CATEGORIES), text("taskName", "Task", hint = "e.g. Oil change; matches your schedule intervals"),
-            money("cost", "Cost", required = true), long("description", "Description"),
+            money("cost", "Cost", required = true), text("shop", "Shop / garage", hint = "Who did the work; leave blank for your own work"),
+            long("description", "Description"),
             EditField("attachments", "Receipts and photos", FieldKind.ATTACHMENTS, section = "Attachments"),
             bool("isDeferred", "Deferred (do it later)"), EditField("deferredMiles", "Deferred by", FieldKind.DISTANCE), EditField("deferredMonths", "Deferred by (months)", FieldKind.INT),
         ),

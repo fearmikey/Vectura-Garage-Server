@@ -196,6 +196,20 @@ class SettingsTest {
         assertEquals("USD", AppCurrency.fromCode("nope").code)
     }
 
+    @Test
+    fun someCurrenciesGoAfterTheAmount() {
+        fun units(code: String) = AppCurrency.fromCode(code).let { Units(metric = true, currency = it.symbol, currencyCode = it.code) }
+        assertEquals("138.00\u00A0zł", units("PLN").money(138.0))
+        assertEquals("2,299.00\u00A0Kč", units("CZK").money(2299.0))
+        assertEquals("6.500\u00A0zł", units("PLN").money3(6.5))
+        assertEquals("6.50\u00A0zł/L", units("PLN").pricePerVolume(65.0, 10.0 / Units.L_PER_GAL))
+        assertEquals(listOf("5.00\u00A0Ft", "5.00\u00A0kr", "5.00\u00A0kr", "5.00\u00A0kr"), listOf("HUF", "SEK", "NOK", "DKK").map { units(it).money(5.0) })
+        // Every other currency stays in front.
+        for (c in AppCurrency.SUPPORTED.filter { it.code !in AppCurrency.SYMBOL_AFTER_AMOUNT }) assertEquals("${c.symbol}5.00", units(c.code).money(5.0), c.code)
+        // The PDF fonts have kr and Ft but not zł and Kč, which show their code on the same side.
+        assertEquals(listOf("5.00\u00A0PLN", "5.00\u00A0CZK", "5.00\u00A0kr", "INR 5.00", "$5.00", "€5.00"), listOf("PLN", "CZK", "SEK", "INR", "USD", "EUR").map { units(it).pdfMoney("5.00") })
+    }
+
     // ------------------------------------------------------------ due-soon windows
 
     @Test

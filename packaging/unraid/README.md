@@ -14,7 +14,7 @@ and the starter repository <https://github.com/unraid/unraid-community-apps-star
 | | |
 |---|---|
 | Image | `ghcr.io/fearmikey/garage-server:latest` (CI pushes `latest`, `X.Y.Z` and `X.Y` on `v*` tags, amd64 + arm64), so Unraid's update check sees new releases |
-| Port | host `30659` (same default as the TrueNAS app) → container `8080`; `WebUI` is `http://[IP]:[PORT:8080]/`, so Unraid follows whatever host port the user picks |
+| Port | host `30659` → container `8080`; `WebUI` is `http://[IP]:[PORT:8080]/`, so Unraid follows whatever host port the user picks |
 | `/data` | `/mnt/user/appdata/garage-server`, read/write, required |
 | `/import` | optional, read-only, advanced; empty by default, and Unraid skips a path with no host folder |
 | Variables | `GARAGE_BASE_URL` (required), `GARAGE_SECURE_COOKIES` (`false`/`true`), `GARAGE_KEEP_SNAPSHOTS` and `GARAGE_MAX_UPLOAD_MB` (advanced). `TZ` is not in the template: Unraid adds `TZ` with the server's time zone to every container. Names are the frozen ones from [`../truenas/README.md`](../truenas/README.md#frozen-at-submission) |

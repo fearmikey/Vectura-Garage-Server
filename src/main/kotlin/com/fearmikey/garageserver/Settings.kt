@@ -59,6 +59,12 @@ data class AppCurrency(val code: String, val symbol: String, val name: String) {
             AppCurrency("SAR", "SAR", "Saudi Riyal"),
         )
 
+        /**
+         * Currencies written after the amount ("138.00 zł"), the app's AppCurrency.isSymbolAfterAmount
+         * (Vectura Garage issue #150). All others go before it.
+         */
+        val SYMBOL_AFTER_AMOUNT: Set<String> = setOf("PLN", "CZK", "HUF", "SEK", "NOK", "DKK")
+
         /** Like the app's fromCode: the list first, then any ISO 4217 code the JDK knows, else null. */
         fun byCode(code: String?): AppCurrency? {
             if (code.isNullOrBlank() || !code.matches(Regex("[A-Za-z]{3}"))) return null
