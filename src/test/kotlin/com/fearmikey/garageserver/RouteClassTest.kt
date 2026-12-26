@@ -69,6 +69,8 @@ class RouteClassTest {
                 // Members (Members.kt, PEOPLE-DESIGN.md section 3): the list and Leave for every member, every change for owners.
                 route == "/g/{gid}/people" || route == "/g/{gid}/leave" -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
                 route.startsWith("/g/{gid}/people/") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
+                // Delete a household (PEOPLE-DESIGN.md section 7.1): the confirmation page and the delete are owner actions.
+                route == "/g/{gid}/delete" -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 raw.endsWith("/settings/(method:GET)") && inGarage -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
                 raw.endsWith("/settings/(method:POST)") && inGarage -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/sync/edit") || route.startsWith("/g/{gid}/settings/custom-tasks") || route.startsWith("/g/{gid}/app-passwords") || route.startsWith("/g/{gid}/license") -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)

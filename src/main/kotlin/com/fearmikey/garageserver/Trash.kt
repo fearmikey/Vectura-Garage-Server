@@ -87,29 +87,123 @@ class Trash(private val config: Config, private val instance: InstanceStore, pri
         return r
     }
 
+    // ------------------------------------------------------------ households (docs/PEOPLE-DESIGN.md section 7.1)
+
+    /** A deleted household waiting in the trash: [folder] holds its files and household.json. */
+    data class HouseholdEntry(val folder: String, val garageId: Long, val name: String, val deletedMs: Long, val deletedBy: String, val members: List<String>) {
+        val purgeAtMs: Long get() = deletedMs + KEEP_MS
+    }
+
+    sealed interface HouseholdDeleted {
+        data class Done(val deleted: InstanceStore.DeletedHousehold, val entry: HouseholdEntry) : HouseholdDeleted
+        data class Refused(val change: InstanceStore.MemberChange) : HouseholdDeleted
+    }
+
+    /**
+     * Owner [actorId] ([actorName]) deletes household [garageId]: [InstanceStore.deleteHousehold] (members lose
+     * access, app passwords revoked), the sync cache forgets them (401 at once), then the folder moves here with
+     * a household.json (name, who deleted it, the members' usernames and roles; no secrets).
+     */
+    suspend fun deleteHousehold(garageId: Long, actorId: Long, actorName: String): HouseholdDeleted {
+        val ms = now()
+        val d = when (val r = instance.deleteHousehold(garageId, actorId)) {
+            is InstanceStore.HouseholdDelete.Refused -> return HouseholdDeleted.Refused(r.change)
+            is InstanceStore.HouseholdDelete.Done -> r.deleted
+        }
+        SyncAuth.clear()
+        val folder = "garage-$garageId-$ms"
+        runCatching { registry.moveToTrash(garageId, File(dir, folder)) }
+            .onFailure { log.error("Couldn't move household {} to the trash; it stays marked deleted", garageId, it) }
+        val target = File(dir, folder).also { it.mkdirs() }
+        File(target, HOUSEHOLD_JSON).writeText(buildJsonObject {
+            put("version", 1)
+            put("garageId", garageId)
+            put("name", d.garage.name)
+            put("deletedAt", ms)
+            put("deletedBy", actorName)
+            put("members", buildJsonArray { for (m in d.members) add(buildJsonObject { put("username", m.username); put("role", m.role.wire) }) })
+        }.toString())
+        log.info("Household {} deleted by {}; in the trash until purge", garageId, actorName)
+        return HouseholdDeleted.Done(d, HouseholdEntry(folder, garageId, d.garage.name, ms, actorName, d.members.map { it.username }))
+    }
+
+    /** Deleted households that can still be restored, newest first. */
+    fun households(): List<HouseholdEntry> = (dir.listFiles() ?: emptyArray())
+        .filter { it.isDirectory && FOLDER.matches(it.name) && File(it, HOUSEHOLD_JSON).isFile }
+        .mapNotNull { f ->
+            runCatching {
+                val o = Json.parseToJsonElement(File(f, HOUSEHOLD_JSON).readText()).jsonObject
+                HouseholdEntry(
+                    f.name, o["garageId"]!!.jsonPrimitive.longOrNull!!, o["name"]!!.jsonPrimitive.content, o["deletedAt"]!!.jsonPrimitive.longOrNull!!,
+                    o["deletedBy"]?.jsonPrimitive?.content.orEmpty(), o["members"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["username"]?.jsonPrimitive?.content },
+                ).takeIf { f.name.startsWith("garage-${it.garageId}-") }
+            }.getOrNull()
+        }
+        .sortedByDescending { it.deletedMs }
+
+    fun household(folder: String): HouseholdEntry? = if (!FOLDER.matches(folder)) null else households().firstOrNull { it.folder == folder }
+
+    /**
+     * Restores the household in [folder]: its folder back to `garages/<id>/`, then the garage active again with
+     * the members still on the server ([InstanceStore.restoreHousehold]). A refusal moves the folder back here.
+     */
+    fun restoreHousehold(folder: String): Pair<InstanceStore.RestoreResult, List<InstanceStore.Member>> {
+        val e = household(folder) ?: return InstanceStore.RestoreResult.Refused("That household isn't in the trash any more.") to emptyList()
+        if (instance.garage(e.garageId)?.status != "deleted") return InstanceStore.RestoreResult.Refused("That household isn't in the trash any more.") to emptyList()
+        val src = File(dir, folder)
+        try {
+            registry.restoreFromTrash(e.garageId, src)
+        } catch (ex: Exception) {
+            log.error("Restore of household {} failed while moving its folder back", e.garageId, ex)
+            return InstanceStore.RestoreResult.Refused("The garage folder couldn't be moved back. See the server log.") to emptyList()
+        }
+        val r = instance.restoreHousehold(e.garageId)
+        if (r.first is InstanceStore.RestoreResult.Refused) {
+            runCatching { java.nio.file.Files.move(registry.paths(e.garageId).dir.toPath(), src.toPath()) }
+            return r
+        }
+        File(registry.paths(e.garageId).dir, HOUSEHOLD_JSON).delete()
+        log.info("Household {} restored from the trash", e.garageId)
+        return r
+    }
+
+    /** What [purge] deleted for good: usernames of accounts and names of households (one audit entry each). */
+    data class Purged(val accounts: List<String>, val households: List<String>)
+
     /** Deletes trash folders older than [KEEP_MS] for good and returns the usernames purged (one audit entry each). */
-    fun purge(): List<String> {
+    fun purge(): List<String> = purgeAll().accounts
+
+    /** [purge], also naming the households purged. */
+    fun purgeAll(): Purged {
         val t = now()
         val purged = mutableListOf<String>()
+        val households = mutableListOf<String>()
         for (f in dir.listFiles() ?: emptyArray()) {
             val m = FOLDER.matchEntire(f.name) ?: continue
             val ms = m.groupValues[3].toLongOrNull() ?: continue
             if (t - ms < KEEP_MS) continue
             val username = runCatching { Json.parseToJsonElement(File(f, ACCOUNT_JSON).readText()).jsonObject["username"]?.jsonPrimitive?.content }.getOrNull()
+            val household = runCatching { Json.parseToJsonElement(File(f, HOUSEHOLD_JSON).readText()).jsonObject["name"]?.jsonPrimitive?.content }.getOrNull()
             if (!f.deleteRecursively()) { log.warn("Couldn't delete {} from the trash", f.name); continue }
-            if (m.groupValues[1] == "garage") m.groupValues[2].toLongOrNull()?.let(instance::markPurged)
+            val gid = if (m.groupValues[1] == "garage") m.groupValues[2].toLongOrNull() else null
+            gid?.let(instance::markPurged)
             if (username != null) {
                 purged += username
                 instance.audit("account_purged", null, "server", target = username, detail = "trash older than 7 days")
             }
+            if (household != null) {
+                households += household
+                instance.audit("household_purged", null, "server", gid, household, "trash older than 7 days")
+            }
             log.info("Purged {} from the trash", f.name)
         }
-        return purged
+        return Purged(purged, households)
     }
 
     companion object {
         const val KEEP_MS = 7L * 24 * 3600 * 1000
         const val ACCOUNT_JSON = "account.json"
+        const val HOUSEHOLD_JSON = "household.json"
         private val FOLDER = Regex("(garage|account)-(\\d{1,18})-(\\d{1,18})")
 
         internal fun toJson(a: InstanceStore.DeletedAccount, deletedMs: Long, folders: Map<Long, String>): JsonObject = buildJsonObject {

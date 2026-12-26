@@ -68,6 +68,8 @@ class GarageCall(val session: UserSession, val ctx: GarageContext, val role: Rol
 
 /** Server-wide objects the access checks need, kept in the application's attributes. */
 class Web(val config: Config, val instance: InstanceStore, val registry: GarageRegistry, val account: Account) {
+    /** Deleted accounts' and households' garages, kept 7 days (Trash.kt, docs/PEOPLE-DESIGN.md section 7). */
+    val trash: Trash = Trash(config, instance, registry)
     fun view(garageId: Long, role: Role, userId: Long): GarageView? = instance.garage(garageId)?.let { g ->
         GarageView(g.id, g.name, role, runCatching { registry.theme(userId, g.id).current() }.getOrNull())
     }

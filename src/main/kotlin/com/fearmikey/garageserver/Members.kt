@@ -92,7 +92,8 @@ fun Route.memberRoutes() {
             val i = call.web.instance
             val garage = i.garage(g.ctx.id)!!
             val phones = i.appPasswords(g.session.userId, g.ctx.id).size
-            call.respondHtml { leavePage(g.session, garage, g.role, phones) }
+            val onlyMember = i.memberships(g.ctx.id).count { it.active } == 1
+            call.respondHtml { leavePage(g.session, garage, g.role, phones, onlyMember) }
         }
         post("/leave") {
             val g = call.garage(Role.VIEWER) ?: return@post
@@ -319,7 +320,7 @@ private fun afterPhones(call: ApplicationCall, revoked: Int, gid: Long, s: UserS
 private const val PRIVATE_TEXT = "Private garages can't have other members. Make a household garage to share vehicles."
 
 private fun lastOwnerText(onlyMember: Boolean, self: Boolean): String = when {
-    onlyMember -> "You are the only member of this household, so it can't be left. Add someone as owner first."
+    onlyMember -> "You are the only member of this household, so it can't be left. Delete it from its garage settings instead, or add someone as owner first."
     self -> "You are the last owner of this household. Make someone else an owner first."
     else -> "A household keeps at least one active owner. Make someone else an owner first."
 }
@@ -483,10 +484,22 @@ fun HTML.memberConfirmPage(s: UserSession, garage: Garage, m: InstanceStore.Memb
 }
 
 /** /g/{gid}/leave: confirmation, or why it can't be left. */
-fun HTML.leavePage(s: UserSession, garage: Garage, role: Role, phones: Int) = page("Leave", s, Nav.SETTINGS, "settings-page") {
+fun HTML.leavePage(s: UserSession, garage: Garage, role: Role, phones: Int, onlyMember: Boolean = false) = page("Leave", s, Nav.SETTINGS, "settings-page") {
     garageCrumbs(s, garage, "Leave")
     if (garage.kind != InstanceStore.HOUSEHOLD) {
         hero("This is your private garage", "It stays yours and can't be left. To share a vehicle, make a household garage.")
+        return@page
+    }
+    // The only member can't leave (the household would have no owner), but can delete it (PEOPLE-DESIGN.md section 7.1).
+    if (onlyMember && role == Role.OWNER) {
+        hero("You are the only member of ${garage.name}", "If you left, nobody would be in it, so it can't be left. Delete it instead: it goes to the trash for 7 days, where a server admin can restore it. Or add someone as owner first, then leave.")
+        section("card") {
+            attributes["id"] = "confirm"
+            div("form-actions") {
+                a(Households.deletePath(garage.id), classes = "btn filled danger-fill") { icon("trash", "icon sm"); +"Delete ${garage.name}…" }
+                a(Members.path(garage.id), classes = "btn text") { +"Add someone" }
+            }
+        }
         return@page
     }
     hero("Leave ${garage.name}?", "You lose access to its vehicles and records." + (if (phones > 0) " Your ${Members.phonesWord(phones)} connected to it stop${if (phones == 1) "s" else ""} syncing it." else "") + " Records you added stay. To come back, an owner adds you again.")
