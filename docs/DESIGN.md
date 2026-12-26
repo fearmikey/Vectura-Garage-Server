@@ -194,6 +194,8 @@ garage-server/
 - **Phase 3: editing in the browser**, building on phase 2.
 - **Multiple users/households** on one server: approved design in
   [MULTI-USER-DESIGN.md](MULTI-USER-DESIGN.md) (private garage per account plus household garages).
+  The page that manages them, Settings › People, follows [PEOPLE-DESIGN.md](PEOPLE-DESIGN.md)
+  (approved); its accounts half (invites, disable, reset links, admins, audit log) is built.
 
 ## 11. Estimate and milestones (phase 1)
 

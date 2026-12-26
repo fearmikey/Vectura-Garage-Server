@@ -107,6 +107,11 @@ class AuthStore private constructor(private val conn: Connection, val userId: Lo
         conn.prepareStatement("SELECT COUNT(*) FROM recovery_codes WHERE user_id=?").use { ps -> ps.setLong(1, userId); ps.executeQuery().use { it.next(); it.getInt(1) } }
     }
 
+    /** Deletes every recovery code of this user (an admin turned their two-step sign-in off). */
+    fun clearRecoveryCodes() = synchronized(lock) {
+        conn.prepareStatement("DELETE FROM recovery_codes WHERE user_id=?").use { it.setLong(1, userId); it.executeUpdate() }
+    }
+
     /** Uses up [code] if it is one of the unused codes; true when it was. Compares every hash in constant time. */
     fun consumeRecoveryCode(code: String): Boolean {
         synchronized(lock) {

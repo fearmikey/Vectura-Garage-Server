@@ -41,8 +41,8 @@ class SettingsMenuTest {
         assertEquals("/settings/general?msg=Settings+saved.#units", SettingsMenu.back("units", "Settings saved."))
         assertEquals("/settings/server?msg=Pick+one.&kind=error#server", SettingsMenu.back("server", "Pick one.", error = true))
         assertEquals("/settings?msg=x", SettingsMenu.back("nope", "x"))
-        // Every page except notifications and connect (ConnectPhonePage.kt) is SettingsPage.kt's.
-        assertEquals(SettingsMenu.PAGES.map { it.id } - "notifications" - "connect", SETTINGS_PAGE_IDS)
+        // Every page except notifications, people (People.kt) and connect (ConnectPhonePage.kt) is SettingsPage.kt's.
+        assertEquals(SettingsMenu.PAGES.map { it.id } - "notifications" - "people" - "connect", SETTINGS_PAGE_IDS)
     }
 
     @Test

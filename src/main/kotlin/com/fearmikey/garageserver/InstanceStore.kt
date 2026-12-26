@@ -81,6 +81,8 @@ object InstanceSchema {
                     "created INTEGER NOT NULL, expires INTEGER NOT NULL, username TEXT, is_admin INTEGER NOT NULL DEFAULT 0, " +
                     "garage_id INTEGER, garage_role TEXT, note TEXT, used_by INTEGER, used_at INTEGER, revoked_at INTEGER)",
             )
+            // Settings › People › Create account: the display name the admin typed (docs/PEOPLE-DESIGN.md section 4).
+            addColumn(conn, "invites", "display_name", "TEXT")
             st.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS notify_targets(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, " +
                     "enabled INTEGER NOT NULL DEFAULT 0, config TEXT NOT NULL DEFAULT '{}', last_at INTEGER, last_ok INTEGER, last_message TEXT)",
@@ -302,7 +304,7 @@ class InstanceStore(file: File) : AutoCloseable {
      */
     @Synchronized
     fun createAccount(username: String, password: String, isAdmin: Boolean, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long> = tx {
-        insertAccount(username, Passwords.hash(password), isAdmin, null, nowMs)
+        insertAccount(username, Passwords.hash(password), isAdmin, null, nowMs, adoptOrphan = true)
     }
 
     /**
@@ -321,12 +323,17 @@ class InstanceStore(file: File) : AutoCloseable {
         }
     }
 
-    private fun insertAccount(username: String, pwHash: String, isAdmin: Boolean, displayName: String?, nowMs: Long): Pair<Long, Long> {
+    /**
+     * [adoptOrphan]: only setup's account takes over a private garage left without members (data that
+     * arrived before setup). Accounts made later (invites, single sign-on) always get a new garage, so
+     * a garage can never pass to someone its owner didn't choose.
+     */
+    private fun insertAccount(username: String, pwHash: String, isAdmin: Boolean, displayName: String?, nowMs: Long, adoptOrphan: Boolean = false): Pair<Long, Long> {
         val uid = conn.prepareStatement("INSERT INTO users(username,pw_hash,is_admin,status,created,display_name) VALUES(?,?,?,'active',?,?)").use {
             it.setString(1, username); it.setString(2, pwHash); it.setInt(3, if (isAdmin) 1 else 0); it.setLong(4, nowMs); it.setString(5, displayName?.take(80)); it.executeUpdate()
             lastId()
         }
-        val orphan = conn.createStatement().use { st ->
+        val orphan = if (!adoptOrphan) null else conn.createStatement().use { st ->
             st.executeQuery("SELECT id FROM garages g WHERE kind='private' AND status='active' AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.garage_id=g.id) ORDER BY id LIMIT 1")
                 .use { if (it.next()) it.getLong(1) else null }
         }
@@ -421,9 +428,11 @@ class InstanceStore(file: File) : AutoCloseable {
         return next
     }
 
-    internal fun insertMembership(gid: Long, uid: Long, role: Role, nowMs: Long) {
-        conn.prepareStatement("INSERT OR IGNORE INTO memberships(garage_id,user_id,role,status,notify,created) VALUES(?,?,?,'active',1,?)").use {
-            it.setLong(1, gid); it.setLong(2, uid); it.setString(3, role.wire); it.setLong(4, nowMs); it.executeUpdate()
+    internal fun insertMembership(gid: Long, uid: Long, role: Role, nowMs: Long, invitedBy: Long? = null) {
+        conn.prepareStatement("INSERT OR IGNORE INTO memberships(garage_id,user_id,role,status,notify,created,invited_by) VALUES(?,?,?,'active',1,?,?)").use {
+            it.setLong(1, gid); it.setLong(2, uid); it.setString(3, role.wire); it.setLong(4, nowMs)
+            if (invitedBy == null) it.setNull(5, java.sql.Types.INTEGER) else it.setLong(5, invitedBy)
+            it.executeUpdate()
         }
     }
 
@@ -515,6 +524,245 @@ class InstanceStore(file: File) : AutoCloseable {
     @Synchronized
     fun appPasswordCount(): Int = conn.createStatement().use { st -> st.executeQuery("SELECT COUNT(*) FROM app_passwords").use { it.next(); it.getInt(1) } }
 
+    // ------------------------------------------------------------ people (docs/PEOPLE-DESIGN.md)
+
+    /** What Settings › People › Accounts shows about an account: never anything from inside its garages. */
+    data class AccountInfo(
+        val id: Long, val username: String, val displayName: String?, val isAdmin: Boolean, val status: String,
+        val createdMs: Long?, val lastLoginMs: Long?, val hasPassword: Boolean, val providerIds: List<String>, val garages: Int, val privateGarageId: Long?,
+    ) {
+        val active: Boolean get() = status == "active"
+    }
+
+    @Synchronized
+    fun accounts(): List<AccountInfo> {
+        val providers = conn.createStatement().use { st ->
+            st.executeQuery("SELECT user_id, provider_id FROM user_identities ORDER BY id").use { rs -> buildList { while (rs.next()) add(rs.getLong(1) to rs.getString(2)) } }
+        }.groupBy({ it.first }, { it.second })
+        val garages = conn.createStatement().use { st ->
+            st.executeQuery("SELECT m.user_id, COUNT(*) FROM memberships m JOIN garages g ON g.id=m.garage_id WHERE m.status='active' AND g.status='active' GROUP BY m.user_id")
+                .use { rs -> buildMap { while (rs.next()) put(rs.getLong(1), rs.getInt(2)) } }
+        }
+        return conn.createStatement().use { st ->
+            st.executeQuery("SELECT id,username,display_name,is_admin,status,created,last_login,pw_hash FROM users ORDER BY username COLLATE NOCASE").use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        val id = rs.getLong(1)
+                        add(
+                            AccountInfo(
+                                id, rs.getString(2), rs.getString(3), rs.getInt(4) == 1, rs.getString(5),
+                                rs.getLong(6).takeIf { !rs.wasNull() }, rs.getLong(7).takeIf { !rs.wasNull() },
+                                rs.getString(8)?.startsWith("argon2id$") == true, providers[id].orEmpty(), garages[id] ?: 0, null,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.map { it.copy(privateGarageId = privateGarageOf(it.id)?.id) }
+    }
+
+    @Synchronized
+    fun displayName(userId: Long): String? = conn.prepareStatement("SELECT display_name FROM users WHERE id=?").use { ps ->
+        ps.setLong(1, userId); ps.executeQuery().use { if (it.next()) it.getString(1) else null }
+    }
+
+    /** Usernames are unique ignoring case (docs/MULTI-USER-DESIGN.md section 5.1). */
+    @Synchronized
+    fun usernameTaken(username: String): Boolean = conn.prepareStatement("SELECT 1 FROM users WHERE username=? COLLATE NOCASE").use { ps ->
+        ps.setString(1, username.trim()); ps.executeQuery().use { it.next() }
+    }
+
+    /** An open invite (not used, revoked or expired) other than [except] already holds [username] for someone. */
+    @Synchronized
+    fun usernameReserved(username: String, nowMs: Long, except: Long? = null): Boolean = conn.prepareStatement(
+        "SELECT id FROM invites WHERE username=? COLLATE NOCASE AND used_at IS NULL AND revoked_at IS NULL AND expires>?",
+    ).use { ps ->
+        ps.setString(1, username.trim()); ps.setLong(2, nowMs)
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getLong(1)) } }.any { it != except }
+    }
+
+    /** One `invites` row (section 6.2 of the multi-user design). The token itself is never stored, only its SHA-256. */
+    data class Invite(
+        val id: Long, val createdBy: Long, val createdMs: Long, val expiresMs: Long, val username: String?, val displayName: String?,
+        val isAdmin: Boolean, val garageId: Long?, val garageRole: Role?, val note: String?, val usedBy: Long?, val usedAt: Long?, val revokedAt: Long?,
+    ) {
+        fun open(nowMs: Long): Boolean = usedAt == null && revokedAt == null && expiresMs > nowMs
+    }
+
+    private val inviteCols = "id,created_by,created,expires,username,display_name,is_admin,garage_id,garage_role,note,used_by,used_at,revoked_at"
+
+    private fun java.sql.ResultSet.invite(): Invite {
+        fun long(i: Int) = getLong(i).takeIf { !wasNull() }
+        return Invite(getLong(1), getLong(2), getLong(3), getLong(4), getString(5), getString(6), getInt(7) == 1, long(8), Role.of(getString(9)), getString(10), long(11), long(12), long(13))
+    }
+
+    sealed interface InviteResult {
+        data class Created(val id: Long, val token: String) : InviteResult
+        data class Refused(val message: String) : InviteResult
+    }
+
+    /**
+     * Creates an invite and returns its token (shown to the admin once). [username] reserves that name
+     * ("Create account"); without it the invitee picks one ("Invite link"). The checks run here, under
+     * the store lock, so two admins can't reserve the same name or pass the open-invite cap at once.
+     */
+    @Synchronized
+    fun createInvite(
+        createdBy: Long, username: String?, displayName: String?, isAdmin: Boolean, garageId: Long?, role: Role?, note: String?,
+        expiresMs: Long, nowMs: Long = System.currentTimeMillis(),
+    ): InviteResult {
+        if (openInviteCount(createdBy, nowMs) >= MAX_OPEN_INVITES) return InviteResult.Refused("You have $MAX_OPEN_INVITES open invites. Revoke one before making another.")
+        if (username != null) {
+            if (usernameTaken(username)) return InviteResult.Refused("There is already an account named \"$username\".")
+            if (usernameReserved(username, nowMs)) return InviteResult.Refused("An open invite already reserves the username \"$username\". Revoke it first.")
+        }
+        val token = Passwords.token(24)
+        conn.prepareStatement(
+            "INSERT INTO invites(token_hash,created_by,created,expires,username,display_name,is_admin,garage_id,garage_role,note) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        ).use {
+            it.setString(1, sha256Hex(token)); it.setLong(2, createdBy); it.setLong(3, nowMs); it.setLong(4, expiresMs)
+            it.setString(5, username); it.setString(6, displayName?.take(80)); it.setInt(7, if (isAdmin) 1 else 0)
+            if (garageId == null) it.setNull(8, java.sql.Types.INTEGER) else it.setLong(8, garageId)
+            it.setString(9, role?.wire); it.setString(10, note?.take(200))
+            it.executeUpdate()
+        }
+        return InviteResult.Created(lastId(), token)
+    }
+
+    @Synchronized
+    fun openInviteCount(createdBy: Long, nowMs: Long): Int = conn.prepareStatement(
+        "SELECT COUNT(*) FROM invites WHERE created_by=? AND used_at IS NULL AND revoked_at IS NULL AND expires>?",
+    ).use { ps -> ps.setLong(1, createdBy); ps.setLong(2, nowMs); ps.executeQuery().use { it.next(); it.getInt(1) } }
+
+    @Synchronized
+    fun openInvites(nowMs: Long): List<Invite> = conn.prepareStatement(
+        "SELECT $inviteCols FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires>? ORDER BY expires",
+    ).use { ps -> ps.setLong(1, nowMs); ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.invite()) } } }
+
+    @Synchronized
+    fun invite(id: Long): Invite? = conn.prepareStatement("SELECT $inviteCols FROM invites WHERE id=?").use { ps ->
+        ps.setLong(1, id); ps.executeQuery().use { if (it.next()) it.invite() else null }
+    }
+
+    /** The open invite for [token], looked up by its hash (no string comparison to time); null for used, revoked, expired or unknown. */
+    @Synchronized
+    fun openInviteByToken(token: String, nowMs: Long = System.currentTimeMillis()): Invite? {
+        if (token.isEmpty() || token.length > 200) return null
+        return conn.prepareStatement("SELECT $inviteCols FROM invites WHERE token_hash=?").use { ps ->
+            ps.setString(1, sha256Hex(token)); ps.executeQuery().use { if (it.next()) it.invite() else null }
+        }?.takeIf { it.open(nowMs) }
+    }
+
+    /** Revokes an open invite; false when it was already used or revoked. */
+    @Synchronized
+    fun revokeInvite(id: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        conn.prepareStatement("UPDATE invites SET revoked_at=? WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").use { it.setLong(1, nowMs); it.setLong(2, id); it.executeUpdate() } == 1
+
+    sealed interface Redeemed {
+        data class Done(val userId: Long, val garageId: Long, val username: String, val invite: Invite, val householdAdded: Boolean) : Redeemed
+        /** Used, revoked, expired or unknown: the page says only "no longer valid". */
+        data object Invalid : Redeemed
+        data class Refused(val message: String) : Redeemed
+    }
+
+    /**
+     * Redeems an invite in one transaction: the account (user, private garage, owner membership, as
+     * [createAccount]), the invite marked used, and the household membership the invite carries. The
+     * invite is checked again here, under the lock, so two people opening the same link can't both get
+     * an account. [pwHash] is an Argon2id hash, or [NO_PASSWORD] with [identity] for single sign-on.
+     */
+    @Synchronized
+    fun redeemInvite(token: String, chosenUsername: String?, pwHash: String, nowMs: Long = System.currentTimeMillis(), identity: NewIdentity? = null, displayName: String? = null): Redeemed {
+        val inv = openInviteByToken(token, nowMs) ?: return Redeemed.Invalid
+        val username = (inv.username ?: chosenUsername)?.trim().orEmpty()
+        if (!Usernames.valid(username)) return Redeemed.Refused(Usernames.RULE)
+        if (usernameTaken(username)) {
+            return Redeemed.Refused(if (inv.username != null) "The username this invite was made for (\"${inv.username}\") was taken meanwhile. Ask for a new invite." else "That username is taken. Pick another one.")
+        }
+        if (inv.username == null && usernameReserved(username, nowMs, except = inv.id)) return Redeemed.Refused("That username is taken. Pick another one.")
+        if (identity != null && identityUser(identity.issuer, identity.subject) != null) return Redeemed.Refused("That sign-in already has an account here.")
+        val household = inv.garageId?.let { garage(it) }?.takeIf { it.active && it.kind == HOUSEHOLD }
+        return tx {
+            val (uid, gid) = insertAccount(username, pwHash, inv.isAdmin, inv.displayName ?: displayName, nowMs)
+            val marked = conn.prepareStatement("UPDATE invites SET used_by=?, used_at=? WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").use {
+                it.setLong(1, uid); it.setLong(2, nowMs); it.setLong(3, inv.id); it.executeUpdate()
+            }
+            check(marked == 1) { "invite ${inv.id} changed during redeem" }
+            if (identity != null) insertIdentity(uid, identity.providerId, identity.issuer, identity.subject, identity.email, nowMs)
+            if (household != null) insertMembership(household.id, uid, inv.garageRole ?: Role.VIEWER, nowMs, invitedBy = inv.createdBy)
+            Redeemed.Done(uid, gid, username, inv, household != null)
+        }
+    }
+
+    /** An identity to link while redeeming an invite with single sign-on. */
+    data class NewIdentity(val providerId: String, val issuer: String, val subject: String, val email: String?)
+
+    /** Garages a person is an active member of, with their role and the member count. */
+    data class MyGarage(val id: Long, val kind: String, val name: String, val role: Role, val members: Int)
+
+    @Synchronized
+    fun garagesOf(userId: Long): List<MyGarage> = conn.prepareStatement(
+        "SELECT g.id, g.kind, g.name, m.role, (SELECT COUNT(*) FROM memberships x WHERE x.garage_id=g.id AND x.status='active') " +
+            "FROM memberships m JOIN garages g ON g.id=m.garage_id WHERE m.user_id=? AND m.status='active' AND g.status='active' ORDER BY g.kind DESC, g.id",
+    ).use { ps ->
+        ps.setLong(1, userId)
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) Role.of(rs.getString(4))?.let { add(MyGarage(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getInt(5))) } } }
+    }
+
+    /** Household garages [userId] is an active owner of (where an admin's invite may place someone, section 2). */
+    fun householdsOwnedBy(userId: Long): List<MyGarage> = garagesOf(userId).filter { it.kind == HOUSEHOLD && it.role == Role.OWNER }
+
+    /** Why an account change was refused (docs/PEOPLE-DESIGN.md section 9). */
+    enum class Change { DONE, UNCHANGED, NOT_FOUND, SELF, LAST_ADMIN, NOT_ALLOWED }
+
+    private fun activeAdmin(userId: Long): Boolean = user(userId)?.let { it.active && it.isAdmin } == true
+
+    /**
+     * Disables or enables [targetId] for the admin [actorId]. Counted and changed under the store lock,
+     * so the last active admin can never be disabled, even by two requests at once. Disabling signs
+     * every browser session out (`sessions_valid_after`), so enabling again doesn't revive old cookies.
+     */
+    @Synchronized
+    fun setAccountActive(actorId: Long, targetId: Long, active: Boolean, nowMs: Long = System.currentTimeMillis()): Change {
+        if (!activeAdmin(actorId)) return Change.NOT_ALLOWED
+        val target = user(targetId) ?: return Change.NOT_FOUND
+        if (targetId == actorId) return Change.SELF
+        if (target.active == active) return Change.UNCHANGED
+        if (!active && target.isAdmin && activeAdminCount() <= 1) return Change.LAST_ADMIN
+        conn.prepareStatement("UPDATE users SET status=?, sessions_valid_after=CASE WHEN ?=1 THEN sessions_valid_after ELSE ? END WHERE id=?").use {
+            it.setString(1, if (active) "active" else "disabled"); it.setInt(2, if (active) 1 else 0); it.setLong(3, nowMs); it.setLong(4, targetId); it.executeUpdate()
+        }
+        return Change.DONE
+    }
+
+    /**
+     * Grants or removes server admin. The actor must still be an active admin when the change runs,
+     * and the last active admin can't lose it: of two admins removing each other at once, one wins.
+     */
+    @Synchronized
+    fun setAdminBy(actorId: Long, targetId: Long, admin: Boolean): Change {
+        if (!activeAdmin(actorId)) return Change.NOT_ALLOWED
+        val target = user(targetId) ?: return Change.NOT_FOUND
+        if (targetId == actorId) return Change.SELF
+        if (target.isAdmin == admin) return Change.UNCHANGED
+        if (!admin && target.active && activeAdminCount() <= 1) return Change.LAST_ADMIN
+        setAdmin(targetId, admin)
+        return Change.DONE
+    }
+
+    /** `garage-server make-admin <username>` (break-glass from the shell): admin on, and the account enabled again. */
+    @Synchronized
+    fun makeAdminFromShell(userId: Long) {
+        conn.prepareStatement("UPDATE users SET is_admin=1, status='active' WHERE id=?").use { it.setLong(1, userId); it.executeUpdate() }
+    }
+
+    /** Expired, used and revoked invites are kept [INVITE_KEEP_MS] (so audit details resolve), then deleted. */
+    @Synchronized
+    fun pruneInvites(nowMs: Long = System.currentTimeMillis()): Int {
+        val before = nowMs - INVITE_KEEP_MS
+        return conn.prepareStatement("DELETE FROM invites WHERE used_at<? OR revoked_at<? OR expires<?").use { it.setLong(1, before); it.setLong(2, before); it.setLong(3, before); it.executeUpdate() }
+    }
+
     // ------------------------------------------------------------ audit (section 14.4)
 
     @Synchronized
@@ -532,9 +780,82 @@ class InstanceStore(file: File) : AutoCloseable {
     @Synchronized
     fun auditActions(): List<String> = conn.createStatement().use { st -> st.executeQuery("SELECT action FROM audit ORDER BY id").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
 
+    data class AuditEntry(val id: Long, val at: Long, val actorUser: Long?, val actorName: String?, val garageId: Long?, val action: String, val target: String?, val detail: String?, val ip: String?)
+
+    private val auditCols = "id,at,actor_user,actor_name,garage_id,action,target,detail,ip"
+
+    private fun java.sql.ResultSet.auditEntry() = AuditEntry(
+        getLong(1), getLong(2), getLong(3).takeIf { !wasNull() }, getString(4), getLong(5).takeIf { !wasNull() }, getString(6), getString(7), getString(8), getString(9),
+    )
+
+    /**
+     * Settings › Audit: newest first. [actions] limits to an action group; [username] matches the
+     * actor or the target (case-insensitive). Returns one page plus whether there is a next one.
+     */
+    @Synchronized
+    fun auditEntries(actions: Set<String>? = null, username: String? = null, offset: Int = 0, limit: Int = 50): Pair<List<AuditEntry>, Boolean> {
+        val where = buildList {
+            if (actions != null) add("action IN (${actions.joinToString(",") { "?" }})")
+            if (!username.isNullOrBlank()) add("(actor_name=? COLLATE NOCASE OR target=? COLLATE NOCASE)")
+        }
+        val sql = "SELECT $auditCols FROM audit" + (if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")) + " ORDER BY id DESC LIMIT ? OFFSET ?"
+        val rows = conn.prepareStatement(sql).use { ps ->
+            var i = 1
+            actions?.forEach { ps.setString(i++, it) }
+            if (!username.isNullOrBlank()) { ps.setString(i++, username.trim()); ps.setString(i++, username.trim()) }
+            ps.setInt(i++, limit + 1); ps.setInt(i, offset.coerceAtLeast(0))
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.auditEntry()) } }
+        }
+        return rows.take(limit) to (rows.size > limit)
+    }
+
+    /**
+     * What a member sees of the audit log: entries about their own account (actor or target, since the
+     * account was made, so a reused username doesn't show an earlier person's entries) and membership
+     * changes in the garages they are in.
+     */
+    @Synchronized
+    fun auditForPerson(userId: Long, username: String, sinceMs: Long, garageIds: Collection<Long>, actions: Set<String>, limit: Int = 20): List<AuditEntry> {
+        val inGarages = if (garageIds.isEmpty()) "" else " OR (garage_id IN (${garageIds.joinToString(",") { "?" }}) AND action LIKE 'member\\_%' ESCAPE '\\')"
+        val sql = "SELECT $auditCols FROM audit WHERE at>=? AND action IN (${actions.joinToString(",") { "?" }}) AND (actor_user=? OR target=?$inGarages) ORDER BY id DESC LIMIT ?"
+        return conn.prepareStatement(sql).use { ps ->
+            var i = 1
+            ps.setLong(i++, sinceMs)
+            actions.forEach { ps.setString(i++, it) }
+            ps.setLong(i++, userId); ps.setString(i++, username)
+            garageIds.forEach { ps.setLong(i++, it) }
+            ps.setInt(i, limit)
+            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.auditEntry()) } }
+        }
+    }
+
+    @Synchronized
+    fun userCreated(userId: Long): Long = conn.prepareStatement("SELECT created FROM users WHERE id=?").use { ps ->
+        ps.setLong(1, userId); ps.executeQuery().use { if (it.next()) it.getLong(1) else 0L }
+    }
+
+    /** Audit entries are kept [AUDIT_KEEP_MS] (MULTI-USER-DESIGN.md section 14.4); the retention loop deletes older ones. */
+    @Synchronized
+    fun pruneAudit(nowMs: Long = System.currentTimeMillis()): Int =
+        conn.prepareStatement("DELETE FROM audit WHERE at<?").use { it.setLong(1, nowMs - AUDIT_KEEP_MS); it.executeUpdate() }
+
     companion object {
         fun privateName(username: String) = "$username's garage"
         /** pw_hash of an account made by single sign-on: never matches a password ([Passwords.verify] needs an argon2id hash). */
         const val NO_PASSWORD = "!sso"
+        const val HOUSEHOLD = "household"
+        /** Open invites per admin, so a script can't fill the table (docs/PEOPLE-DESIGN.md section 4). */
+        const val MAX_OPEN_INVITES = 20
+        const val INVITE_KEEP_MS = 30L * 24 * 3600 * 1000
+        const val AUDIT_KEEP_MS = 90L * 24 * 3600 * 1000
     }
 }
+
+/** Username rules from first-run setup (docs/MULTI-USER-DESIGN.md section 5.1); unique ignoring case ([InstanceStore.usernameTaken]). */
+object Usernames {
+    private val RE = Regex("[A-Za-z0-9._-]{3,32}")
+    const val RULE = "Username: 3 to 32 letters, digits, dots, dashes or underscores."
+    fun valid(name: String): Boolean = RE.matches(name)
+}
+
+internal fun sha256Hex(s: String): String = sha256Hex(s.toByteArray(Charsets.UTF_8))

@@ -1116,3 +1116,27 @@ table.data.fleet-table thead th { white-space: normal; vertical-align: bottom; m
 .fleet-table tfoot th, .fleet-table tfoot td { border-top: 2px solid var(--outline); padding: .65rem .6rem; text-align: right; white-space: nowrap; }
 .fleet-table tfoot th { text-align: left; color: var(--on-surface); font-size: inherit; }
 .fleet-legend { margin: 0 0 .5rem; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .9rem; }
+
+/* Settings › People (People.kt, PeoplePages.kt): account rows with a <details> menu, open invites, audit log. */
+.card-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.people-list .person { flex-wrap: nowrap; align-items: flex-start; }
+.person-name { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.person-name .pill { min-height: 24px; padding: 0 .55rem; font-size: .75rem; }
+.sub-head { font-size: 1rem; font-weight: 500; margin: 1.2rem 0 .5rem; }
+.row-menu { position: relative; flex: none; }
+.row-menu > summary { list-style: none; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu[open] > summary { background: var(--surface-container-highest); }
+.menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: .35rem; border-radius: var(--shape-md); background: var(--surface-container-high); box-shadow: var(--elev-2); }
+.menu-panel .btn, .menu-panel .menu-form .btn { width: 100%; justify-content: flex-start; }
+.menu-form { margin: 0; }
+.audit-filter { margin: 0 0 1rem; align-items: flex-end; }
+.audit-filter .field { min-width: 180px; }
+.pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; }
+code.link-text { display: block; overflow-wrap: anywhere; font-size: .9rem; }
+.btn.filled.danger-fill { background: var(--error-container); color: var(--on-error-container); }
+@media (max-width: 640px) {
+  .card-head:has(.card-actions) { flex-wrap: wrap; }
+  .card-actions { width: 100%; justify-content: stretch; }
+  .card-actions .btn { flex: 1 1 auto; justify-content: center; }
+}

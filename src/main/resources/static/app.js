@@ -18,6 +18,7 @@ const SETTINGS_MOVED = {
   "two-step": "/settings/security#two-step",
   "recovery-codes": "/settings/security#recovery-codes",
   "sso": "/settings/security#sso",
+  "people": "/settings/people",
   "connect": "/settings/connect",
   "server": "/settings/server#server",
   "online-lookups": "/settings/server#online-lookups",
@@ -442,3 +443,33 @@ function setupPush() {
     }
   });
 }
+
+// Settings › People: a Copy button next to a link shown once (the link stays selectable text without it).
+document.addEventListener("DOMContentLoaded", () => {
+  for (const btn of document.querySelectorAll("button[data-copy]")) {
+    const source = document.getElementById(btn.dataset.copy);
+    if (!source) continue;
+    btn.hidden = false;
+    btn.addEventListener("click", async () => {
+      const text = source.textContent.trim();
+      let ok = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); ok = true; }
+      } catch (e) { ok = false; }
+      if (!ok) {
+        // Plain http (no Clipboard API): select the text and use the older copy command.
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      }
+      const label = btn.lastChild;
+      if (label && label.nodeType === Node.TEXT_NODE) {
+        label.textContent = ok ? "Copied" : "Select and copy";
+        setTimeout(() => { label.textContent = "Copy"; }, 2500);
+      }
+    });
+  }
+});

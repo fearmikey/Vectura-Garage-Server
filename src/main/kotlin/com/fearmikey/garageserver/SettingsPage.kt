@@ -72,7 +72,7 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
             val g = call.privateGarage() ?: return@get
             val s = g.session
             val q = call.request.queryParameters
-            call.respondHtml { settingsHome(s, g.app, q["msg"]?.take(200), q["kind"] == "error", security(call, s.userId), notifyChannels?.invoke(s.userId), call.web.account.sso.enabled().isNotEmpty()) }
+            call.respondHtml { settingsHome(s, g.app, q["msg"]?.take(200), q["kind"] == "error", security(call, s.userId), notifyChannels?.invoke(s.userId), call.web.account.sso.enabled().isNotEmpty(), People.menuSummary(call.web.instance, s)) }
         }
 
         // The category pages; /settings/notifications is notificationPages' (NotificationsPage.kt), /settings/server is admin-only (below).
@@ -212,6 +212,7 @@ fun HTML.settingsHome(
     security: SecurityState?,
     notifyChannels: List<String>?,
     ssoOn: Boolean = false,
+    peopleSummary: String? = null,
 ) = page("Settings", s, Nav.SETTINGS, "settings-page settings-home") {
     val units = settings.units()
     section("hero compact") {
@@ -227,6 +228,7 @@ fun HTML.settingsHome(
             "vehicles" -> SettingsMenu.vehiclesSummary(units)
             "notifications" -> notifyChannels?.let { SettingsMenu.notificationsSummary(it) } ?: return@mapNotNull null
             "security" -> security?.let { if (!it.hasPassword) "Single sign-on" else SettingsMenu.securitySummary(it.totpOn, it.codesLeft) + if (it.sso?.identities?.isNotEmpty() == true) " · SSO linked" else "" } ?: "Sign-in password"
+            "people" -> peopleSummary ?: "Your garages and who is in them"
             "connect" -> "Set up the Vectura Garage app with a QR code"
             "server" -> SettingsMenu.serverSummary(settings.zone, settings.datePattern) + (if (settings.nhtsaLookups) " · NHTSA lookups on" else "") + if (ssoOn) " · SSO on" else ""
             else -> ""

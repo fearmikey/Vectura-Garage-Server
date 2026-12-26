@@ -52,6 +52,10 @@ class RouteClassTest {
             when {
                 route.startsWith("/dav") || route.startsWith("/api/sync/v1") -> assertEquals(RouteClass.BASIC_AUTH, c, route)
                 route.startsWith("/settings/server") -> assertEquals(RouteClass.ADMIN, c, route)
+                // Settings › People (docs/PEOPLE-DESIGN.md section 3): the page for everyone, its account and invite actions and the audit log for admins.
+                route == "/settings/people" -> assertEquals(RouteClass.USER, c, route)
+                route.startsWith("/settings/people/") || route.startsWith("/settings/audit") -> assertEquals(RouteClass.ADMIN, c, route)
+                route.startsWith("/invite") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/static") || route.startsWith("/healthz") -> assertEquals(RouteClass.PUBLIC, c, route)
                 // Single sign-on: starting is public, the callback needs the browser's pending sign-in cookie, linking needs a session.
                 route.startsWith("/login/oidc") && route.endsWith("/callback") -> assertEquals(RouteClass.SECRET_LINK, c, route)

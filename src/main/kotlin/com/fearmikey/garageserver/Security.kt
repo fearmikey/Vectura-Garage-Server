@@ -67,4 +67,21 @@ class RateLimiter(private val now: () -> Long = System::currentTimeMillis) {
     fun success(key: String) {
         entries.remove(key)
     }
+
+    private val windows = HashMap<String, ArrayDeque<Long>>()
+
+    /**
+     * A plain budget: true (and counted) while fewer than [max] calls for [key] fell in the last
+     * [windowMs]. For actions that should be rare even when they succeed (reset links, invite forms).
+     */
+    @Synchronized
+    fun allow(key: String, max: Int, windowMs: Long): Boolean {
+        val t = now()
+        val q = windows.getOrPut(key) { ArrayDeque() }
+        while (q.isNotEmpty() && q.first() <= t - windowMs) q.removeFirst()
+        if (q.size >= max) return false
+        q.addLast(t)
+        if (windows.size > 10_000) windows.entries.removeIf { it.value.isEmpty() || it.value.last() <= t - windowMs }
+        return true
+    }
 }
