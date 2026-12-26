@@ -3,7 +3,7 @@ capabilities: []
 categories:
 - productivity
 changelog_url: https://github.com/fearmikey/Vectura-Garage-Server/blob/main/CHANGELOG.md
-date_added: '2026-12-25'
+date_added: '2026-12-26'
 description: Vectura Garage Server is a self-hosted web dashboard and sync server
   for the Vectura Garage vehicle maintenance Android app, with fuel, service and document
   tracking.

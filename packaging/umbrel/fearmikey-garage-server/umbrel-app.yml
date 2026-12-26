@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: files
 name: Vectura Garage Server
-version: "1.1.0"
+version: "1.2.0"
 tagline: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
 icon: https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg
 description: >-
