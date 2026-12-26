@@ -60,6 +60,10 @@ object Fixtures {
                     // Garage v49: the latest fill-up was saved without an odometer; the app estimated it from GPS trips.
                     st.executeUpdate("UPDATE fuel_records SET odometerSource='GPS_ESTIMATE' WHERE id=4")
                 }
+                if (version >= 50) {
+                    // Garage v50 (app discussion #131): the oil change was done at a shop.
+                    st.executeUpdate("UPDATE maintenance_records SET shop='Joe''s Garage & Tire' WHERE id=1")
+                }
             }
         }
     }

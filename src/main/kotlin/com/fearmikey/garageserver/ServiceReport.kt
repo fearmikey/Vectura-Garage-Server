@@ -384,7 +384,7 @@ object ServiceReport {
             else "No recall campaigns saved in Vectura Garage for $ymm. Not verified with NHTSA by this server."
     }
 
-    /** The app's recordText: task and description, the attachment count, then the notes on their own line. */
+    /** The app's recordText: task and description, the attachment count and shop, then the notes on their own line. */
     internal fun recordText(r: ServiceRecord, notes: String?): String {
         val text = when {
             r.task.isNotBlank() && r.description.isNotBlank() && r.task != r.description -> "${r.task}: ${r.description}"
@@ -393,7 +393,9 @@ object ServiceReport {
         }
         val n = r.attachments.size
         val withAttachments = if (n == 0) text else "$text · ${plural(n, "attachment", "attachments")}"
-        return if (notes.isNullOrEmpty()) withAttachments else "$withAttachments\n$notes"
+        // The shop (Garage v50, app discussion #131) after the attachment count, as in the app's report.
+        val withShop = if (r.shop.isBlank()) withAttachments else "$withAttachments · Shop: ${r.shop}"
+        return if (notes.isNullOrEmpty()) withShop else "$withShop\n$notes"
     }
 
     private fun plural(n: Int, one: String, other: String) = "$n ${if (n == 1) one else other}"
