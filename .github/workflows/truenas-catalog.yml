@@ -28,7 +28,7 @@ jobs:
       # Tag the local build like ix_values.yaml so the catalog test uses it instead of pulling.
       - name: Build image
         run: |
-          tag=$(sed -n '/^  image:/,/tag:/{s/^ *tag: *//p}' packaging/truenas/garage-server/ix_values.yaml)
+          tag=$(sed -n '/^  image:/,/tag:/{s/^ *tag: *"\{0,1\}\([^"@]*\).*/\1/p}' packaging/truenas/garage-server/ix_values.yaml)
           echo "IMAGE=ghcr.io/fearmikey/garage-server:${tag}" >> "$GITHUB_ENV"
           docker build -t "ghcr.io/fearmikey/garage-server:${tag}" .
 
@@ -63,6 +63,8 @@ jobs:
         run: |
           pip install --quiet pyyaml
           cp -r ../packaging/truenas/garage-server ix-dev/community/
+          # The catalog pins the published image by digest; drop it so this tests the image built above.
+          sed -i "/garage-server$/{n;s/@sha256:[0-9a-f]*//}" ix-dev/community/garage-server/ix_values.yaml
           sudo mkdir -p /opt/tests/mnt/garage-server/import
           for f in ix-dev/community/garage-server/templates/test_values/*.yaml; do
             echo "::group::$(basename "$f")"

@@ -13,9 +13,9 @@ doesn't have. The layout follows the newest single-developer additions (Nametag,
 
 ## What it sets up
 
-- `garage-server`: `ghcr.io/fearmikey/garage-server:1.0.0` (amd64, arm64), as `$PUID:$PGID` (the
+- `garage-server`: `ghcr.io/fearmikey/garage-server:X.Y.Z` (amd64, arm64), as `$PUID:$PGID` (the
   ZimaOS user, injected by ZimaOS like `$TZ` and `$AppID`), read-only root filesystem, `tmpfs` on
-  `/tmp`, `no-new-privileges`. Published on port `30659` (the TrueNAS default too), and `GARAGE_PORT`
+  `/tmp`, `no-new-privileges`. Published on port `30659`, and `GARAGE_PORT`
   is set to the same number so the setup link in the log shows the right port.
 - `garage-server-init`: the same image, run once as root before the server starts. Docker creates a
   missing bind-mount folder as root, so it gives `/data` (and anything in it not owned by `$PUID`) to
@@ -24,7 +24,7 @@ doesn't have. The layout follows the newest single-developer additions (Nametag,
 - Data in `/DATA/AppData/$AppID/data` → `/data`.
 - `x-casaos`: id `io.github.fearmikey.garageserver` (reverse of fearmikey.github.io; never change it),
   category Productivity, title, tagline, description, install tips (setup link in the logs,
-  `GARAGE_BASE_URL`), links, `version: "1.0.0"`.
+  `GARAGE_BASE_URL`), links, `version`.
 
 `GARAGE_BASE_URL` is not set in the file: ZimaOS can't know the address, and an empty value would be
 read as set (see [../unraid/README.md](../unraid/README.md#why-base-url-is-required)). The install tip
@@ -54,5 +54,8 @@ In a checkout of CasaOS-AppStore with the folder and assets copied in:
 - `docker compose config` with `PUID=1000 PGID=1000 AppID=garage-server`: the init entrypoint renders as
   `find /data ! -uid 1000 -exec chown 1000:1000 {} +`.
 
-Not done yet: `./scripts/build_dist.sh` (it checks the image's architectures in the registry, so it
-needs the public `1.0.0` image) and an install on a ZimaOS device.
+- `./scripts/build_dist.sh`: ends without errors and builds the app for amd64 and arm64.
+- Started with `PUID=1000 PGID=1000`: the init container exits 0, the server gets healthy, the log has
+  the setup link with port 30659, and everything in `/data` belongs to 1000.
+
+Not done yet: an install on a ZimaOS device.

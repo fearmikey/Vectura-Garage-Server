@@ -189,7 +189,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments` and `fuelOdometerSource`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource` and `maintenanceShop`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -320,6 +320,30 @@ previous fill-up's reading plus the GPS trip distance since then in `mileage`. `
 - Dedupe's fuel fingerprint (date, odometer, gallons, cost) leaves the source out, so v48 and v49
   copies of a fill-up still match on a first sync.
 
+**Service record shop (additive, Dec 2026, feature `maintenanceShop`; app discussion #131).** Garage DB
+v50 adds `maintenance_records.shop` (`TEXT NOT NULL DEFAULT ''`, plain text, a JSON string on the
+wire): the shop or garage that did the work, blank for your own work. It syncs as an ordinary field,
+so nothing on the wire changes. Rules, both directions:
+
+- **Old app, new server:** a v49 phone pushes service records without `shop`; absent fields are kept,
+  so its edits never wipe a shop a v50 phone or the browser set. `/changes` sends the stored value to
+  every phone; v49 phones ignore it (their apply only writes columns they have).
+- **New app, old server:** the store is schema-agnostic, so a v50 phone's `shop` is stored and served
+  by servers that don't know it yet; they just don't show it. Nothing is gated on the feature flag.
+- **Snapshot:** while the newest phone reports schema 49, the sync snapshot is built without the
+  column, so a shop is stored and synced but not shown until a phone is on v50. A shop typed in the
+  browser meanwhile is stored too and appears on phones once they update.
+- **Display:** the Service tab shows it in the record's meta line (store icon, also found by the
+  tab's search), the service CSV has a `shop` column before `currency`, the service report PDF adds
+  "Shop: <name>" after the attachment count (as the app's Service history report does), and the
+  service form has a Shop / garage box offering the shops used on earlier records (a `<datalist>`,
+  most recent first, one spelling each). An unchanged save adds no `shop` to a v49 record.
+- **One visit, several jobs:** the app's "Save and add another" saves one record per job with the
+  same date, odometer and shop; the server needs nothing for it (each job is an ordinary record, so
+  schedule intervals and costs stay per job).
+- Dedupe's service fingerprint (date, odometer, cost, category, task) leaves the shop out, so v49 and
+  v50 copies of a record still match on a first sync.
+
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
 schemes; the server never reimplements Material's color science. The same file is written as
@@ -354,7 +378,7 @@ and on the server sync per key. Key names are the app's DataStore keys; every va
 | key | values (app default) | server use |
 |---|---|---|
 | `units_type` | `imperial` / `metric` / `uk_mixed` (`imperial`; `uk_mixed` = miles, liters, UK mpg) | all distance, volume and economy display |
-| `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount |
+| `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount, or after it for PLN, CZK, HUF, SEK, NOK and DKK |
 | `theme_type` | `system` / `light` / `dark` (`system`) | `<html data-theme>`; app.css and `/theme.css` switch on it |
 | `include_mods_in_cost` | bool (`false`) | mods in spending, expenses breakdown and cost per distance |
 | `include_purchase_in_cost` | bool (`false`) | purchase price in the cost of ownership and dashboard totals |

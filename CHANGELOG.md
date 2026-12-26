@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
 ### Added
 
 - **Settings › People: accounts for the people on your server** ([design](docs/PEOPLE-DESIGN.md)). Admins see every account (sign-in methods, two-step, last sign-in, number of garages and disk use, never what is inside them) and can **Create account** (pick the username) or make an **Invite link** (the person picks one): a one-time link, valid 1 to 30 days (7 by default), shown once with a Copy button and a QR code. The person chooses their own password, gets recovery codes and their own private garage. Open invites are listed with Revoke. From each account's ⋮ menu an admin can make a one-time reset link, turn off two-step sign-in (for a lost phone), make or remove an admin, and disable or enable the account: a disabled account can't sign in, is signed out everywhere, its phones stop syncing and its notifications stop, and enabling it brings everything back. The last active admin can't be disabled or demoted, and the admin's own row has none of these actions. Everyone sees the garages they are in and recent activity about their account.
@@ -14,6 +16,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 - **Settings › Audit** (admins): who created, disabled or changed accounts, invites, admins, sign-in and app passwords, newest first, filtered by group or username, 50 per page. Entries are kept 90 days; used, expired and revoked invites are deleted after 30.
 - `garage-server list-users` and `garage-server make-admin <username>` (break-glass when no working admin is left; it also enables a disabled account).
 
+- Store packages updated to the current TrueNAS, Unraid, ZimaOS/CasaOS and Umbrel rules, and `packaging/set-store-version.sh` to point them at a release. The TrueNAS app defaults to port 30693, because another catalog app took 30659.
 - **Fleet costs report**: a page for every vehicle in the garage, opened from **Fleet costs** on the dashboard. Pick a year or All time to see what each vehicle cost, split into fuel & charging, service & repairs, mods, documents, insurance & registration (also broken down by type), other recurring costs and tolls & parking, with the total, the miles driven and the cost per mile (or km), plus fleet totals. Each column says what it includes. The numbers are the same as each vehicle's Expenses tab for that period. Registration fees, insurance premiums and document costs have no date, so they count only in All time, and a year view shows how much was left out. Download it as a PDF or CSV.
 - **Inspection certificates, "Inspection done" and inspection history** ([#53](https://github.com/fearmikey/Vectura-Garage-Server/issues/53)). The Inspection card on a vehicle's Documents tab shows the current certificate (PDF or photo) and a history of earlier inspections with their date, result, odometer, cost and files. Editors get an **Inspection done** button: it records the inspection (date, odometer, cost, result, notes, certificate) and moves the next due date forward from the inspection date by the vehicle's interval (from the gap between the last two inspections, else from the saved dates, else 2 years; pick 1-4 years or type a date), keeping an end-of-month due date at the end of the month. The new dates are shown before saving, also without JavaScript. A failed inspection is recorded without moving the due date. **Add past inspection** adds an older one (or a certificate for the saved inspection) without changing the dates. Each inspection is a service record (category Inspection, task "Vehicle Inspection"), so it is on the Service tab, counts in Expenses, syncs to phones on the current app with its files, and needs no schema change; the record editor keeps its task name so it stays in the history.
 - **Download a backup** ([#57](https://github.com/fearmikey/Vectura-Garage-Server/issues/57)): garage owners can download the data the garage shows now from the Backups page as a dated `garage-backup-<date>.zip` (garage.db, appearance.json and images/, the layout the app exports). Restore it in Vectura Garage or upload it again; for a synced garage it includes the edits made in the browser.
@@ -32,6 +35,12 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   the form keeps the single photo field. Phones on the old and new app can sync the same garage: no
   field is dropped, attached files are never cleaned up while a document names them, and a document
   saved with a photo on an old phone shows that photo on new phones. Bundles schema 48 (MAX_KNOWN 48).
+- **Shop / garage on service records** (Garage DB v50, `maintenance_records.shop`; `/info` feature
+  `maintenanceShop`; Vectura Garage discussion #131). The shop or garage that did a job shows on the
+  Service tab (and the tab's search finds it), in the service CSV's new `shop` column and on the service
+  report PDF. The service form has a Shop / garage box that suggests the shops used before. Phones on the
+  older app keep syncing: their edits never remove a shop, and they simply don't show it. Bundles schema
+  50 (MAX_KNOWN 50).
 - **GPS-estimated odometer readings** (Garage DB v49; `/info` feature `fuelOdometerSource`; Vectura
   Garage issue #113). A fill-up the app saved without an odometer, estimated from recorded GPS trips,
   shows as "≈ 10,312 mi" with "GPS estimate" on the fuel tab (also on phones), on the vehicle's
@@ -59,6 +68,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Fixed
 
+- **Currency symbol after the amount for PLN, CZK, HUF, SEK, NOK and DKK** (Vectura Garage issue #150):
+  "138.00 zł" and "6.50 zł/L" instead of "zł138.00", like the app. The PDF reports, whose fonts have
+  no zł or Kč, print the code on the same side ("138.00 PLN"). Other currencies and the CSV exports are
+  unchanged.
 - **Only Business, Medical and Charity trips are deductible**, as in Vectura Garage (app PR #148). Personal,
   Commute and Other trips show no amount on the Trips tab, say "Not deductible" and no longer count toward
   "Not yet reimbursed". Each trip keeps its stored rate, so switching it back to Business restores its amount.

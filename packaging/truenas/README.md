@@ -3,7 +3,7 @@
 `garage-server/` is a draft of the app for the TrueNAS apps catalog, community train
 (<https://github.com/truenas/apps>). It mirrors `ix-dev/community/<app>/` in that repo and follows
 its [CONTRIBUTIONS.md](https://github.com/truenas/apps/blob/master/CONTRIBUTIONS.md) (re-checked
-December 10, 2026: library 2.3.23, port 30659 free). It was modeled on the newest single-container
+December 25, 2026: library 2.3.24, port 30693 free). It was modeled on the newest single-container
 community apps (`bookfetch`, `kept`: any non-root user, read-only root filesystem).
 
 It is not used by anything in this repo. At release it is copied into a truenas/apps fork and
@@ -17,7 +17,7 @@ Release tracker: issue #13.
   `/healthz`.
 - A permissions init container (library default) that gives `/data` to that user when it is empty.
 - Questions: time zone, base URL, secure cookies, backups to keep, max upload size, additional env
-  vars, user/group, web port (default `30659`), host network (declared as a risk, off by default),
+  vars, user/group, web port (default `30693`), host network (declared as a risk, off by default),
   data storage (ixVolume or host path), an optional read-only import folder at `/import` (host path;
   its permissions are never changed), additional storage, labels, resources.
 - `GARAGE_PORT` and `GARAGE_DATA_DIR` are set by the template, not left to the image defaults, as
@@ -30,7 +30,7 @@ so keep them stable:
 
 | Name | Set by | Value in the catalog app |
 |---|---|---|
-| `GARAGE_PORT` | template | the Web Port question (default 30659) |
+| `GARAGE_PORT` | template | the Web Port question (default 30693) |
 | `GARAGE_DATA_DIR` | template | `/data` |
 | `GARAGE_SECURE_COOKIES` | template | Secure Cookies question (`true`/`false`) |
 | `GARAGE_KEEP_SNAPSHOTS` | template | Backups to Keep question (default 7, 1-100) |
