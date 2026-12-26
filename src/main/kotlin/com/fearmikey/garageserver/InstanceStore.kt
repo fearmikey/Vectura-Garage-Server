@@ -770,6 +770,202 @@ class InstanceStore(file: File) : AutoCloseable {
             it.setString(1, name.take(GarageNames.MAX)); it.setLong(2, garageId); it.setString(3, HOUSEHOLD); it.executeUpdate()
         } == 1
 
+    // ------------------------------------------------------------ household members (docs/PEOPLE-DESIGN.md sections 5 and 9)
+
+    /** One row of /g/{gid}/people: [phones] = the member's app passwords bound to this garage, [lastSyncMs] the newest use. */
+    data class Member(
+        val userId: Long, val username: String, val displayName: String?, val role: Role, val status: String, val userActive: Boolean,
+        val invitedBy: Long?, val sinceMs: Long, val phones: Int, val lastSyncMs: Long?,
+    ) {
+        val active: Boolean get() = status == "active"
+    }
+
+    /** Members of [garageId], active ones first, then pending invitations; usernames only (no directory of other accounts). */
+    @Synchronized
+    fun members(garageId: Long): List<Member> = conn.prepareStatement(
+        "SELECT u.id, u.username, u.display_name, m.role, m.status, u.status, m.invited_by, m.created, " +
+            "(SELECT COUNT(*) FROM app_passwords a WHERE a.user_id=u.id AND a.garage_id=m.garage_id), " +
+            "(SELECT MAX(a.last_used) FROM app_passwords a WHERE a.user_id=u.id AND a.garage_id=m.garage_id) " +
+            "FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.garage_id=? ORDER BY m.status<>'active', u.username COLLATE NOCASE",
+    ).use { ps ->
+        ps.setLong(1, garageId)
+        ps.executeQuery().use { rs ->
+            buildList {
+                while (rs.next()) Role.of(rs.getString(4))?.let {
+                    add(Member(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getString(5), rs.getString(6) == "active", rs.getLong(7).takeIf { !rs.wasNull() }, rs.getLong(8), rs.getInt(9), rs.getLong(10).takeIf { !rs.wasNull() }))
+                }
+            }
+        }
+    }
+
+    /** Why a member change was refused (sections 5 and 9.2). */
+    enum class MemberChange { DONE, UNCHANGED, NOT_FOUND, NOT_ALLOWED, PRIVATE, LAST_OWNER, ALREADY_MEMBER, ALREADY_INVITED }
+
+    /** A member change's outcome: [phonesRevoked] app passwords deleted with it, [oldRole] before a role change. */
+    data class MemberResult(val change: MemberChange, val phonesRevoked: Int = 0, val oldRole: Role? = null)
+
+    private fun memberResult(c: MemberChange) = MemberResult(c)
+
+    /** The garage when it is an active household; [MemberChange.PRIVATE] or NOT_FOUND otherwise. */
+    private fun householdOr(garageId: Long): Pair<Garage?, MemberChange?> {
+        val g = garage(garageId)?.takeIf { it.active } ?: return null to MemberChange.NOT_FOUND
+        return if (g.kind == HOUSEHOLD) g to null else null to MemberChange.PRIVATE
+    }
+
+    private fun isActiveOwner(garageId: Long, userId: Long): Boolean =
+        membership(garageId, userId)?.let { it.active && it.role == Role.OWNER } == true && user(userId)?.active == true
+
+    /** Active owners of [garageId] whose accounts are active, not counting [except]. */
+    private fun activeOwners(garageId: Long, except: Long? = null): Int = conn.prepareStatement(
+        "SELECT COUNT(*) FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.garage_id=? AND m.role='owner' AND m.status='active' AND u.status='active' AND m.user_id<>?",
+    ).use { ps -> ps.setLong(1, garageId); ps.setLong(2, except ?: -1); ps.executeQuery().use { it.next(); it.getInt(1) } }
+
+    /** Deletes [userId]'s app passwords bound to [garageId] (section 5.3); the caller clears SyncAuth's cache. */
+    private fun revokePhones(garageId: Long, userId: Long): Int =
+        conn.prepareStatement("DELETE FROM app_passwords WHERE user_id=? AND garage_id=?").use { it.setLong(1, userId); it.setLong(2, garageId); it.executeUpdate() }
+
+    /** The membership row goes, with the person's phones for this garage and their sent-alert marks (section 5.3). */
+    private fun dropMember(garageId: Long, userId: Long): Int {
+        val revoked = revokePhones(garageId, userId)
+        conn.prepareStatement("DELETE FROM notified_alerts WHERE user_id=? AND garage_id=?").use { it.setLong(1, userId); it.setLong(2, garageId); it.executeUpdate() }
+        conn.prepareStatement("DELETE FROM memberships WHERE user_id=? AND garage_id=?").use { it.setLong(1, userId); it.setLong(2, garageId); it.executeUpdate() }
+        return revoked
+    }
+
+    /**
+     * Owner [actorId] invites [targetId] to household [garageId] with [role] (section 5.1): a membership with
+     * status `invited` that shows nowhere in the person's garages until they accept. Already a member or
+     * already invited changes nothing.
+     */
+    @Synchronized
+    fun inviteMember(garageId: Long, actorId: Long, targetId: Long, role: Role, nowMs: Long = System.currentTimeMillis()): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
+        if (user(targetId) == null) return memberResult(MemberChange.NOT_FOUND)
+        membership(garageId, targetId)?.let { return memberResult(if (it.active) MemberChange.ALREADY_MEMBER else MemberChange.ALREADY_INVITED) }
+        conn.prepareStatement("INSERT INTO memberships(garage_id,user_id,role,status,notify,created,invited_by) VALUES(?,?,?,'invited',1,?,?)").use {
+            it.setLong(1, garageId); it.setLong(2, targetId); it.setString(3, role.wire); it.setLong(4, nowMs); it.setLong(5, actorId); it.executeUpdate()
+        }
+        return memberResult(MemberChange.DONE)
+    }
+
+    /** [userId] accepts (membership becomes active) or declines (row deleted) their invitation to [garageId]. */
+    @Synchronized
+    fun answerInvitation(garageId: Long, userId: Long, accept: Boolean, nowMs: Long = System.currentTimeMillis()): MemberResult {
+        val m = membership(garageId, userId)?.takeIf { it.status == "invited" } ?: return memberResult(MemberChange.NOT_FOUND)
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (accept) {
+            conn.prepareStatement("UPDATE memberships SET status='active', created=? WHERE garage_id=? AND user_id=? AND status='invited'").use { it.setLong(1, nowMs); it.setLong(2, garageId); it.setLong(3, userId); it.executeUpdate() }
+        } else {
+            conn.prepareStatement("DELETE FROM memberships WHERE garage_id=? AND user_id=? AND status='invited'").use { it.setLong(1, garageId); it.setLong(2, userId); it.executeUpdate() }
+        }
+        return MemberResult(MemberChange.DONE, oldRole = m.role)
+    }
+
+    /** Owner [actorId] takes back a pending invitation (the row is deleted). */
+    @Synchronized
+    fun revokeInvitation(garageId: Long, actorId: Long, targetId: Long): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
+        val m = membership(garageId, targetId)?.takeIf { it.status == "invited" } ?: return memberResult(MemberChange.NOT_FOUND)
+        conn.prepareStatement("DELETE FROM memberships WHERE garage_id=? AND user_id=? AND status='invited'").use { it.setLong(1, garageId); it.setLong(2, targetId); it.executeUpdate() }
+        return MemberResult(MemberChange.DONE, oldRole = m.role)
+    }
+
+    /**
+     * Owner [actorId] gives active member [targetId] [role] (section 5.2). The last active owner keeps the role
+     * (section 9.2), checked and changed under the store lock so two owners demoting each other can't both win.
+     * Demoting to viewer deletes their app passwords for this garage in the same transaction: viewers can't sync.
+     */
+    @Synchronized
+    fun changeRole(garageId: Long, actorId: Long, targetId: Long, role: Role): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
+        val m = membership(garageId, targetId)?.takeIf { it.active } ?: return memberResult(MemberChange.NOT_FOUND)
+        if (m.role == role) return MemberResult(MemberChange.UNCHANGED, oldRole = m.role)
+        if (m.role == Role.OWNER && activeOwners(garageId, except = targetId) == 0) return MemberResult(MemberChange.LAST_OWNER, oldRole = m.role)
+        val revoked = tx {
+            conn.prepareStatement("UPDATE memberships SET role=? WHERE garage_id=? AND user_id=?").use { it.setString(1, role.wire); it.setLong(2, garageId); it.setLong(3, targetId); it.executeUpdate() }
+            if (role == Role.VIEWER) revokePhones(garageId, targetId) else 0
+        }
+        return MemberResult(MemberChange.DONE, revoked, m.role)
+    }
+
+    /** Owner [actorId] removes active member [targetId] (section 5.3), never the last active owner. */
+    @Synchronized
+    fun removeMember(garageId: Long, actorId: Long, targetId: Long): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
+        val m = membership(garageId, targetId)?.takeIf { it.active } ?: return memberResult(MemberChange.NOT_FOUND)
+        if (m.role == Role.OWNER && activeOwners(garageId, except = targetId) == 0) return MemberResult(MemberChange.LAST_OWNER, oldRole = m.role)
+        return MemberResult(MemberChange.DONE, tx { dropMember(garageId, targetId) }, m.role)
+    }
+
+    /** [userId] leaves household [garageId] (anyone, section 5.3), unless they are its last active owner. */
+    @Synchronized
+    fun leaveGarage(garageId: Long, userId: Long): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        val m = membership(garageId, userId)?.takeIf { it.active } ?: return memberResult(MemberChange.NOT_FOUND)
+        if (m.role == Role.OWNER && activeOwners(garageId, except = userId) == 0) return MemberResult(MemberChange.LAST_OWNER, oldRole = m.role)
+        return MemberResult(MemberChange.DONE, tx { dropMember(garageId, userId) }, m.role)
+    }
+
+    /** Owner [actorId] disconnects [targetId]'s phones for this garage without removing them (section 5.4). */
+    @Synchronized
+    fun disconnectPhones(garageId: Long, actorId: Long, targetId: Long): MemberResult {
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
+        membership(garageId, targetId)?.takeIf { it.active } ?: return memberResult(MemberChange.NOT_FOUND)
+        val n = revokePhones(garageId, targetId)
+        return MemberResult(if (n == 0) MemberChange.UNCHANGED else MemberChange.DONE, n)
+    }
+
+    /** A pending invitation to a household, for the person invited (Settings › People › Invitations for you). */
+    data class Invitation(val garageId: Long, val garageName: String, val role: Role, val invitedBy: String?, val sinceMs: Long)
+
+    @Synchronized
+    fun invitationsFor(userId: Long): List<Invitation> = conn.prepareStatement(
+        "SELECT g.id, g.name, m.role, (SELECT username FROM users u WHERE u.id=m.invited_by), m.created FROM memberships m JOIN garages g ON g.id=m.garage_id " +
+            "WHERE m.user_id=? AND m.status='invited' AND g.status='active' AND g.kind=? ORDER BY m.created",
+    ).use { ps ->
+        ps.setLong(1, userId); ps.setString(2, HOUSEHOLD)
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) Role.of(rs.getString(3))?.let { add(Invitation(rs.getLong(1), rs.getString(2), it, rs.getString(4), rs.getLong(5))) } } }
+    }
+
+    /** What an admin sees of every household (decision 10): name, member count, active owners. Never contents. */
+    data class HouseholdInfo(val id: Long, val name: String, val members: Int, val activeOwners: Int)
+
+    @Synchronized
+    fun households(): List<HouseholdInfo> = conn.prepareStatement(
+        "SELECT g.id, g.name, (SELECT COUNT(*) FROM memberships m WHERE m.garage_id=g.id AND m.status='active'), " +
+            "(SELECT COUNT(*) FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.garage_id=g.id AND m.status='active' AND m.role='owner' AND u.status='active') " +
+            "FROM garages g WHERE g.kind=? AND g.status='active' ORDER BY g.name COLLATE NOCASE, g.id",
+    ).use { ps ->
+        ps.setString(1, HOUSEHOLD)
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(HouseholdInfo(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getInt(4))) } }
+    }
+
+    /**
+     * Orphaned household (section 9.3): admin [adminId] makes an existing active member [targetId] an owner,
+     * only while the household has no active owner. Never anyone outside it, so not the admin unless already
+     * a member.
+     */
+    @Synchronized
+    fun rescueOwner(garageId: Long, adminId: Long, targetId: Long): MemberResult {
+        if (!activeAdmin(adminId)) return memberResult(MemberChange.NOT_ALLOWED)
+        householdOr(garageId).second?.let { return memberResult(it) }
+        if (activeOwners(garageId) > 0) return memberResult(MemberChange.UNCHANGED)
+        val m = membership(garageId, targetId)?.takeIf { it.active && user(targetId)?.active == true } ?: return memberResult(MemberChange.NOT_FOUND)
+        conn.prepareStatement("UPDATE memberships SET role='owner' WHERE garage_id=? AND user_id=?").use { it.setLong(1, garageId); it.setLong(2, targetId); it.executeUpdate() }
+        return MemberResult(MemberChange.DONE, oldRole = m.role)
+    }
+
+    /** Membership changes in [garageId] for its members page, newest first. */
+    @Synchronized
+    fun memberAudit(garageId: Long, limit: Int = 15): List<AuditEntry> = conn.prepareStatement(
+        "SELECT $auditCols FROM audit WHERE garage_id=? AND (action LIKE 'member\\_%' ESCAPE '\\' OR action IN ('household_created','household_renamed','app_passwords_revoked')) ORDER BY id DESC LIMIT ?",
+    ).use { ps -> ps.setLong(1, garageId); ps.setInt(2, limit); ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.auditEntry()) } } }
+
     /** Household garages [userId] is an active owner of (where an admin's invite may place someone, section 2). */
     fun householdsOwnedBy(userId: Long): List<MyGarage> = garagesOf(userId).filter { it.kind == HOUSEHOLD && it.role == Role.OWNER }
 
@@ -850,7 +1046,7 @@ class InstanceStore(file: File) : AutoCloseable {
         val mine = conn.prepareStatement(
             "SELECT g.id, g.kind, g.name, m.role, (SELECT COUNT(*) FROM memberships x WHERE x.garage_id=g.id AND x.user_id<>m.user_id AND x.status='active'), " +
                 "(SELECT COUNT(*) FROM memberships x JOIN users ux ON ux.id=x.user_id WHERE x.garage_id=g.id AND x.user_id<>m.user_id AND x.role='owner' AND x.status='active' AND ux.status='active') " +
-                "FROM memberships m JOIN garages g ON g.id=m.garage_id WHERE m.user_id=? AND g.status='active' ORDER BY g.id",
+                "FROM memberships m JOIN garages g ON g.id=m.garage_id WHERE m.user_id=? AND m.status='active' AND g.status='active' ORDER BY g.id",
         ).use { ps ->
             ps.setLong(1, userId)
             ps.executeQuery().use { rs -> buildList { while (rs.next()) Role.of(rs.getString(4))?.let { add(PlanRow(MyGarage(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getInt(5) + 1), rs.getInt(5), rs.getInt(6))) } } }

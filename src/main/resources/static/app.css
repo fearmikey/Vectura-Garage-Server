@@ -1168,3 +1168,14 @@ code.link-text { display: block; overflow-wrap: anywhere; font-size: .9rem; }
   .topbar-start:has(.garage-switch) .brand-name { display: none; }
   .garage-switch-btn { max-width: calc(100vw - 9rem); }
 }
+.badge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--error); flex: none; }
+.member-list .row-actions { flex-wrap: nowrap; }
+.role-form { margin-top: 0; flex-wrap: nowrap; }
+.role-form select { min-height: 36px; }
+.add-member { align-items: flex-end; flex-wrap: wrap; }
+.add-member .field { min-width: 160px; flex: 1 1 160px; }
+@media (max-width: 640px) {
+  .member-list .person { flex-wrap: wrap; }
+  .member-list .row-actions { width: 100%; justify-content: space-between; }
+  .add-member .btn { width: 100%; justify-content: center; }
+}

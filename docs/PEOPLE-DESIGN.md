@@ -3,7 +3,8 @@
 Status: **approved by the owner** (Dec 25, 2026: every recommended answer in section 15 accepted). Being
 built in the order of section 14: PR 1 (accounts) is `People.kt` / `PeoplePages.kt`, PR 2 (delete and trash) adds
 `Trash.kt`, PR 3 (SSO on invites and placement) extends `OidcRoutes.kt`, PR 4 (households and members) is
-`Households.kt` (create, switcher, garage settings, settings scope split; members follow in part 2).
+`Households.kt` (create, switcher, garage settings, settings scope split) and `Members.kt` (`/g/{gid}/people`,
+invitations, the orphaned-household rescue).
 Building it was approved in chat as feature 2 of the persona-testing batch, design first; PR 4 was approved in
 chat on Dec 25, 2026.
 
