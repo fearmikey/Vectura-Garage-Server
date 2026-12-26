@@ -464,7 +464,7 @@ fun HTML.editRecordPage(
     back: String,
     error: String?,
     posted: Parameters? = null,
-    /** Suggested values per text column (a datalist): custom task names for the service form's Task. */
+    /** Suggested values per text column (a datalist): custom task names for the service form's Task, earlier shops for its Shop / garage. */
     suggestions: Map<String, List<Pair<String, String>>> = emptyMap(),
     /** The vehicle form's Decode VIN button and result (NhtsaPages.kt). */
     vinDecode: VinDecodeView? = null,
@@ -742,12 +742,31 @@ internal fun newRecordSettingDefaults(entity: String, units: Units): Map<String,
 
 /**
  * Suggested values for a form's text fields: the service form's Task offers the custom task names
- * synced from the app (Garage issue #75), labeled with their category. Built-in task names stay
- * the app's; any other text is still accepted.
+ * synced from the app (Garage issue #75), labeled with their category, and its Shop / garage the
+ * shops used on earlier service records (app discussion #131). Built-in task names stay the app's;
+ * any other text is still accepted.
  */
 internal fun editSuggestions(sync: SyncStore, form: EditForm): Map<String, List<Pair<String, String>>> {
     if (form.entity != "maintenance_records") return emptyMap()
     val tasks = CustomTasks.list(sync)
-    if (tasks.isEmpty()) return emptyMap()
-    return mapOf("taskName" to tasks.map { it.name to "${it.name} (${CustomTasks.categoryLabel(it.category)})" })
+    val shops = shopNames(sync.live("maintenance_records"))
+    return buildMap {
+        if (tasks.isNotEmpty()) put("taskName", tasks.map { it.name to "${it.name} (${CustomTasks.categoryLabel(it.category)})" })
+        if (shops.isNotEmpty()) put("shop", shops.map { it to it })
+    }
 }
+
+/**
+ * Shop names used on [records], most recently used first and one spelling per name (the latest
+ * record's), like the app's suggestions. Spaces are trimmed and runs of spaces made one.
+ */
+internal fun shopNames(records: List<SyncRecord>, limit: Int = 50): List<String> =
+    records
+        .mapNotNull { r ->
+            val name = (r.fields["shop"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.replace(Regex("\\s+"), " ")
+            name?.takeIf { it.isNotEmpty() }?.let { Triple(it, (r.fields["date"] as? JsonPrimitive)?.longOrNull ?: 0L, r.updatedAt) }
+        }
+        .sortedWith(compareByDescending<Triple<String, Long, Long>> { it.second }.thenByDescending { it.third })
+        .map { it.first }
+        .distinctBy { it.lowercase() }
+        .take(limit)

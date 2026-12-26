@@ -1,16 +1,14 @@
 # Submitting Vectura Garage Server to the TrueNAS apps catalog
 
-Drafts for the release steps in issue #13. Nothing here has been sent: the repo and the GHCR package
-must be public and `v1.0.0` must be tagged first. Copy each block into GitHub when you get there.
-The templates are truenas/apps' `.github/ISSUE_TEMPLATE/app-request.yaml` and
-`.github/PULL_REQUEST_TEMPLATE/app_addition.md` as of December 10, 2026; check them for changes.
+Drafts for the release steps in issue #13. Nothing here has been sent. The templates are truenas/apps'
+`.github/ISSUE_TEMPLATE/app-request.yaml` and `.github/PULL_REQUEST_TEMPLATE/app_addition.md` as of
+December 25, 2026; check them for changes. `X.Y.Z` is the release being submitted.
 
 ## 0. Before posting anything
 
-- [ ] Repo public, GHCR package `ghcr.io/fearmikey/garage-server` public, `v1.0.0` tagged.
-- [ ] `docker pull ghcr.io/fearmikey/garage-server:1.0.0` works while logged out.
-- [ ] `CHANGELOG.md` has a `## [1.0.0]` section (their `changelog_url` must list the shipped version).
-- [ ] Search truenas/apps issues and PRs for "garage" so nobody else claimed it.
+- [ ] `packaging/set-store-version.sh X.Y.Z` has been run on the release (see [STORES.md](../STORES.md)).
+- [ ] `CHANGELOG.md` has a section for it (their `changelog_url` must list the shipped version).
+- [ ] Search truenas/apps issues and PRs for "vectura" so nobody else claimed it.
 
 ## 1. Claim issue (app request form)
 
@@ -44,17 +42,16 @@ In a fork of truenas/apps (branch e.g. `garage-server`):
 
 ```sh
 cp -r <Vectura-Garage-Server>/packaging/truenas/garage-server ix-dev/community/
-./.github/scripts/port_validation.py   # 30659 must still be free; if not, take the next free one
+./.github/scripts/port_validation.py   # 30693 must still be free; if not, take the next free one
                                        # and change questions.yaml + the README "Installing on TrueNAS" port
 ```
 
 Then edit before running the tests:
 
 - `app.yaml`: `date_added` to the submission date, `app_version` to the release, `lib_version` to the
-  newest `library/2.x.x` (2.3.23 when this was drafted), `version: 1.0.0`.
-- `ix_values.yaml`: image `tag` to `"1.0.0@sha256:<digest>"` (digest from
-  `docker buildx imagetools inspect ghcr.io/fearmikey/garage-server:1.0.0`); the
-  `container_utils_image` tag to the one most apps use (`grep -h -A1 container-utils ix-dev/community/*/ix_values.yaml | sort | uniq -c`).
+  newest `library/2.x.x` (2.3.24 when this was drafted), `version: 1.0.0`.
+- `ix_values.yaml`: the image tag and digest come from `set-store-version.sh`; check that the
+  `container_utils_image` tag is the one most apps use.
 
 ```sh
 sudo mkdir -p /opt/tests/mnt/garage-server/import
@@ -94,7 +91,7 @@ or an upload), and optionally syncs edits both ways with the app. I'm the author
 
 - **Upstream**: https://github.com/fearmikey/Vectura-Garage-Server
 - **Documentation**: https://github.com/fearmikey/Vectura-Garage-Server#readme
-- **App Version**: 1.0.0
+- **App Version**: X.Y.Z
 - **License**: MIT
 - **Image**: ghcr.io/fearmikey/garage-server (multi-arch, SemVer tags `X.Y.Z` and `X.Y`)
 
@@ -125,8 +122,8 @@ The screenshots use generated demo data, at 1280×800.
 ## Special Notes
 
 - First-time setup: on first start the app prints a one-time setup link in its logs
-  ("Finish setup at: ..."); the app notes say so. The link creates the only account; there are no
-  default credentials.
+  ("Finish setup at: ..."). Opening the Web UI before that says where to find it, so there is no
+  permanent app note. No terminal is needed and there are no default credentials.
 - Set **Base URL** to the address users reach the app at so the setup link and the WebDAV URL shown
   in the UI are right; enable **Secure Cookies** behind an HTTPS reverse proxy.
 - The optional **Import Folder** is mounted read-only at `/import` and its permissions are never
