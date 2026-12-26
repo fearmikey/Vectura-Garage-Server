@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-26
+
 ### Added
 
 - **Delete a household** ([design](docs/PEOPLE-DESIGN.md#71-delete-a-household)): an owner can delete a household garage from its garage settings (Danger zone) after typing its name. The confirmation lists everyone who will lose access. Members lose access at once, every phone syncing that garage stops (its app passwords are revoked for all members), and each member sees who deleted it in their activity. The garage goes to the same 7-day trash as a deleted account's garages: a server admin can restore it, with its members and their roles, from Settings › People › Households until then (phones need a new app password); after that it is deleted for good. A private garage can never be deleted this way.
