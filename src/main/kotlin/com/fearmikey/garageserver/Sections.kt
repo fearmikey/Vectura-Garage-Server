@@ -6,6 +6,7 @@ import kotlinx.html.details
 import kotlinx.html.div
 import kotlinx.html.h2
 import kotlinx.html.h3
+import kotlinx.html.h4
 import kotlinx.html.img
 import kotlinx.html.li
 import kotlinx.html.p
@@ -21,6 +22,7 @@ import kotlinx.html.thead
 import kotlinx.html.tr
 import kotlinx.html.ul
 import kotlinx.html.unsafe
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.util.Locale
 
@@ -210,7 +212,7 @@ private val SPEC_LABELS = listOf(
 
 fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
     val s = d.rows("vehicle_specs", v.id).firstOrNull()
-    val custom = s?.str("customSpecs")?.let { parseLabelValues(it) }.orEmpty()
+    val custom = SpecGroups.sections(labelValuesRows(s?.str("customSpecs")?.let { JsonPrimitive(it) }))
     section("card") {
         div("card-head") { h2 { icon("gauge"); +"Specifications" }; oneButton(ed, "vehicle_specs") }
         val moto = v.type == "MOTORCYCLE"
@@ -223,16 +225,16 @@ fun FlowContent.specsTab(d: GarageData, v: Vehicle, ed: EditCtx? = null) {
     }
     if (custom.isNotEmpty()) section("card") {
         div("card-head") { h2 { icon("sliders"); +"Your specs" } }
-        facts(custom)
+        val grouped = custom.size > 1 || custom.any { it.title != "Other specs" || it.blocks.any { b -> b.first != null } }
+        for (g in custom) {
+            if (grouped) h3("sub-head") { +g.title }
+            for ((subgroup, rows) in g.blocks) {
+                if (subgroup != null) h4("spec-subgroup") { +subgroup }
+                facts(rows)
+            }
+        }
     }
 }
-
-private fun parseLabelValues(json: String): List<Pair<String, String?>> =
-    Regex("\\{[^{}]*\\}").findAll(json).mapNotNull { m ->
-        val label = Regex("\"label\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"").find(m.value)?.groupValues?.get(1) ?: return@mapNotNull null
-        val value = Regex("\"value\"\\s*:\\s*\"((?:[^\"\\\\]++|\\\\.)*+)\"").find(m.value)?.groupValues?.get(1)
-        label.replace("\\\"", "\"") to value?.replace("\\\"", "\"")
-    }.filter { it.first.isNotBlank() }.toList()
 
 // ---------------------------------------------------------------- Parts
 

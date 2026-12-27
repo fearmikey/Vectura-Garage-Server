@@ -222,33 +222,37 @@ internal fun mergeAttachments(old: JsonElement?, remove: Set<String>, uploads: L
 internal fun attachmentList(v: JsonElement?): List<Attachment> =
     GarageData.parseAttachments((v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: (v as? JsonArray)?.toString(), null)
 
-/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value","group"?}]`). A line posted as
- * the form showed it keeps its stored entry as is (a label with a colon, keys the server doesn't know).
- * A line whose label is unchanged but whose value changed keeps the stored entry's Specs tab `group`
- * (Vectura Garage#134; label matched trimmed and case-insensitively); new lines get no group. */
+/** "Label: value" lines <-> the app's customSpecs JSON (`[{"label","value","group"?,"subgroup"?}]`). Rows with
+ * groups are listed under `[Group › Subgroup]` lines ([SpecGroups.headings]), so the same label in two subgroups
+ * stays apart; a line belongs to the heading above it. A line posted as the form showed it keeps its stored entry
+ * as is (a label with a colon, keys the server doesn't know). A changed value keeps the entry's other keys, group
+ * and subgroup included (Vectura Garage#134, #168; label matched trimmed and case-insensitively, in its own block
+ * first). A line above any heading (or a list posted without them) that matches nothing gets no group. */
 internal fun labelValuesJson(text: String, stored: JsonElement? = null): JsonArray {
-    val entries = labelValuesEntries(stored)
-    val known = HashMap<String, ArrayDeque<JsonElement>>()
-    entries.forEach { (line, el) -> known.getOrPut(line.trim()) { ArrayDeque() }.addLast(el) }
-    // Stored entries not yet claimed by an unchanged line, by label, for carrying their group over.
-    val byLabel = HashMap<String, ArrayDeque<JsonObject>>()
-    entries.forEach { (_, el) -> byLabel.getOrPut(labelKey((el["label"] as? JsonPrimitive)?.content.orEmpty())) { ArrayDeque() }.addLast(el) }
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(100)
-    // Pass 1: unchanged lines claim their stored entries first, so a changed line never takes their group.
-    val kept = lines.map { line ->
-        known[line]?.removeFirstOrNull()?.also { el -> byLabel.values.forEach { q -> q.removeIf { it === el } } }
+    class Line(val line: String, val block: SpecBlock?) {
+        val label = line.substringBefore(':').trim().take(100)
+        val value = line.substringAfter(':', "").trim().take(500)
+        var row: JsonObject? = null
     }
-    return buildJsonArray {
-        lines.forEachIndexed { i, line ->
-            kept[i]?.let { add(it); return@forEachIndexed }
-            val label = line.substringBefore(':').trim().take(100)
-            val value = line.substringAfter(':', "").trim().take(500)
-            if (label.isEmpty() && value.isEmpty()) return@forEachIndexed
-            val group = byLabel[labelKey(label)]?.removeFirstOrNull()?.get("group")
-                ?.let { it as? JsonPrimitive }?.takeIf { it.isString && it.content.isNotBlank() }
-            add(buildJsonObject { put("label", label); put("value", value); if (group != null) put("group", group) })
-        }
+    val left = labelValuesEntries(stored).toMutableList()
+    val blocks = SpecGroups.headings(left.map { it.second }).entries.associate { (block, heading) -> heading to block }
+    val lines = ArrayList<Line>()
+    var block: SpecBlock? = null
+    for (raw in text.lines()) {
+        val line = raw.trim()
+        if (line in blocks) block = blocks.getValue(line) else if (line.isNotEmpty()) lines += Line(line, block)
     }
+    fun claim(match: (Pair<String, JsonObject>) -> Boolean): JsonObject? =
+        left.indexOfFirst(match).takeIf { it >= 0 }?.let { left.removeAt(it).second }
+    fun open() = lines.filter { it.row == null }
+    // Unchanged lines claim their stored entries first, in their own block before others, so a changed line
+    // never takes the group of a row that is still there.
+    for (l in open()) if (l.block != null) l.row = claim { (shown, row) -> shown.trim() == l.line && SpecGroups.blockOf(row) == l.block }
+    for (l in open()) l.row = claim { (shown, _) -> shown.trim() == l.line }?.let { if (l.block == null) it else SpecGroups.move(it, l.block) }
+    fun sameLabel(row: JsonObject, l: Line) = labelKey((row["label"] as? JsonPrimitive)?.content.orEmpty()) == labelKey(l.label)
+    for (l in open()) if (l.block != null) l.row = claim { (_, row) -> sameLabel(row, l) && SpecGroups.blockOf(row) == l.block }?.let { SpecGroups.row(it, l.label, l.value, l.block) }
+    for (l in open()) l.row = SpecGroups.row(claim { (_, row) -> sameLabel(row, l) }, l.label, l.value, l.block)
+    return buildJsonArray { lines.take(100).forEach { l -> if (l.label.isNotEmpty() || l.value.isNotEmpty()) add(l.row!!) } }
 }
 
 private fun labelKey(label: String) = label.trim().lowercase()
@@ -264,7 +268,23 @@ private fun labelValuesEntries(v: JsonElement?): List<Pair<String, JsonObject>> 
     }
 }
 
-internal fun labelValuesText(v: JsonElement?): String = labelValuesEntries(v).joinToString("\n") { it.first }
+/** The customSpecs rows, for display. */
+internal fun labelValuesRows(v: JsonElement?): List<JsonObject> = labelValuesEntries(v).map { it.second }
+
+/** The form's text: the rows in stored order, with their block's heading wherever the block changes. */
+internal fun labelValuesText(v: JsonElement?): String {
+    val entries = labelValuesEntries(v)
+    val headings = SpecGroups.headings(entries.map { it.second })
+    val out = ArrayList<String>()
+    var last: SpecBlock? = null
+    for ((line, row) in entries) {
+        val block = SpecGroups.blockOf(row)
+        if (block != last) headings[block]?.let(out::add)
+        last = block
+        out += line
+    }
+    return out.joinToString("\n")
+}
 
 /** A posted text compared with what the form showed: browsers send CRLF and drop edge whitespace. */
 internal fun normText(s: String): String = s.replace("\r\n", "\n").replace('\r', '\n').trim()
@@ -452,7 +472,7 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             text("series", "Series"), text("vehicleType", "Type"), text("gvwr", "GVWR"), text("gcwr", "GCWR"), text("curbWeight", "Curb weight"),
             text("trailerBrakedCapacity", "Towing (braked)"), text("trailerUnbrakedCapacity", "Towing (unbraked)"), text("manufacturer", "Manufacturer"),
             text("plantCity", "Plant city"), text("plantState", "Plant state"), text("plantCountry", "Plant country"),
-            EditField("customSpecs", "Your specs", FieldKind.LABEL_VALUES, section = "Your specs", hint = "One per line, as Label: value"),
+            EditField("customSpecs", "Your specs", FieldKind.LABEL_VALUES, section = "Your specs", hint = "One per line, as Label: value. A line in [brackets] is a group made in the app: the lines below it belong to it."),
         ),
         key = KeyKind.VEHICLE, tab = "specs", addLabel = "Edit specs",
     ),

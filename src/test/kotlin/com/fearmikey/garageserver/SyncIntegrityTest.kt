@@ -124,6 +124,32 @@ class SyncIntegrityTest {
         assertEquals(listOf("engine", "battery", null, null), rows.map { it["group"]?.jsonPrimitive?.content })
         assertEquals("750", rows[0]["value"]!!.jsonPrimitive.content)
 
+        // Vectura Garage#168: the same label in two subgroups. Headings keep the rows apart, a changed value keeps
+        // group and subgroup (and keys the server doesn't know), and a line moved under another heading moves there.
+        val sub = f("customSpecs" to """[{"label":"Color","value":"Blue"},{"label":"Gear 1","value":"20","group":"engine","subgroup":"Locked"},{"label":"Gear 1","value":"25","group":"engine","subgroup":"Unlocked","future":1},{"label":"Fuse","value":"30 A","group":"custom:Battery"},{"label":"Type","value":"Li-ion","group":"battery"}]""")
+        val form = EDIT_FORMS.getValue("vehicle_specs")
+        assertKept(sub, post(form, sub, units))
+        val shown = displayValue(form.fields.single { it.column == "customSpecs" }, sub["customSpecs"], units)
+        assertEquals(
+            "[No group]\nColor: Blue\n[Engine & Drivetrain › Locked]\nGear 1: 20\n[Engine & Drivetrain › Unlocked]\nGear 1: 25\n[Battery]\nFuse: 30 A\n[Battery (2)]\nType: Li-ion",
+            shown,
+        )
+        fun saved(text: String) = SyncStore.json.parseToJsonElement(post(form, sub, units, mapOf("customSpecs" to text))["customSpecs"]!!.jsonPrimitive.content).toString()
+        val stored = sub["customSpecs"]!!.jsonPrimitive.content
+        assertEquals(stored.replace("\"25\"", "\"45\""), saved(shown.replace("Gear 1: 25", "Gear 1: 45")))
+        // The locked row deleted and the unlocked one changed in one go: matching by label alone would mix them up.
+        assertEquals(
+            stored.replace("""{"label":"Gear 1","value":"20","group":"engine","subgroup":"Locked"},""", "").replace("\"25\"", "\"45\""),
+            saved(shown.replace("Gear 1: 20\n", "").replace("Gear 1: 25", "Gear 1: 45")),
+        )
+        // A new line joins the group it is typed under; an unchanged line moved under another heading changes group.
+        assertEquals(
+            stored.replace("""{"label":"Type","value":"Li-ion","group":"battery"}""", """{"label":"Cells","value":"13","group":"custom:Battery"},{"label":"Type","value":"Li-ion","group":"custom:Battery"}"""),
+            saved(shown.replace("[Battery (2)]\n", "Cells: 13\n")),
+        )
+        // A list posted without headings (a page opened before the update) still keeps both.
+        assertEquals(stored.replace("\"30 A\"", "\"40 A\""), saved(shown.lines().filter { !it.startsWith("[") }.joinToString("\n").replace("30 A", "40 A")))
+
         // Data the app accepted (end before start) doesn't block saving the form unchanged.
         val trip = f("startDate" to 1_765_000_000_000L, "endDate" to 1_765_000_000_000L, "startOdometer" to 500.0, "endOdometer" to 400.0, "calculatedDistance" to -100.0, "category" to "BUSINESS", "isReimbursed" to 0)
         assertKept(trip, post(EDIT_FORMS.getValue("trip_records"), trip, units))

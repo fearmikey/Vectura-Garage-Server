@@ -85,6 +85,23 @@ Rules:
 - **Enums** travel by name (as Room stores them); JSON columns (`attachments`, `customSpecs`,
   `lubeLoggerFileLocations`) travel as their stored JSON string, unchanged.
 
+### Spec groups (`vehicle_specs.customSpecs`, Vectura Garage#134, #168)
+
+`customSpecs` is a JSON list of `{"label", "value", "group"?, "subgroup"?}`. No schema change or `/info` feature:
+
+- **`group`** is a fixed, untranslated key (`engine`, `wheels`, `battery`, `electrical`, `weights`, `body`, `other`) or
+  `custom:<name>` for a group the user made, so a group named "engine" is `custom:engine` and never the fixed one. Missing,
+  blank or unknown: shown under "Other specs" (the app first tries the group of a preset with that label). Unknown keys are kept.
+- **`subgroup`** is the user's text, left out when empty. The same label may appear in several subgroups.
+- **Order** is the list order. Fixed groups come in the order above, then user-made groups by first appearance, then "other";
+  inside a group, rows without a subgroup come first, then subgroups by first appearance. A group or subgroup exists only
+  while a row is in it.
+- **Editing on the server** (`labelValuesJson`, `SpecGroups.kt`): rows are matched within their `[Group › Subgroup]` heading. A changed
+  row keeps every key it had. Unchanged rows, and a form saved unchanged, stay byte for byte.
+- **Older versions** don't fail on the new values and show such rows under "Other specs". An older app (up to 1.8.0) keeps `group`
+  but drops `subgroup` from every row when that vehicle's specs are saved on it. An older server (up to 1.4.2) keeps both on rows
+  it doesn't touch, and drops `subgroup` from a row whose value is changed there.
+
 ## 4. Room migration 39 → 40 (app)
 
 Manual `MIGRATION_39_40` (Room auto-migrations can't create triggers or backfill):
