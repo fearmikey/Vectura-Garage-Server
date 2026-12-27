@@ -97,6 +97,11 @@ class TrendTest {
         val l100 = Trend.fuel(TrendMetric.ECONOMY, TrendRange.ALL, emptyList(), econ, metric, now)
         assertEquals(235.214583 / econ[0].mpg, l100.points[0].value, 1e-4)
         assertTrue(!l100.higherIsBetter)
+
+        val kml = Trend.fuel(TrendMetric.ECONOMY, TrendRange.ALL, emptyList(), econ, metric.copy(kmPerLiter = true), now)
+        assertEquals(econ[0].mpg * 1.609344 / 3.785411784, kml.points[0].value, 1e-9)
+        assertEquals("8.5 km/L", kml.format(kml.points[0].value))
+        assertTrue(kml.higherIsBetter)
     }
 
     @Test

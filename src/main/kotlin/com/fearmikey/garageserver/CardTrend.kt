@@ -82,7 +82,7 @@ object CardTrend {
             CardTrendKind.FUEL,
             economy.map { CardReading(it.dateMs, it.mpg) },
             units.economyUnit,
-            lowerIsBetter = units.metric,
+            lowerIsBetter = units.economyLowerIsBetter,
             display = units::economyReading,
             logged = fuelCount,
         )

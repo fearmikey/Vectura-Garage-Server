@@ -116,6 +116,8 @@ object VehicleTabs {
  */
 enum class SharedSetting(val key: String, val default: String, val webDefault: String = default) {
     UNITS("units_type", "imperial"),
+    // How metric units show fuel economy; kept, but without effect, in the other units.
+    FUEL_ECONOMY_UNIT("fuel_economy_unit", "l_100km"),
     CURRENCY("currency_code", "USD"),
     // The web pages start dark; a theme picked on the server or a phone still wins.
     THEME("theme_type", "system", webDefault = "dark"),
@@ -137,6 +139,7 @@ enum class SharedSetting(val key: String, val default: String, val webDefault: S
         val s = raw.trim()
         return when (this) {
             UNITS -> s.lowercase(Locale.US).takeIf { it == "imperial" || it == "metric" || it == "uk_mixed" }
+            FUEL_ECONOMY_UNIT -> s.lowercase(Locale.US).takeIf { it == "l_100km" || it == "km_l" }
             CURRENCY -> AppCurrency.byCode(s)?.code
             THEME -> s.lowercase(Locale.US).takeIf { it in THEMES }
             INCLUDE_MODS, INCLUDE_PURCHASE, SHOW_FUEL_TREND, SHOW_FLEET_OVERVIEW -> s.lowercase(Locale.US).takeIf { it == "true" || it == "false" }
@@ -250,6 +253,7 @@ class AppSettings(private val store: SettingsAccess) {
 
     val metric get() = shared(SharedSetting.UNITS) == "metric"
     val ukMixed get() = shared(SharedSetting.UNITS) == "uk_mixed"
+    val kmPerLiter get() = shared(SharedSetting.FUEL_ECONOMY_UNIT) == "km_l"
     val currency get() = AppCurrency.fromCode(shared(SharedSetting.CURRENCY))
     val themeType get() = shared(SharedSetting.THEME)
     fun bool(s: SharedSetting) = shared(s) == "true"
@@ -278,7 +282,7 @@ class AppSettings(private val store: SettingsAccess) {
 
     fun units(): Units {
         val c = currency
-        return Units(metric = metric, ukMixed = ukMixed, currency = c.symbol, zone = zone, currencyCode = c.code, datePattern = datePattern, prefs = prefs())
+        return Units(metric = metric, ukMixed = ukMixed, currency = c.symbol, zone = zone, currencyCode = c.code, datePattern = datePattern, prefs = prefs(), kmPerLiter = kmPerLiter)
     }
 
     /**

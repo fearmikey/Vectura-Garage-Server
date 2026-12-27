@@ -129,6 +129,39 @@ class SettingsTest {
     }
 
     @Test
+    fun kmPerLiterOnlyChangesMetricEconomy() {
+        val metric = Units(metric = true, currency = "€")
+        assertEquals("7.8 L/100 km", metric.economy(30.0))
+        assertTrue(metric.economyLowerIsBetter)
+
+        val kml = metric.copy(kmPerLiter = true)
+        assertEquals("12.8 km/L", kml.economy(30.0)) // 30 * 1.609344 / 3.785411784 = 12.754
+        assertEquals(12.7543, kml.economyReading(30.0), 0.0001)
+        assertEquals("km/L", kml.economyUnit)
+        assertFalse(kml.economyLowerIsBetter)
+        assertEquals("1,609 km", kml.distance(1000.0))
+        assertEquals("37.85 L", kml.volume(10.0))
+
+        // The choice is kept in the other units but changes nothing there.
+        assertEquals("30.0 mpg", Units(metric = false, currency = "$", kmPerLiter = true).economy(30.0))
+        val uk = Units(metric = false, ukMixed = true, currency = "£", kmPerLiter = true)
+        assertEquals("36.0 mpg", uk.economy(30.0))
+        assertFalse(uk.economyLowerIsBetter)
+    }
+
+    @Test
+    fun fuelEconomyUnitIsNormalizedAndMerged() {
+        assertEquals("km_l", SharedSetting.FUEL_ECONOMY_UNIT.normalize(" KM_L "))
+        assertEquals("l_100km", SharedSetting.FUEL_ECONOMY_UNIT.normalize("l_100km"))
+        assertNull(SharedSetting.FUEL_ECONOMY_UNIT.normalize("km/L"))
+        assertEquals(SettingScope.Scope.USER, SettingScope.of("fuel_economy_unit"))
+        val m = SettingsSync.merge(mapOf("fuel_economy_unit" to Stamped("l_100km", 0)), body("fuel_economy_unit" to ("km_l" to 1000)), nowMs = 5000)
+        assertEquals(mapOf("fuel_economy_unit" to Stamped("km_l", 1000)), m.changes)
+        assertTrue(m.ignored.isEmpty() && m.rejected.isEmpty())
+        assertEquals(listOf("fuel_economy_unit"), SettingsSync.merge(emptyMap(), body("fuel_economy_unit" to ("mpg" to 1000)), nowMs = 5000).rejected)
+    }
+
+    @Test
     fun defaultsMatchTheApp() {
         val app = AppSettings(Store(File(dir, "s.db")))
         val prefs = app.units()
@@ -351,6 +384,20 @@ class SettingsTest {
         assertEquals("metric", store.sharedSetting("units_type")!!.value)
         assertTrue(store.sharedSetting("units_type")!!.updatedAt > 0)
         assertNull(store.sharedSetting("currency_code")) // unchanged default: not stamped
+
+        // The fuel economy choice shows for Metric only, and is kept while other units are in use.
+        assertFalse("fuel_economy_unit" in html)
+        assertTrue("name=\"fuel_economy_unit\"" in browser.get("/settings/general").bodyAsText())
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "metric"); append("fuel_economy_unit", "l_100km") })
+        assertNull(store.sharedSetting("fuel_economy_unit")) // unchanged default: not stamped
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "metric"); append("fuel_economy_unit", "km_l") })
+        assertEquals("km_l", store.sharedSetting("fuel_economy_unit")!!.value)
+        assertTrue(store.sharedSetting("fuel_economy_unit")!!.updatedAt > 0)
+        assertTrue(Regex("<option value=\"km_l\" selected").containsMatchIn(browser.get("/settings/general").bodyAsText()))
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "imperial") })
+        assertFalse("fuel_economy_unit" in browser.get("/settings/general").bodyAsText())
+        browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "units"); append("units_type", "metric") })
+        assertEquals("km_l", store.sharedSetting("fuel_economy_unit")!!.value)
 
         browser.submitForm("/settings", parameters { append("csrf", csrf); append("section", "appearance"); append("theme_type", "dark"); append("accent", "racing_red") })
         assertTrue("data-theme=\"dark\"" in browser.get("/settings").bodyAsText())

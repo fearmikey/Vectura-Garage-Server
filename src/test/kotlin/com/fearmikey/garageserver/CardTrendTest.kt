@@ -69,6 +69,17 @@ class CardTrendTest {
         assertEquals(Verdict.WORSE, CardTrend.verdict(9.0, 10.0, lowerIsBetter = false))
         assertEquals(Verdict.SAME, CardTrend.verdict(10.04, 10.0, lowerIsBetter = true))
 
+        // km/L: same history, the number goes up and that is better.
+        val kml = metric.copy(kmPerLiter = true)
+        val k = assertIs<CardTrendSummary>(CardTrend.forVehicle(econ(20.0, 25.0, 20.0, 25.0, 30.0), 6, emptyList(), kml))
+        assertEquals("km/L", k.unit)
+        assertFalse(k.lowerIsBetter)
+        assertEquals(kml.economyReading(24.0), k.average, 1e-9)
+        assertEquals("25% better than average", CardTrend.changeWords(k))
+        assertFalse("Lower is better" in CardTrend.ariaLabel(k, ::dates))
+        val drop = assertIs<CardTrendSummary>(CardTrend.forVehicle(econ(24.0, 24.0, 24.0, 21.0), 5, emptyList(), kml))
+        assertEquals(Verdict.WORSE, drop.verdict)
+
         // UK mixed: UK mpg, higher is better.
         val uk = assertIs<CardTrendSummary>(CardTrend.forVehicle(econ(20.0, 25.0, 30.0), 4, emptyList(), us.copy(ukMixed = true)))
         assertEquals("mpg", uk.unit)
