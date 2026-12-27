@@ -1,5 +1,7 @@
 # Build stage: compile with the Gradle wrapper (no host toolchain needed).
-FROM eclipse-temurin:21-jdk AS build
+# The output is plain JVM jars, the same for every CPU, so it always runs on the builder's own
+# platform: Gradle under QEMU emulation (arm64 on an amd64 runner) takes over 30 minutes.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
