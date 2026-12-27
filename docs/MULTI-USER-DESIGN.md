@@ -589,7 +589,7 @@ answer 404 for them.
 | `mileage_reimbursement_rate` | shared_settings | **garage** (starting rate of new trips in this garage) | yes |
 | `default_hidden_tabs` | shared_settings | **garage** (new vehicles in this garage) | yes |
 | custom tasks | `sync.db` rows | garage | yes (entity) |
-| `units_type`, `theme_type` | shared_settings | **user** | yes |
+| `units_type`, `fuel_economy_unit`, `theme_type` | shared_settings | **user** | yes |
 | `show_fuel_trend_graph`, `show_fleet_overview`, `default_vehicle` | shared_settings | **user** | yes |
 | `maintenance_mileage_window`, `maintenance_days_window`, `document_expiration_days_window` | shared_settings | **user** | yes |
 | `include_mods_in_cost`, `include_purchase_in_cost` | shared_settings | **user** (how I like to see costs) | yes |

@@ -8,6 +8,7 @@ import java.util.Locale
 /**
  * Display formatting. Garage stores miles and US gallons; [metric] shows km and liters, and
  * [ukMixed] (the app's "UK mixed" units) shows miles, liters and UK (imperial-gallon) mpg.
+ * [kmPerLiter] shows metric fuel economy as km/L instead of L/100 km; it changes nothing in the other units.
  * [currency] is the symbol of [currencyCode] (the app's AppCurrency list), written before the
  * amount, or after it for [AppCurrency.SYMBOL_AFTER_AMOUNT], like the app does. [prefs] carries the other display settings pages need.
  */
@@ -19,6 +20,7 @@ data class Units(
     val datePattern: String = DATE_FORMATS.first().first,
     val prefs: DisplayPrefs = DisplayPrefs(),
     val ukMixed: Boolean = false,
+    val kmPerLiter: Boolean = false,
 ) {
     private val dateFmt = DateTimeFormatter.ofPattern(datePattern, Locale.US)
     private val dateTimeFmt = DateTimeFormatter.ofPattern("$datePattern h:mm a", Locale.US)
@@ -35,19 +37,19 @@ data class Units(
     fun volume(gallons: Double): String =
         if (liters) "%,.2f L".format(Locale.US, gallons * L_PER_GAL) else "%,.3f gal".format(Locale.US, gallons)
 
-    fun economy(mpg: Double): String = when {
-        metric -> "%.1f L/100 km".format(Locale.US, 100.0 / (mpg * KM_PER_MILE / L_PER_GAL))
-        ukMixed -> "%.1f mpg".format(Locale.US, mpg * US_TO_UK_MPG)
-        else -> "%.1f mpg".format(Locale.US, mpg)
-    }
+    fun economy(mpg: Double): String = "%.1f %s".format(Locale.US, economyReading(mpg), economyUnit)
 
-    /** Economy as the number people read in this system (mpg, UK mpg, or L/100 km where lower is better). */
+    /** Economy as the number people read in this system (mpg, UK mpg, km/L, or L/100 km where lower is better). */
     fun economyReading(mpg: Double): Double = when {
+        metric && kmPerLiter -> mpg * KM_PER_MILE / L_PER_GAL
         metric -> 100.0 / (mpg * KM_PER_MILE / L_PER_GAL)
         ukMixed -> mpg * US_TO_UK_MPG
         else -> mpg
     }
-    val economyUnit: String get() = if (metric) "L/100 km" else "mpg"
+    val economyUnit: String get() = if (!metric) "mpg" else if (kmPerLiter) "km/L" else "L/100 km"
+
+    /** True only for L/100 km: mpg and km/L go up as economy improves. */
+    val economyLowerIsBetter: Boolean get() = metric && !kmPerLiter
     val distanceUnit: String get() = if (metric) "km" else "mi"
     val volumeUnit: String get() = if (liters) "L" else "gal"
     fun distanceValue(miles: Double): Double = if (metric) miles * KM_PER_MILE else miles

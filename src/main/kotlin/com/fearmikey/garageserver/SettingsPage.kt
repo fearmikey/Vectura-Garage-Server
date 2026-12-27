@@ -100,6 +100,7 @@ fun Route.settingsPages(limiter: RateLimiter, nhtsa: NhtsaService? = null, notif
             "units" -> {
                 // Converts the mileage rate too when km <-> miles changes (AppSettings.setUnitsFromWeb).
                 p["units_type"]?.let { settings.setUnitsFromWeb(it) }
+                set(SharedSetting.FUEL_ECONOMY_UNIT, p["fuel_economy_unit"])
                 set(SharedSetting.CURRENCY, p["currency_code"])
             }
             "appearance" -> {
@@ -286,6 +287,14 @@ private fun FlowContent.generalCards(s: UserSession, settings: AppSettings, them
                 option { value = "imperial"; selected = !units.metric && !units.ukMixed; +"Imperial (miles, US gallons)" }
                 option { value = "metric"; selected = units.metric; +"Metric (kilometers, liters)" }
                 option { value = "uk_mixed"; selected = units.ukMixed; +"UK (miles, liters, UK mpg)" }
+            }
+        }
+        // Like the app: the choice only exists for metric units (mpg otherwise).
+        if (units.metric) field("Fuel economy", "fuel_economy_unit") {
+            select {
+                name = "fuel_economy_unit"; attributes["id"] = "fuel_economy_unit"
+                option { value = "l_100km"; selected = !units.kmPerLiter; +"L/100 km" }
+                option { value = "km_l"; selected = units.kmPerLiter; +"km/L" }
             }
         }
         p("muted small wide") {

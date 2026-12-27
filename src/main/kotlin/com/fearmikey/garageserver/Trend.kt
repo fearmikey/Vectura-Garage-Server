@@ -133,7 +133,7 @@ object Trend {
                     TrendPoint(e.dateMs, units.economyReading(e.mpg), segmentDetail(e, units, withEconomy = false), unusual[i])
                 },
                 range = range, now = now,
-                higherIsBetter = !units.metric,
+                higherIsBetter = !units.economyLowerIsBetter,
                 format = { "%.1f %s".format(Locale.US, it, units.economyUnit) },
                 formatDelta = { "%.1f".format(Locale.US, it) },
             )

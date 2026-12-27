@@ -378,6 +378,7 @@ and on the server sync per key. Key names are the app's DataStore keys; every va
 | key | values (app default) | server use |
 |---|---|---|
 | `units_type` | `imperial` / `metric` / `uk_mixed` (`imperial`; `uk_mixed` = miles, liters, UK mpg) | all distance, volume and economy display |
+| `fuel_economy_unit` | `l_100km` / `km_l` (`l_100km`) | fuel economy display while `units_type` is `metric`; stored but without effect in the other units |
 | `currency_code` | ISO 4217 code from the app's `AppCurrency` list (`USD`) | money: that currency's symbol before the amount, or after it for PLN, CZK, HUF, SEK, NOK and DKK |
 | `theme_type` | `system` / `light` / `dark` (`system`) | `<html data-theme>`; app.css and `/theme.css` switch on it |
 | `include_mods_in_cost` | bool (`false`) | mods in spending, expenses breakdown and cost per distance |
@@ -400,7 +401,10 @@ keys are listed in `ignored`, invalid values in `rejected`; the rest still appli
 in `default_hidden_tabs` are kept so a newer app's value round-trips. The server stores them in
 `server.db` (`shared_settings(key, value, updated_at)`); edits on the Settings page are stamped with
 the server's time, and only when the value really changes (saving a page doesn't override the
-phone). Not synced: device or platform settings (palette, dynamic color and AMOLED go one way through
+phone). `fuel_economy_unit` was
+added later (Vectura Garage issue #167) without an API change: an older server lists it in `ignored`
+and the app keeps its own value and sends it again next time; an older app skips the unknown key in the
+answer. Not synced: device or platform settings (palette, dynamic color and AMOLED go one way through
 `/appearance`; notifications, OBD, active trip, WebDAV/LubeLogger/sync connection, driver's license).
 Server-only: accent override, time zone, date format, sign-in password, app passwords, backups.
 
