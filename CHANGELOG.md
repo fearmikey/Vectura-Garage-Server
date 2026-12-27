@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-26
+
 ### Fixed
 
 - The Docker images for 1.4.0 and 1.4.1 were never published, so installing or updating the Home Assistant add-on failed with `ghcr.io/fearmikey/garage-server:1.4.1: not found`. The arm64 half of the release build ran out of time; it now builds in a few minutes.
