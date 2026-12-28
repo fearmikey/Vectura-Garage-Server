@@ -9,6 +9,7 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 ### Added
 
 - **Fuel economy in km/L**: with Metric units, Settings › General › Units has a Fuel economy choice, L/100 km (the default) or km/L. It applies to every economy figure: vehicle cards, the vehicle page, the fuel log and the trend charts, where a higher km/L counts as better. The choice syncs with the Vectura Garage app versions that have the same setting; older apps ignore it and keep syncing everything else.
+- **Spec groups from the app:** the Specs tab shows "Your specs" in the groups and subgroups set in Vectura Garage, in the app's order, including groups you made yourself and the new Electrical system group. The edit form lists each group's specs under a `[Group › Subgroup]` line, so the same name in two subgroups (say "Gear 1 speed", locked and unlocked) stays apart, and changing a value keeps its group and subgroup. Groups are made, renamed and deleted in the app (Vectura Garage #168).
 
 ## [1.4.2] - 2026-12-26
 

@@ -229,7 +229,7 @@ class AppParityTest {
         s.push("phone-aaaa", "batch-0001", listOf(
             IncomingRecord("vehicles", "v1", 900, null, 0, f("year" to 2003, "make" to "Honda", "model" to "Accord", "trim" to "EX-V6", "vin" to "1HGCM82633A004352", "initialMileage" to 1000.0)),
             IncomingRecord("vehicles", "v2", 900, null, 0, f("year" to 2012, "make" to "Toyota", "model" to "Tacoma", "trim" to "", "vin" to "5TFJX4GN1CX000001")),
-            IncomingRecord("vehicle_specs", "v1", 900, null, 0, f("vehicleUuid" to "v1", "bodyClass" to "Coupe", "displacementL" to "2.998832712", "fuelType" to "Gasoline", "customSpecs" to "[{\"label\":\"Color\",\"value\":\"Red\"}]")),
+            IncomingRecord("vehicle_specs", "v1", 900, null, 0, f("vehicleUuid" to "v1", "bodyClass" to "Coupe", "displacementL" to "2.998832712", "fuelType" to "Gasoline", "customSpecs" to "[{\"label\":\"Color\",\"value\":\"Red\"},{\"label\":\"Gear 1\",\"value\":\"25 km/h\",\"group\":\"custom:Speeds\",\"subgroup\":\"Locked\"}]")),
             IncomingRecord("fuel_records", "f1", 900, null, 0, f("vehicleUuid" to "v1", "date" to 1_700_000_000_000L, "mileage" to 85_900.0, "gallons" to 10.0, "totalCost" to 35.0, "pricePerGallon" to 3.5, "isFullTank" to true)),
         ))
         SyncMaterializer(config, store, s).rebuildNow()
@@ -237,6 +237,8 @@ class AppParityTest {
         // Displacement on the Specs tab is rounded like the app.
         val specsTab = browser.get("/g/1/vehicles/$vid?tab=specs").bodyAsText()
         assertTrue("3.0 L" in specsTab && "2.998832712" !in specsTab, specsTab)
+        // Groups and subgroups made in the app (Vectura Garage#168).
+        assertTrue(Regex("<h3 class=\"sub-head\">Speeds</h3>\\s*<h4 class=\"spec-subgroup\">Locked</h4>[\\s\\S]*?25 km/h").containsMatchIn(specsTab), specsTab)
         val csrf = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(browser.get("/g/1/sync/edit/vehicles/v1").bodyAsText())!!.groupValues[1]
 
         // Same VIN as the Tacoma, typed without decoding: saved, with a notice, and the Accord's decoded specs are gone.
