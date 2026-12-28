@@ -6,6 +6,14 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- **Battery voltage tables are kept in sync** (Garage DB v51, `vehicles.batteryVoltageTable`; `/info` feature `batteryVoltageTable`;
+  Vectura Garage issue #168). The app can estimate the battery % from the voltage for vehicles that only show their voltage, with a
+  table you set up per vehicle. The server stores the table, sends it to your other phones and puts it in backups. Editing the
+  vehicle or its specs here never changes it, and phones on the older app never remove it. You set it up and use it in the app.
+  Bundles schema 51 (MAX_KNOWN 51).
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

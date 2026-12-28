@@ -72,6 +72,12 @@ const val FUEL_NOTES_FEATURE = "fuelNotes"
 /** `/api/sync/v1/info` feature: the server understands maintenance_records.shop (Garage v50, app discussion #131). */
 const val MAINTENANCE_SHOP_FEATURE = "maintenanceShop"
 
+/**
+ * `/api/sync/v1/info` feature: the server knows vehicles.batteryVoltageTable (Garage v51, app issue #168), the app's
+ * battery % by voltage. It's stored, synced and put in backups untouched; no page shows or edits it.
+ */
+const val BATTERY_VOLTAGE_TABLE_FEATURE = "batteryVoltageTable"
+
 /** A service record's shop (Garage v50+, discussion #131), trimmed; null when unset or on older schemas. */
 fun Map<String, Any?>.serviceShop(): String? = (this["shop"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
 
