@@ -6,7 +6,7 @@ submitting, they change.
 
 | Store | Files | Where it goes | Review | Status |
 |---|---|---|---|---|
-| TrueNAS Community catalog | [`truenas/`](truenas/) | PR to truenas/apps | TrueNAS staff | Ready, see [`truenas/SUBMISSION.md`](truenas/SUBMISSION.md) and issue #13 |
+| TrueNAS Community catalog | [`truenas/`](truenas/) | PR to truenas/apps | TrueNAS staff | Live since December 28, 2026, see [`truenas/README.md`](truenas/README.md) |
 | Unraid Community Applications | [`unraid/`](unraid/) | my own template repo, submitted at ca.unraid.net | CA moderators | Ready |
 | ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready |
 | Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready |
@@ -28,8 +28,9 @@ only fail, because it needs the token from the logged setup link. Later versions
 
 ## TrueNAS Community catalog
 
-Everything is in [`truenas/SUBMISSION.md`](truenas/SUBMISSION.md) (claim issue, PR body, test
-commands) and tracked in issue #13.
+Live: [catalog page](https://apps.truenas.com/catalog/vectura-garage-server_community/). How to change it is in
+[`truenas/README.md`](truenas/README.md#changing-the-app); the submission is kept in
+[`truenas/SUBMISSION.md`](truenas/SUBMISSION.md).
 
 ## Unraid Community Applications
 

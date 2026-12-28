@@ -11,8 +11,8 @@ digest=$(curl -fsSI -H "Authorization: Bearer $token" -H "Accept: application/vn
   "https://ghcr.io/v2/$image/manifests/$version" | tr -d '\r' | sed -n 's/^docker-content-digest: //Ip')
 case $digest in sha256:*) ;; *) echo "no image index for $version on GHCR" >&2; exit 1 ;; esac
 
-sed -i "/garage-server$/{n;s|tag: .*|tag: \"$version@$digest\"|}" truenas/garage-server/ix_values.yaml
-sed -i "s/^app_version: .*/app_version: $version/" truenas/garage-server/app.yaml
+sed -i "/garage-server$/{n;s|tag: .*|tag: \"$version@$digest\"|}" truenas/vectura-garage-server/ix_values.yaml
+sed -i "s/^app_version: .*/app_version: $version/" truenas/vectura-garage-server/app.yaml
 sed -i "s|image: ghcr.io/$image:.*|image: ghcr.io/$image:$version@$digest|" umbrel/fearmikey-garage-server/docker-compose.yml
 sed -i "s/^version: .*/version: \"$version\"/" umbrel/fearmikey-garage-server/umbrel-app.yml
 sed -i -e "s|image: ghcr.io/$image:.*|image: ghcr.io/$image:$version|" -e "s/^  version: .*/  version: \"$version\"/" \
