@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
 ### Added
 
 - **Fuel economy in km/L**: with Metric units, Settings › General › Units has a Fuel economy choice, L/100 km (the default) or km/L. It applies to every economy figure: vehicle cards, the vehicle page, the fuel log and the trend charts, where a higher km/L counts as better. The choice syncs with the Vectura Garage app versions that have the same setting; older apps ignore it and keep syncing everything else.
