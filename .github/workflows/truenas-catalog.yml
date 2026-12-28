@@ -1,5 +1,5 @@
-# Checks the image the way TrueNAS runs it (uid 568, read-only root filesystem) and test-deploys the
-# draft catalog app in packaging/truenas/ with the truenas/apps CI script. Nothing is pushed anywhere.
+# Checks the image the way TrueNAS runs it (uid 568, read-only root filesystem) and test-deploys it in
+# the live catalog app (truenas/apps, community train) with their CI script. Nothing is pushed anywhere.
 name: TrueNAS app
 
 on:
@@ -25,12 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Tag the local build like ix_values.yaml so the catalog test uses it instead of pulling.
       - name: Build image
         run: |
-          tag=$(sed -n '/^  image:/,/tag:/{s/^ *tag: *"\{0,1\}\([^"@]*\).*/\1/p}' packaging/truenas/garage-server/ix_values.yaml)
-          echo "IMAGE=ghcr.io/fearmikey/garage-server:${tag}" >> "$GITHUB_ENV"
-          docker build -t "ghcr.io/fearmikey/garage-server:${tag}" .
+          echo "IMAGE=garage-server:ci" >> "$GITHUB_ENV"
+          docker build -t garage-server:ci .
 
       - name: Run as 568:568 with a read-only root filesystem
         run: |
@@ -58,16 +56,20 @@ jobs:
           repository: truenas/apps
           path: truenas-apps
 
+      # Uses the app as published, not the copy in packaging/truenas/: it follows their library updates
+      # and is what TrueNAS users install.
       - name: Catalog test deploy
         working-directory: truenas-apps
         run: |
           pip install --quiet pyyaml
-          cp -r ../packaging/truenas/garage-server ix-dev/community/
-          # The catalog pins the published image by digest; drop it so this tests the image built above.
-          sed -i "/garage-server$/{n;s/@sha256:[0-9a-f]*//}" ix-dev/community/garage-server/ix_values.yaml
-          sudo mkdir -p /opt/tests/mnt/garage-server/import
-          for f in ix-dev/community/garage-server/templates/test_values/*.yaml; do
+          app=ix-dev/community/vectura-garage-server
+          # Give the image built above the tag the catalog pins, and drop the digest so it is used.
+          tag=$(sed -n '/garage-server$/{n;s/^ *tag: *"\{0,1\}\([^"@]*\).*/\1/p}' "$app/ix_values.yaml")
+          [ -n "$tag" ]
+          docker tag "$IMAGE" "ghcr.io/fearmikey/garage-server:$tag"
+          sed -i "/garage-server$/{n;s/@sha256:[0-9a-f]*//}" "$app/ix_values.yaml"
+          for f in "$app"/templates/test_values/*.yaml; do
             echo "::group::$(basename "$f")"
-            ./.github/scripts/ci.py --app garage-server --train community --test-file "$(basename "$f")"
+            ./.github/scripts/ci.py --app vectura-garage-server --train community --test-file "$(basename "$f")"
             echo "::endgroup::"
           done
