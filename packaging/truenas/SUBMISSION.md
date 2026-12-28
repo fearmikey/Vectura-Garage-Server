@@ -1,6 +1,11 @@
 # Submitting Vectura Garage Server to the TrueNAS apps catalog
 
-Drafts for the release steps in issue #13. Nothing here has been sent. The templates are truenas/apps'
+**Done:** claim issue [truenas/apps#7115](https://github.com/truenas/apps/issues/7115), PR
+[truenas/apps#7116](https://github.com/truenas/apps/pull/7116), merged December 28, 2026. Kept as a record;
+during review the app was renamed to `vectura-garage-server` and its port became 30705, so the folder name
+and port below are the drafted ones. For changes now, see [README.md](README.md#changing-the-app).
+
+Drafts for the release steps in issue #13. The templates are truenas/apps'
 `.github/ISSUE_TEMPLATE/app-request.yaml` and `.github/PULL_REQUEST_TEMPLATE/app_addition.md` as of
 December 25, 2026; check them for changes. `X.Y.Z` is the release being submitted.
 

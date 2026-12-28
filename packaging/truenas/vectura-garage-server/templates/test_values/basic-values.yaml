@@ -5,11 +5,9 @@ resources:
 
 TZ: Etc/UTC
 
-garage:
-  base_url: https://garage.example.com
-  secure_cookies: true
-  keep_snapshots: 3
-  max_upload_mb: 512
+vectura:
+  base_url: ""
+  secure_cookies: false
   additional_envs: []
 
 run_as:
@@ -20,10 +18,10 @@ network:
   host_network: false
   web_port:
     bind_mode: published
-    port_number: 30080
+    port_number: 8080
 
 ix_volumes:
-  data: /opt/tests/mnt/garage-server/data
+  data: /opt/tests/mnt/vectura-garage-server/data
 
 storage:
   data:
@@ -31,9 +29,5 @@ storage:
     ix_volume_config:
       dataset_name: data
       create_host_path: true
-  enable_import: true
-  import_folder:
-    host_path_config:
-      acl_enable: false
-      path: /opt/tests/mnt/garage-server/import
+  enable_import: false
   additional_storage: []
