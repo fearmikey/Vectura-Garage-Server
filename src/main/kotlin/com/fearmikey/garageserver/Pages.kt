@@ -602,6 +602,8 @@ fun HTML.vehiclePage(
     costRange: CostRange = CostRange.ALL_TIME,
     /** A non-blocking notice from the last save (`?warn=`). */
     warn: String? = null,
+    /** Owners get the menu with Move to / Copy to garage (VehicleTransferPages.kt). */
+    owner: Boolean = false,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -622,7 +624,10 @@ fun HTML.vehiclePage(
         div("vhero-text") {
             div("vhero-title") {
                 h1 { +v.name }
-                edit?.invoke(tab)?.let { e -> a(e.editHref("vehicles", e.vehicleUuid), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" } }
+                div("row-actions") {
+                    edit?.invoke(tab)?.let { e -> a(e.editHref("vehicles", e.vehicleUuid), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" } }
+                    if (owner) vehicleMenu(v.id, synced = snap?.source == SyncMaterializer.SOURCE)
+                }
             }
             div("chips") {
                 span("chip") {

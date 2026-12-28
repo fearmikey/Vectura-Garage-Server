@@ -90,6 +90,7 @@ object People {
         )),
         "phones" to ("Phones & data" to setOf(
             "app_password_created", "app_password_revoked", "app_passwords_revoked", "backup_downloaded", "garage_data_erased",
+            "vehicle_moved_out", "vehicle_moved_in", "vehicle_copied_out", "vehicle_copied_in",
         )),
     )
 

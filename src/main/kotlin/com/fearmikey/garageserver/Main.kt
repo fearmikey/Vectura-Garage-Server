@@ -302,6 +302,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
         route("/g/{gid}") {
             garagePages(config, nhtsa)
             syncPages(this@garageServer)
+            vehicleTransferRoutes()
             syncEditPages(this@garageServer, config, nhtsa)
             customTaskRoutes()
             garageLicenseRoutes()
@@ -384,7 +385,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val units = g.units()
                 call.respondHtml {
                     ImageLinks.rendering(d.imagesDir) {
-                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300))
+                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300), owner = g.role == Role.OWNER)
                     }
                 }
             }

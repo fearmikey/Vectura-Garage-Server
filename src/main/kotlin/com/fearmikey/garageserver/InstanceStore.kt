@@ -960,10 +960,10 @@ class InstanceStore(file: File) : AutoCloseable {
         return MemberResult(MemberChange.DONE, oldRole = m.role)
     }
 
-    /** Membership changes in [garageId] for its members page, newest first. */
+    /** Membership changes in [garageId], and vehicles moved or copied in or out, for its members page, newest first. */
     @Synchronized
     fun memberAudit(garageId: Long, limit: Int = 15): List<AuditEntry> = conn.prepareStatement(
-        "SELECT $auditCols FROM audit WHERE garage_id=? AND (action LIKE 'member\\_%' ESCAPE '\\' OR action IN ('household_created','household_renamed','app_passwords_revoked')) ORDER BY id DESC LIMIT ?",
+        "SELECT $auditCols FROM audit WHERE garage_id=? AND (action LIKE 'member\\_%' ESCAPE '\\' OR action LIKE 'vehicle\\_%' ESCAPE '\\' OR action IN ('household_created','household_renamed','app_passwords_revoked')) ORDER BY id DESC LIMIT ?",
     ).use { ps -> ps.setLong(1, garageId); ps.setInt(2, limit); ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.auditEntry()) } } }
 
     /** Household garages [userId] is an active owner of (where an admin's invite may place someone, section 2). */
