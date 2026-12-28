@@ -12,6 +12,9 @@ import java.util.zip.ZipOutputStream
 object Fixtures {
     private fun schemaDir(): File = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "schema") }.first { it.isDirectory }
 
+    /** What the app stores in vehicles.batteryVoltageTable (Garage v51), unevenly spaced on purpose. */
+    const val VOLTAGE_TABLE = """[{"volts":46.0,"percent":0},{"volts":48.5,"percent":20},{"volts":53.0,"percent":60}]"""
+
     /** Creates garage.db with [version]'s tables and sample data. */
     fun database(target: File, version: Int) {
         val json = File(schemaDir(), "$version.json").readText()
@@ -63,6 +66,10 @@ object Fixtures {
                 if (version >= 50) {
                     // Garage v50 (app discussion #131): the oil change was done at a shop.
                     st.executeUpdate("UPDATE maintenance_records SET shop='Joe''s Garage & Tire' WHERE id=1")
+                }
+                if (version >= 51) {
+                    // Garage v51 (app issue #168): battery % by voltage for the second vehicle.
+                    st.executeUpdate("UPDATE vehicles SET batteryVoltageTable='$VOLTAGE_TABLE' WHERE id=2")
                 }
             }
         }

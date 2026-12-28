@@ -206,7 +206,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource` and `maintenanceShop`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop` and `batteryVoltageTable`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -360,6 +360,21 @@ so nothing on the wire changes. Rules, both directions:
   schedule intervals and costs stay per job).
 - Dedupe's service fingerprint (date, odometer, cost, category, task) leaves the shop out, so v49 and
   v50 copies of a record still match on a first sync.
+
+**Battery % by voltage (additive, Dec 2026, feature `batteryVoltageTable`; Vectura Garage#168).** Garage DB v51 adds
+`vehicles.batteryVoltageTable` (`TEXT NOT NULL DEFAULT '[]'`): the table the app's charging form uses to estimate the
+battery % on vehicles that only show their voltage. On the wire it's the stored JSON string, a list of
+`{"volts": number, "percent": whole number}`, lowest voltage first, `[]` when there is none. The app writes only tables with at
+least two rows, volts above 0 and unique, and percent from 0 to 100 rising with the voltage; a table that breaks these rules
+is treated as not set up. A charging session keeps only its start and end %, never a voltage.
+
+- **On the server** it's an ordinary field: stored, synced, put in the sync snapshot and in backups. No page shows or edits it.
+  Editing the vehicle or its specs in the browser leaves it byte for byte, and adds nothing to a vehicle without it.
+- **Old app, new server:** a v50 phone pushes vehicles without the field; absent fields are kept, so its edits never drop a table.
+- **New app, old server:** the store is schema-agnostic, so servers up to 1.5.0 store and serve it too. Nothing is gated on the
+  feature flag.
+- **A phone updating from v50 to v51** resets its cursor to 0 (not to "never synced") and pulls everything once: it may have
+  passed a vehicle whose table it couldn't store.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
