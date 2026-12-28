@@ -66,6 +66,8 @@ class RouteClassTest {
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
                 // Move and copy a vehicle to another garage (VehicleTransferPages.kt): owners of the garage it is in.
                 route == "/g/{gid}/vehicles/{id}/move" || route == "/g/{gid}/vehicles/{id}/copy" -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
+                // Who drives a household vehicle (VehicleAssignments.kt): set by editors and owners.
+                route == "/g/{gid}/vehicles/{id}/assign" -> assertEquals(RouteClass.GARAGE_EDITOR, c, route)
                 // Household garages (Households.kt): making one is a user route; garage settings are read by every member, changed by owners.
                 route.startsWith("/garages") -> assertEquals(RouteClass.USER, c, route)
                 // Members (Members.kt, PEOPLE-DESIGN.md section 3): the list and Leave for every member, every change for owners.

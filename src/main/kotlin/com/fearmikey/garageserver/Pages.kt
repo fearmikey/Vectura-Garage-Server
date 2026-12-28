@@ -429,6 +429,8 @@ fun HTML.dashboardPage(
     s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true, warn: String? = null,
     /** The garage's driver's license (GarageLicense.kt) and whether this member may edit it (editor or owner). */
     license: GarageLicense? = null, licenseEditable: Boolean = false,
+    /** Vehicle uuid -> who it is assigned to (VehicleAssignments.kt). */
+    assignees: Map<String, String> = emptyMap(),
 ) = page("Vehicles", s, Nav.VEHICLES) {
     messageBanner(msg)
     warnBanner(warn)
@@ -504,6 +506,7 @@ fun HTML.dashboardPage(
                     div("vcard-body") {
                         h3("vcard-title") { +v.name }
                         div("vcard-stats") {
+                            v.uuid?.let(assignees::get)?.let { span { attributes["title"] = "Assigned to"; icon("user", "icon sm"); span("sr-only") { +"Assigned to: " }; +it } }
                             span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(sm.odometer) }
                             sm.economy?.let { span { attributes["title"] = "Average economy, all fill-ups"; icon("fuel", "icon sm"); span("sr-only") { +"Average economy, all fill-ups: " }; +units.economy(it) } }
                             span {
@@ -604,6 +607,9 @@ fun HTML.vehiclePage(
     warn: String? = null,
     /** Owners get the menu with Move to / Copy to garage (VehicleTransferPages.kt). */
     owner: Boolean = false,
+    /** Who the vehicle is assigned to, and whether this member may change it (VehicleAssignments.kt). */
+    assigned: String? = null,
+    canAssign: Boolean = false,
 ) = page(v.name, s, Nav.VEHICLES) {
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
@@ -626,10 +632,11 @@ fun HTML.vehiclePage(
                 h1 { +v.name }
                 div("row-actions") {
                     edit?.invoke(tab)?.let { e -> a(e.editHref("vehicles", e.vehicleUuid), classes = "btn outlined sm") { icon("edit", "icon sm"); +"Edit vehicle" } }
-                    if (owner) vehicleMenu(v.id, synced = snap?.source == SyncMaterializer.SOURCE)
+                    if (owner || canAssign) vehicleMenu(v.id, synced = snap?.source == SyncMaterializer.SOURCE, transfer = owner, assign = canAssign)
                 }
             }
             div("chips") {
+                assigned?.let { span("chip") { icon("user", "icon sm"); +"Assigned to $it" } }
                 span("chip") {
                     icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }
                     // The latest reading is a fill-up's GPS estimate (Garage v49): marked like on the fuel tab.

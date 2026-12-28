@@ -171,12 +171,13 @@ private suspend fun ApplicationCall.transferView(g: GarageCall, mode: VehicleTra
     )
 }
 
-/** The vehicle page's menu, for owners. A garage that shows a backup offers Copy only. */
-internal fun FlowContent.vehicleMenu(vehicleId: Long, synced: Boolean) = details("row-menu") {
+/** The vehicle page's menu: Assigned to for editors and owners, Move and Copy for owners. A garage that shows a backup offers Copy only. */
+internal fun FlowContent.vehicleMenu(vehicleId: Long, synced: Boolean, transfer: Boolean, assign: Boolean) = details("row-menu") {
     summary("icon-btn state") { attributes["aria-label"] = "More actions for this vehicle"; attributes["title"] = "More actions"; icon("more") }
     div("menu-panel") {
-        if (synced) a(garageHref("/vehicles/$vehicleId/move"), classes = "btn text") { icon("send", "icon sm"); +"Move to garage…" }
-        a(garageHref("/vehicles/$vehicleId/copy"), classes = "btn text") { icon("copy", "icon sm"); +"Copy to garage…" }
+        if (assign) a(garageHref("/vehicles/$vehicleId/assign"), classes = "btn text") { icon("user", "icon sm"); +"Assigned to…" }
+        if (transfer && synced) a(garageHref("/vehicles/$vehicleId/move"), classes = "btn text") { icon("send", "icon sm"); +"Move to garage…" }
+        if (transfer) a(garageHref("/vehicles/$vehicleId/copy"), classes = "btn text") { icon("copy", "icon sm"); +"Copy to garage…" }
     }
 }
 
