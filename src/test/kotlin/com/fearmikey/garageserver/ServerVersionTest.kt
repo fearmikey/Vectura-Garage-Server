@@ -20,7 +20,7 @@ class ServerVersionTest {
     @Test
     fun serverVersionMatchesThePackagedAppVersion() {
         val appVersion = Regex("""(?m)^app_version: (\S+)""")
-            .find(File("packaging/truenas/garage-server/app.yaml").readText())!!.groupValues[1]
+            .find(File("packaging/truenas/vectura-garage-server/app.yaml").readText())!!.groupValues[1]
         assertEquals(appVersion, SERVER_VERSION, "bump build.gradle.kts and the packaging metadata together")
     }
 

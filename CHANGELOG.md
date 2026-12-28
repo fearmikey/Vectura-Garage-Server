@@ -14,6 +14,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   vehicle or its specs here never changes it, and phones on the older app never remove it. You set it up and use it in the app.
   Bundles schema 51 (MAX_KNOWN 51).
 
+### Changed
+
+- **Vectura Garage Server is in the TrueNAS app catalog** (Community train). The README's TrueNAS steps now install it from
+  **Apps › Discover Apps**. Existing custom-app installs keep working (#13).
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

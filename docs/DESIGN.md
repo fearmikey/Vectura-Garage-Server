@@ -165,7 +165,7 @@ Read-only, mirrors what the app shows, phone-friendly layout:
       environment:
         TZ: America/Chicago
   ```
-- Later (once stable): TrueNAS community catalog and Unraid Community Apps templates.
+- TrueNAS community catalog (live). Later: Unraid Community Apps.
 - License: MIT, same as Garage.
 
 ## 9. Repo layout and quality bar

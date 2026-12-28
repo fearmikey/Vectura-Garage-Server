@@ -112,7 +112,7 @@ Any of these, and you can use several:
 | Platform | How |
 |---|---|
 | Docker / Docker Compose (any Linux box, Raspberry Pi) | [Quick start](#quick-start) |
-| TrueNAS SCALE | [Installing on TrueNAS](#installing-on-truenas); a catalog app is planned |
+| TrueNAS SCALE | [Installing on TrueNAS](#installing-on-truenas), from the Community app catalog |
 | Unraid | [Installing on Unraid](#installing-on-unraid); a Community Applications listing is planned |
 | ZimaOS / CasaOS | [Installing on ZimaOS or CasaOS](#installing-on-zimaos-or-casaos); an App Store listing is planned |
 | Umbrel | [Installing on Umbrel](#installing-on-umbrel); a community app store is planned |
@@ -149,46 +149,28 @@ docker build -t garage-server .
 
 ## Installing on TrueNAS
 
-A Vectura Garage Server app in the TrueNAS Community catalog is planned for the first release (a draft lives
-in [`packaging/truenas/`](packaging/truenas/); once it is in the catalog, install it from
-**Apps › Discover Apps** and pick a dataset for its data). Until then, install it as a custom app:
+Vectura Garage Server is in the TrueNAS app catalog, in the
+[Community train](https://apps.truenas.com/catalog/vectura-garage-server_community/).
 
-1. Create a dataset for the data, e.g. `tank/apps/garage-server`, and give the `apps` user
-   (uid/gid 568) write access to it (**Datasets › Edit Permissions**, or set owner `apps:apps`).
-2. **Apps › Discover Apps › ⋮ › Install via YAML**, name it `garage-server`, and paste:
+1. Open **Apps › Discover Apps**, search for **Vectura Garage Server** and click **Install**. If it
+   isn't listed, click **Refresh Catalog** first.
+2. Set these, and leave the rest as it is:
+   - **Timezone**.
+   - **Base URL**: the address you open the server at, e.g. `http://192.168.1.10:30705`. It makes the
+     setup link and the WebDAV address shown in the pages right.
+   - **Secure Cookies**: only when you always reach the server over HTTPS, for example through a
+     reverse proxy.
+   - **Data Storage**: an ixVolume (the default), or **Host Path** to keep the data in a dataset of your
+     own.
+   - **Enable Import Folder**: optional, for a folder that already receives `garage-backup.zip`.
+3. Open the app's logs from its **Workloads** card and follow the one-time setup link
+   (`Finish setup at: ...`). Without a Base URL, put your server's address in place of `<this-server>`.
 
-   ```yaml
-   services:
-     garage-server:
-       image: ghcr.io/fearmikey/garage-server:latest
-       restart: unless-stopped
-       user: "568:568"
-       ports:
-         - "30693:8080"
-       volumes:
-         - /mnt/tank/apps/garage-server:/data
-         # Optional: a folder that already receives garage-backup.zip.
-         # - /mnt/tank/nextcloud/garage-backups:/import:ro
-       environment:
-         TZ: America/Chicago
-         # GARAGE_BASE_URL: https://garage.example.com
-         # GARAGE_SECURE_COOKIES: "true"
-       read_only: true
-       tmpfs:
-         - /tmp
-       security_opt:
-         - no-new-privileges:true
-   ```
+The default port is 30705. Other settings from [Configuration](#configuration), such as
+`GARAGE_KEEP_SNAPSHOTS`, go under **Additional Environment Variables**. New versions show up as an app
+update in TrueNAS.
 
-   Change the paths, port and time zone to yours. Use an existing host path; TrueNAS ixVolumes are
-   only available to catalog apps.
-3. Open the app's logs (**Apps › garage-server › Logs**) and follow the one-time setup link
-   (`Finish setup at: ...`). Set `GARAGE_BASE_URL` to the address you use so the link and the
-   WebDAV URL in the UI are right, and `GARAGE_SECURE_COOKIES` to `"true"` when it is reached only
-   over HTTPS (for example through Nginx Proxy Manager).
-
-The image has a built-in health check on `/healthz`, so TrueNAS shows the app as healthy once it is
-up.
+If you installed it as a custom app before it was in the catalog, that install keeps working.
 
 ## Installing on Unraid
 
@@ -324,7 +306,7 @@ can create a one-time reset link (valid for 30 minutes, works while the server r
 # Docker / Docker Compose (container name from docker-compose.yml)
 docker exec garage-server /app/bin/garage-server reset-password
 
-# TrueNAS SCALE: Apps › garage-server › Shell (or the container's shell), then
+# TrueNAS SCALE: open the app's shell (Apps › your Vectura Garage Server app › Workloads), then
 /app/bin/garage-server reset-password
 # or from the TrueNAS host shell:
 sudo docker exec $(sudo docker ps -qf name=garage-server) /app/bin/garage-server reset-password
