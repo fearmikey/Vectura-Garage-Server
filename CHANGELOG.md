@@ -6,6 +6,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29
+
 ### Added
 
 - **Move or copy a vehicle to another garage** (#93, [design](docs/MULTI-USER-DESIGN.md#43-moving-and-copying-a-vehicle)): the ⋮ menu on a vehicle page has "Move to garage…" and "Copy to garage…", for owners of the garage it is in. You can pick any other garage you own or edit, such as a household. A confirmation page lists what goes along: every record, photo and document. A moved vehicle also leaves the phones that sync the old garage; it shows up on a phone only if that phone syncs the new one. The page warns when the two garages use different currencies (amounts are not converted). A garage that shows an uploaded backup can only be copied from: delete the original in the app to finish a move. LubeLogger links are not copied.
