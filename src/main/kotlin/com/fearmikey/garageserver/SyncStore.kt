@@ -620,7 +620,7 @@ class SyncStore(file: File, private val now: () -> Long = System::currentTimeMil
         fun parseObject(s: String): JsonObject = json.parseToJsonElement(s) as? JsonObject ?: JsonObject(emptyMap())
 
         /** Columns holding one file name (same rule as the app's SyncWire.FILE_COLUMN, plus the pre-v39 receipt). */
-        private val FILE_COLUMN = Regex("(imageUri\\d?|.*ImageUri\\d?|receiptUri)")
+        internal val FILE_COLUMN = Regex("(imageUri\\d?|.*ImageUri\\d?|receiptUri)")
         private val SAFE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 
         /** File names one record points to: photo/scan columns and the service `attachments` JSON. */

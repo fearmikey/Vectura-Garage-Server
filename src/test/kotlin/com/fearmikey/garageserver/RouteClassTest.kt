@@ -64,6 +64,8 @@ class RouteClassTest {
                 route.startsWith("/setup") || route.startsWith("/reset") || route.startsWith("/recover") || route.startsWith("/login/totp") -> assertEquals(RouteClass.SECRET_LINK, c, route)
                 route.startsWith("/g/{gid}/upload") || route.startsWith("/g/{gid}/backup") || route.startsWith("/g/{gid}/erase") || route.startsWith("/g/{gid}/snapshots") || route.startsWith("/g/{gid}/sync/devices") || route.startsWith("/g/{gid}/sync/duplicates") -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 route.startsWith("/g/{gid}/vehicles/{id}/report") -> assertEquals(RouteClass.GARAGE_VIEWER, c, route)
+                // Move and copy a vehicle to another garage (VehicleTransferPages.kt): owners of the garage it is in.
+                route == "/g/{gid}/vehicles/{id}/move" || route == "/g/{gid}/vehicles/{id}/copy" -> assertEquals(RouteClass.GARAGE_OWNER, c, route)
                 // Household garages (Households.kt): making one is a user route; garage settings are read by every member, changed by owners.
                 route.startsWith("/garages") -> assertEquals(RouteClass.USER, c, route)
                 // Members (Members.kt, PEOPLE-DESIGN.md section 3): the list and Leave for every member, every change for owners.

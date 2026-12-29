@@ -173,21 +173,31 @@ up (the old draft of this doc is in git history).
 
 - **Who:** owner of the source garage, plus owner or editor of the target. Within one person's
   memberships only (no "push into a garage I'm not in").
-- **Copy** reads the vehicle and its child records from the source garage's **current snapshot**
+- **Copy** reads the vehicle and its records from the source's `sync.db` when its pages show synced
+  data (that also has fields and tables of newer app versions), else from its **current snapshot**
   (`GarageData`), so it works for backup-only private garages too (snapshots stay read-only). It
-  writes new rows into the target's `sync.db` through `SyncStore.webEdit` as device `web:u<id>`.
+  writes new rows into the target's `sync.db` through `SyncStore.webEdit`, in one transaction that
+  checks every record and file before it is kept.
 - **Move** = copy + delete in the source. The delete is a normal web delete (tombstones), so the
   source garage must be **sync-live** (`sync_live`). For a backup-only private garage the page says
   "Copied. Delete it in the Vectura Garage app to finish the move", because the next backup would bring it
-  back otherwise.
+  back otherwise. Both sync stores are locked from the first read to the delete, so a phone can't add
+  a record in between. A move is refused while a file the records use isn't on the server: deleting
+  the original could lose it.
+- **Target:** synced or still empty. A garage that shows uploaded backups can't receive a vehicle,
+  because its pages would switch to synced data and hide the backup's vehicles.
 - **New uuids.** The copy gets new uuids (vehicle and every child, derived keys rebuilt from the
   new vehicle uuid). Reusing uuids would make phase 2 phones see a tombstone in one garage and a
   create in another for the same uuid, and the order would decide whether the car survives.
-  `meta` records `moved_from`/`moved_to` for the Sync page.
+  The new vehicle uuid is made with the confirmation page, so a form sent twice makes one copy.
+- **LubeLogger links are dropped.** The app deletes a record whose linked LubeLogger record it can't
+  find; unlinked, it matches the record again or adds it as new.
 - **Files** are hard-linked from the source `blobs/` into the target `blobs/` (copy when hard links
-  fail). Each garage keeps its own blob store (section 14.3).
+  fail). Each garage keeps its own blob store (section 14.3). A file whose name the target already
+  uses for other contents gets a new name in the copy.
 - History stays behind: the conflict log and old snapshots remain in the source garage.
-- Audit entry in both garages' activity lists.
+- Audit entry in both garages' activity lists. The server's audit log names the garages, not the vehicle.
+- Code: `VehicleTransfer.kt` (the work), `VehicleTransferPages.kt` (pages, `garage:owner`).
 
 ## 5. Account management
 
@@ -716,7 +726,7 @@ work, plus review and testing on the R340.
 | 2 | Accounts | `users` columns, admin flag, Settings › Accounts, invite links, disable/delete with trash, per-user TOTP, recovery codes and `sessions_valid_after`, `reset-password <username>`, `list-users`, `make-admin`, dummy-hash timing fix, audit log | 3 to 4 days |
 | 3 | Per-user WebDAV and sync | App passwords bound to user + garage, `SyncAuth` cache keyed and invalidated per user, rate limits by IP + username, import folder garage; two phones syncing two accounts at once | 1 to 2 days |
 | 4 | Household garages | Create, members and roles, invitations, garage switcher, All-garages home, garage settings page, settings scope split (user vs garage keys, settings sync mapping), the 9.2 matrix tests | 4 to 5 days |
-| 5 | Move and copy vehicles | Section 4.3: new uuids, blob hard links, sync-live gating, confirmation page, activity and audit | 2 days |
+| 5 | Move and copy vehicles (built, #93) | Section 4.3: new uuids, blob hard links, sync-live gating, confirmation page, activity and audit | 2 days |
 | 6 | Notifications per user and membership | Section 11: server SMTP and VAPID, per-user targets, per-membership switch, grouped messages, members' target policy and the AGENTS.md clause | 2 to 3 days |
 | 7 | Self-registration (optional) | `signup_mode` with approval | 1 day |
 | — | Phase 2 | Section 15 | ~1 week server + 1.5 to 2.5 weeks app |

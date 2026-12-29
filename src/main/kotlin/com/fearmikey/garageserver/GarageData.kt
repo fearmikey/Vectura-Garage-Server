@@ -256,6 +256,11 @@ class GarageData(private val dir: File) : AutoCloseable {
         }
     }
 
+    /** The tables with records of a vehicle (a `vehicleId` column), including ones only a newer app knows. */
+    fun vehicleTables(): List<String> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
+    }.filter { "vehicleId" in cols(it) }
+
     fun rows(table: String, vehicleId: Long, order: String = ""): List<Map<String, Any?>> {
         val cols = cols(table)
         if (cols.isEmpty() || "vehicleId" !in cols) return emptyList()

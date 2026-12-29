@@ -172,10 +172,8 @@ suspend fun ApplicationCall.privateGarage(): GarageCall? {
 }
 
 private suspend fun ApplicationCall.garageFor(s: UserSession, gid: Long, need: Role): GarageCall? {
-    val w = web
-    val g = w.instance.garage(gid)?.takeIf { it.active }
-    val m = g?.let { w.instance.membership(gid, s.userId) }?.takeIf { it.active }
-    if (g == null || m == null) {
+    val m = activeMembership(s, gid)
+    if (m == null) {
         respondText("Not found.", status = HttpStatusCode.NotFound); return null
     }
     if (m.role < need) {
@@ -183,9 +181,23 @@ private suspend fun ApplicationCall.garageFor(s: UserSession, gid: Long, need: R
         else respondText("You can't change this garage.", status = HttpStatusCode.Forbidden)
         return null
     }
-    val ctx = w.registry.context(gid)
-    return GarageCall(s.copy(garage = w.view(gid, m.role, s.userId)), ctx, m.role, w.registry.settings(s.userId, gid))
+    return garageCall(s, m)
 }
+
+private fun ApplicationCall.activeMembership(s: UserSession, gid: Long): Membership? =
+    web.instance.garage(gid)?.takeIf { it.active }?.let { web.instance.membership(gid, s.userId) }?.takeIf { it.active }
+
+private fun ApplicationCall.garageCall(s: UserSession, m: Membership): GarageCall {
+    val w = web
+    return GarageCall(s.copy(garage = w.view(m.garageId, m.role, s.userId)), w.registry.context(m.garageId), m.role, w.registry.settings(s.userId, m.garageId))
+}
+
+/**
+ * Another garage of the signed-in person [s], for an action that involves two (moving a vehicle):
+ * the same membership check as [garage], for an id that comes from a form. Null, without answering,
+ * when they aren't an active member with at least [need]; the caller doesn't say which it was.
+ */
+fun ApplicationCall.memberGarage(s: UserSession, gid: Long, need: Role): GarageCall? = activeMembership(s, gid)?.takeIf { it.role >= need }?.let { garageCall(s, it) }
 
 /** Every state-changing form carries the session's CSRF token. */
 suspend fun ApplicationCall.checkCsrf(s: UserSession, given: String?): Boolean {

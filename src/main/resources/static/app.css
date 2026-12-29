@@ -721,6 +721,11 @@ code.secret { font-size: 1.05rem; padding: .45rem .6rem; background: var(--surfa
 .form-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .hero-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .vhero-title { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+/* On phones the buttons take their own row: the menu sits at its end, so its panel stays on screen. */
+@media (max-width: 640px) { .vhero-title .row-actions { width: 100%; justify-content: space-between; } }
+/* Move / Copy to garage: a long garage name never makes the page wider than the phone. */
+.transfer .form-grid { grid-template-columns: minmax(0, 1fr); }
+.transfer select { width: 100%; }
 .tab-actions { display: flex; justify-content: flex-end; gap: .5rem; flex-wrap: wrap; margin: -.5rem 0 1rem; }
 .record-end { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; }
 .row-edit { display: inline-flex; gap: .1rem; align-items: center; }
