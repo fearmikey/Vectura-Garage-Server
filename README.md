@@ -188,8 +188,10 @@ listed, search the **Apps** tab for Vectura Garage Server. Until then, load the 
    ```
 
 2. **Docker › Add Container**, pick **garage-server** under Template, fill in **Base URL** (the address
-   you'll open it at, e.g. `http://192.168.1.10:30659`), and **Apply**.
-3. Open the container's log (click its icon › **Logs**) and follow the setup link.
+   you'll open it at, e.g. `http://192.168.1.10:30659`), **Admin username** and **Admin password** (at
+   least 12 characters), and **Apply**.
+3. Open the web UI and sign in. If you left the username or password empty, the container's log (click its
+   icon › **Logs**) has a setup link.
 
 It runs as `99:100` (`nobody:users`) with a read-only root filesystem and keeps everything in
 `/mnt/user/appdata/garage-server`.
@@ -199,16 +201,16 @@ It runs as `99:100` (`nobody:users`) with a read-only root filesystem and keeps 
 An app for the ZimaOS/CasaOS App Store is ready in [`packaging/casaos/`](packaging/casaos/). Until it
 is in the store, use **App Store › Custom Install › Import** with
 [`packaging/casaos/GarageServer/docker-compose.yml`](packaging/casaos/GarageServer/docker-compose.yml).
-It listens on port 30659 and keeps its data in `/DATA/AppData/garage-server/data`. Open the app's logs
-for the setup link (replace `<this-server>` with your device's address), then add the environment
-variable `GARAGE_BASE_URL` with the address you use.
+It listens on port 30659 and keeps its data in `/DATA/AppData/garage-server/data`. In the app's
+settings, fill in `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` (at least 12 characters, no `$`), save, then
+open it and sign in (or use the setup link in the app's logs). Also add the environment variable `GARAGE_BASE_URL` with the address you use.
 
 ## Installing on Umbrel
 
 A community app store for umbrelOS is prepared in [`packaging/umbrel/`](packaging/umbrel/). Once it is
 published, add its URL under **App Store › ⋯ › Community App Stores** and install Vectura Garage Server from
-there. It opens at `http://umbrel.local:30659` behind your Umbrel login, and the setup link is in the
-app's logs (**Settings › Troubleshoot**). The phone's WebDAV and sync paths skip the Umbrel login and
+there. It opens at `http://umbrel.local:30659` behind your Umbrel login; sign in with the
+username and password Umbrel shows for the app. The phone's WebDAV and sync paths skip the Umbrel login and
 use an app password instead.
 
 ## Installing as a Home Assistant add-on
@@ -218,7 +220,8 @@ This repository is also a Home Assistant add-on repository (Home Assistant OS or
 1. **Settings › Add-ons › Add-on Store › ⋮ › Repositories**, add
    `https://github.com/fearmikey/Vectura-Garage-Server`.
 2. Install **Vectura Garage Server**, set **Base URL** on the **Configuration** tab (e.g.
-   `http://homeassistant.local:8080`), start it and follow the setup link in the **Log** tab.
+   `http://homeassistant.local:8080`), **Admin username** and **Admin password**, start it, open the web
+   interface and sign in.
 
 It listens on port 8080 (changeable under **Network**) with its own login, not in the Home Assistant
 sidebar, and its data is part of Home Assistant backups. Each add-on version runs the server release

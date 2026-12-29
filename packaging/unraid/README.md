@@ -17,7 +17,7 @@ and the starter repository <https://github.com/unraid/unraid-community-apps-star
 | Port | host `30659` → container `8080`; `WebUI` is `http://[IP]:[PORT:8080]/`, so Unraid follows whatever host port the user picks |
 | `/data` | `/mnt/user/appdata/garage-server`, read/write, required |
 | `/import` | optional, read-only, advanced; empty by default, and Unraid skips a path with no host folder |
-| Variables | `GARAGE_BASE_URL` (required), `GARAGE_SECURE_COOKIES` (`false`/`true`), `GARAGE_KEEP_SNAPSHOTS` and `GARAGE_MAX_UPLOAD_MB` (advanced). `TZ` is not in the template: Unraid adds `TZ` with the server's time zone to every container. Names are the frozen ones from [`../truenas/README.md`](../truenas/README.md#frozen-at-submission) |
+| Variables | `GARAGE_BASE_URL` (required), `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` (optional, the first account; the password is masked), `GARAGE_SECURE_COOKIES` (`false`/`true`), `GARAGE_KEEP_SNAPSHOTS` and `GARAGE_MAX_UPLOAD_MB` (advanced). `TZ` is not in the template: Unraid adds `TZ` with the server's time zone to every container. Names are the frozen ones from [`../truenas/README.md`](../truenas/README.md#frozen-at-submission) |
 | Extra parameters | `--user 99:100 --read-only --tmpfs /tmp --security-opt no-new-privileges` |
 
 ### Why `--user 99:100` and not PUID/PGID
@@ -64,8 +64,9 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-garage-server.xml \
   https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/unraid/garage-server.xml
 ```
 
-Then **Docker › Add Container › Template: garage-server**, fill in **Base URL**, **Apply**. Open the
-container's log (Docker tab, click the icon, **Logs**) for the setup link.
+Then **Docker › Add Container › Template: garage-server**, fill in **Base URL**, **Admin username** and
+**Admin password**, **Apply**, then open the web UI and sign in. Without a username and password, the
+container's log (Docker tab, click the icon, **Logs**) has a setup link.
 
 ## Template repository layout
 
@@ -110,8 +111,9 @@ Install
 1. Apps tab, search "Vectura Garage Server", Install.
 2. Fill in Base URL with the address you'll open it at, e.g. http://192.168.1.10:30659
    (or your HTTPS address behind a reverse proxy, and set Secure cookies to true).
-3. Apply, then open the container's log and follow the one-time setup link ("Finish setup at: ...").
-   There are no default credentials.
+3. Fill in Admin username and Admin password (at least 12 characters), Apply, then open the web UI
+   and sign in. There are no default credentials. If you leave them empty, the container's log has a
+   one-time setup link ("Finish setup at: ...").
 4. On the Backups & settings page, create an app password for your phone and enter the WebDAV URL,
    username and app password in Vectura Garage (Settings > Data, Backup & Sync > WebDAV Cloud Sync).
 

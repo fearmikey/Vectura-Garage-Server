@@ -3,11 +3,11 @@
 The repository root holds `repository.yaml`, so the repo URL itself is the add-on repository users add
 in Home Assistant. The Supervisor finds the add-on in `garage-server/` here.
 
-- `config.yaml`: add-on metadata, port 8080, options (`base_url`, `secure_cookies`), cold backups.
+- `config.yaml`: add-on metadata, port 8080, options (`base_url`, `admin_username`, `admin_password`, `secure_cookies`), cold backups.
 - `Dockerfile` + `run.sh`: built by Home Assistant on install. `FROM ghcr.io/fearmikey/garage-server:<version>`
   (the Supervisor passes the add-on version as `BUILD_VERSION`), then a start script that chowns the
-  Supervisor-created `/data` to 10001:10001, maps the options to `GARAGE_BASE_URL` /
-  `GARAGE_SECURE_COOKIES`, and drops to 10001 with `setpriv`. The plain image can't be used directly:
+  Supervisor-created `/data` to 10001:10001, maps the options to `GARAGE_BASE_URL`,
+  `GARAGE_ADMIN_USER`, `GARAGE_ADMIN_PASSWORD` and `GARAGE_SECURE_COOKIES`, and drops to 10001 with `setpriv`. The plain image can't be used directly:
   it runs as 10001 and the add-on `/data` folder belongs to root.
 - `DOCS.md` (Documentation tab), `README.md` (store page), `translations/en.yaml`, `icon.png`, `logo.png`.
 
