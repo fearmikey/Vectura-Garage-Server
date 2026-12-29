@@ -21,9 +21,12 @@ doesn't have. The layout follows the newest single-developer additions (Nametag,
   missing bind-mount folder as root, so it gives `/data` (and anything in it not owned by `$PUID`) to
   `$PUID:$PGID`, then exits. No extra image to pull. ZimaOS interpolates the compose file twice, so the
   command uses no shell variables (only `$PUID`/`$PGID`, which ZimaOS fills in).
+- `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` are there but blank, so they show up in the app's settings;
+  saving them restarts the app, which then creates the first account. ZimaOS interpolates the file, so a `$` in
+  the password would be changed: the tips say to leave it out.
 - Data in `/DATA/AppData/$AppID/data` → `/data`.
 - `x-casaos`: id `io.github.fearmikey.garageserver` (reverse of fearmikey.github.io; never change it),
-  category Productivity, title, tagline, description, install tips (setup link in the logs,
+  category Productivity, title, tagline, description, install tips (first account,
   `GARAGE_BASE_URL`), links, `version`.
 
 `GARAGE_BASE_URL` is not set in the file: ZimaOS can't know the address, and an empty value would be

@@ -358,8 +358,10 @@ class NotificationsTest {
 
     @Test
     fun mailerSendsWithAuthPlainAndDotStuffing() {
-        val (port, log) = fakeSmtp()
-        val m = Mailer(SmtpSettings("127.0.0.1", port, SmtpSettings.Security.NONE, "me", "pw", "garage@example.com"))
+        // Has spaces, so the random Message-ID can't contain it by chance ("pw" sometimes did).
+        val secret = "mail server secret"
+        val (port, log) = fakeSmtp(acceptPassword = secret)
+        val m = Mailer(SmtpSettings("127.0.0.1", port, SmtpSettings.Security.NONE, "me", secret, "garage@example.com"))
         m.send(Mailer.Message(listOf("a@example.com", "b@example.com"), "Ölwechsel fällig", "Line one\n.starts with a dot\nÜmlaut"))
         Thread.sleep(100)
         assertTrue(log.any { it.startsWith("C: AUTH PLAIN ") })
@@ -370,7 +372,7 @@ class NotificationsTest {
         assertTrue("Content-Type: text/plain; charset=UTF-8" in data)
         val body = data.substringAfter("\n\n").lines().filter { it.isNotBlank() }.joinToString("")
         assertEquals("Line one\r\n.starts with a dot\r\nÜmlaut", String(Base64.getDecoder().decode(body)))
-        assertTrue(log.none { "pw" in it && !it.startsWith("C: AUTH") })
+        assertTrue(log.none { secret in it && !it.startsWith("C: AUTH") })
     }
 
     @Test

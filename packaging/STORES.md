@@ -10,7 +10,7 @@ submitting, they change.
 | Unraid Community Applications | [`unraid/`](unraid/) | my own template repo, submitted at ca.unraid.net | CA moderators | Ready |
 | ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready |
 | Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready |
-| Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: setup must work without the logs, and new apps go to a community store first |
+| Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: new apps go to a community store first |
 | Home Assistant add-on | [`homeassistant/`](homeassistant/) + `repository.yaml` at the repo root | this repo (users add its URL) | none | Live; bump its version with each release, see [`homeassistant/README.md`](homeassistant/README.md) |
 
 ## Before any store
@@ -57,8 +57,7 @@ What I do:
    `https://raw.githubusercontent.com/fearmikey/unraid-templates/main/templates/garage-server.xml`.
 3. Install it on my Unraid box from that file (see "Installing it before it's in CA" in
    `unraid/README.md`) and check: the container starts, `/mnt/user/appdata/garage-server` is created
-   as `nobody:users` and filled with files owned by `99:100`, the log has the setup link with my Base
-   URL, setup works, the WebUI button opens the right port, and the phone syncs over WebDAV.
+   as `nobody:users` and filled with files owned by `99:100`, the Admin username and password sign in, the WebUI button opens the right port, and the phone syncs over WebDAV.
 4. Sign in at <https://ca.unraid.net/submit/new>, enter the repo, run **Validate** and **Scan**, fix
    what they report, **Submit**. Approved apps show up after the next catalog build.
 5. Optional: post the support thread drafted in `unraid/README.md` and put its URL in `<Support>`.
@@ -103,8 +102,8 @@ What I do:
 
 4. Install it on a ZimaOS (or CasaOS) box: from the built `dist/apps/io.github.fearmikey.garageserver/docker-compose.yml`
    with **App Store › Custom install › Import**, or by adding my fork's built store. Check that
-   `garage-server-init` exits 0, `/DATA/AppData/garage-server/data` is owned by my ZimaOS user, the log
-   shows `http://<this-server>:30659/setup?token=...`, setup works, and the app survives a restart.
+   `garage-server-init` exits 0, `/DATA/AppData/garage-server/data` is owned by my ZimaOS user, filling
+   in `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` in its settings makes the account, and the app survives a restart.
 5. Open the PR, title `feat(appstore): add Vectura Garage Server X.Y.Z`. Body:
 
    ```markdown
@@ -115,7 +114,7 @@ What I do:
    - `garage-server`: the web app (`ghcr.io/fearmikey/garage-server:X.Y.Z`, amd64 and arm64) on port 30659. It runs as `$PUID:$PGID` with a read-only root filesystem, a tmpfs `/tmp` and `no-new-privileges`; everything it writes is in `/data` (`/DATA/AppData/$AppID/data`). `GARAGE_PORT` matches the published port so the setup link in the log shows the right port.
    - `garage-server-init`: the same image, run once as root to give `/data` to `$PUID:$PGID`, because Docker creates bind-mounted folders as root. It uses no shell, so ZimaOS's double interpolation doesn't matter.
 
-   There are no default credentials: on first start the server logs a one-time setup link that creates the only account. The install tips say where to find it and to set `GARAGE_BASE_URL`. No outbound connections unless the user turns on notifications or NHTSA recall lookups.
+   There are no default credentials: the user fills in `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` for the first account, or uses the one-time setup link in the log. The install tips explain it and say to set `GARAGE_BASE_URL`. No outbound connections unless the user turns on notifications or NHTSA recall lookups.
 
    ## How this was verified
 
@@ -153,16 +152,15 @@ What I do for the community store:
    (`npm install && cp -r <store>/fearmikey-garage-server . && npm run lint:apps -- fearmikey-garage-server --check-images`).
    Expected: only the `security_opt` warning.
 5. Push. On my Umbrel: App Store › ⋯ › Community App Stores › add `https://github.com/fearmikey/umbrel-apps`.
-6. Install and check: opens at `http://umbrel.local:30659` behind the Umbrel login; the setup link from
-   Settings › Troubleshoot › Vectura Garage Server (adjust the wording in `umbrel-app.yml` if umbrelOS calls it
-   something else) starts with `http://umbrel.local:30659`; the phone's WebDAV upload and two-way sync
+6. Install and check: opens at `http://umbrel.local:30659` behind the Umbrel login; the username
+   and password Umbrel shows sign in; the phone's WebDAV upload and two-way sync
    work through the app port (that's the `PROXY_AUTH_WHITELIST`); data survives a restart.
 7. Link the store URL from the README.
 
 **Official App Store, later.** Before a PR or app request:
 
-- Setup has to work from the browser alone (their App Store Standard rules out "log scraping"). That's
-  a server change, listed below.
+- Setup has to work from the browser alone (their App Store Standard rules out "log scraping"). It does since
+  server 1.7.0.
 - In the package: id `garage-server` (folder too), no `icon`, `gallery: []`, `submission:` the PR URL,
   digest-pinned image, a port still free in their repo, screenshots and the logo in the PR body (they
   host the images), and the "Who Submits Apps" evidence in the body (my role, project age, releases,
@@ -179,9 +177,9 @@ comes. It does not create the store repo or open PRs or issues on getumbrel.
 1. ~~**Treat blank `GARAGE_*` variables as unset**~~ Done (`Config.fromEnv`, `ConfigTest`): an empty
    or whitespace-only value now falls back to the default. The Unraid template still makes Base URL
    required, because without it the logged setup link shows the container port.
-2. **First-run setup without the logs**, needed for the official Umbrel store and friendlier on every
-   NAS. One option: an optional `GARAGE_SETUP_TOKEN` env var; Umbrel would set it to `${APP_PASSWORD}`
-   with `deterministicPassword: true` and the setup page would ask for it.
+2. ~~**First-run setup without the logs**~~ Done (`FirstAccount.kt`): `GARAGE_ADMIN_USER` and
+   `GARAGE_ADMIN_PASSWORD` make the first account, and every package sets them. They need server 1.7.0 or
+   newer, so publish the changed packages to the stores only once that release is out and pinned.
 3. **CI runs as 99:100 and 1000:1000 too** (`.github/workflows/truenas-catalog.yml` covers 568:568).
    Pushing workflow changes needs the token's Workflows permission.
 

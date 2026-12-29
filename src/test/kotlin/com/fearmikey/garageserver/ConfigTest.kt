@@ -12,8 +12,9 @@ class ConfigTest {
         val c = Config.fromEnv(mapOf(
             "GARAGE_DATA_DIR" to "", "GARAGE_IMPORT_FILE" to "  ", "GARAGE_PORT" to "",
             "GARAGE_KEEP_SNAPSHOTS" to "", "GARAGE_MAX_UPLOAD_MB" to "", "GARAGE_SECURE_COOKIES" to "",
-            "GARAGE_BASE_URL" to "",
+            "GARAGE_BASE_URL" to "", "GARAGE_ADMIN_USER" to "", "GARAGE_ADMIN_PASSWORD" to " ",
         ))
+        assertNull(c.firstAccount)
         assertEquals("/data", c.dataDir.path)
         assertEquals(BACKUP_FILE_NAME, c.importFileName)
         assertEquals(8080, c.port)

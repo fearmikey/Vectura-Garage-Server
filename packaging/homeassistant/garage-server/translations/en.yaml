@@ -6,6 +6,16 @@ configuration:
       https://garage.example.com behind a reverse proxy. Used in the setup link, the phone's
       "Scan to connect" code and the WebDAV address shown in the UI. Leave empty to use the
       address the page was opened with.
+  admin_username:
+    name: Admin username
+    description: >-
+      Your sign-in name for the first account: 3 to 32 letters, digits, dots, dashes or underscores.
+      Only used while the add-on has no account; changing it later has no effect.
+  admin_password:
+    name: Admin password
+    description: >-
+      At least 12 characters. Only used while the add-on has no account; change your password in the
+      add-on's web interface. Leave the username or password empty to use the setup link in the log.
   secure_cookies:
     name: Secure cookies
     description: >-

@@ -8,9 +8,9 @@ version: "1.2.0"
 tagline: Web dashboard and sync server for the Vectura Garage vehicle maintenance app
 icon: https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/icon.svg
 description: >-
-  First start: Vectura Garage Server prints a one-time setup link in its logs (Settings › Troubleshoot ›
-  Vectura Garage Server, look for "Finish setup at"). Open it to create your account; there are no default
-  credentials. Then create an app password for your phone on the Backups & settings page.
+  First start: open the app and sign in with the username and password Umbrel shows for it. The password is
+  unique to your Umbrel; you can change it in Settings. If you set the app up before version 1.7.0, keep using
+  your own username and password. Then create an app password for your phone on the Backups & settings page.
 
 
   Vectura Garage Server is a self-hosted web dashboard and sync server for Vectura Garage, the vehicle maintenance
@@ -40,7 +40,8 @@ gallery:
   - https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot2-vehicle.png
   - https://raw.githubusercontent.com/fearmikey/Vectura-Garage-Server/main/packaging/truenas/assets/screenshot3-schedule.png
 path: ""
-defaultUsername: ""
+defaultUsername: umbrel
 defaultPassword: ""
+deterministicPassword: true
 submitter: fearmikey
 submission: https://github.com/fearmikey/Vectura-Garage-Server

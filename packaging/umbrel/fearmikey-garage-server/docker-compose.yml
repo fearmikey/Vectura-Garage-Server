@@ -21,5 +21,9 @@ services:
     environment:
       # Used in the setup link, the WebDAV URL shown in the UI and notification links.
       GARAGE_BASE_URL: http://${DEVICE_DOMAIN_NAME}:30659
+      # The first account. Umbrel shows this per-install password (deterministicPassword in umbrel-app.yml);
+      # it is only used while the server has no account.
+      GARAGE_ADMIN_USER: umbrel
+      GARAGE_ADMIN_PASSWORD: ${APP_PASSWORD}
     volumes:
       - ${APP_DATA_DIR}/data:/data

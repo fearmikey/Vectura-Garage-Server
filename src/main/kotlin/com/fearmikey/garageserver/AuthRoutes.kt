@@ -52,7 +52,14 @@ class Account(
     /** After the password step: either a full session, or the second step when two-step sign-in is on. */
     suspend fun passwordAccepted(call: ApplicationCall, user: User) {
         if (!auth.forUser(user.id).totpEnabled()) {
-            newSession(call, user.id)
+            val session = newSession(call, user.id)
+            val codes = auth.forUser(user.id)
+            // An account made from the install settings gets its recovery codes and Connect your phone here, as after /setup.
+            if (FirstAccount.takeFirstSignIn(instance, user.id) && codes.recoveryCodesLeft() == 0) {
+                shownCodes.put(session.csrf, codes.newRecoveryCodes())
+                call.respondRedirect("/account/recovery-codes?next=setup")
+                return
+            }
             call.respondRedirect("/")
             return
         }

@@ -6,6 +6,7 @@ import kotlinx.html.FormMethod
 import kotlinx.html.HTML
 import kotlinx.html.InputType
 import kotlinx.html.a
+import kotlinx.html.b
 import kotlinx.html.body
 import kotlinx.html.button
 import kotlinx.html.code
@@ -379,13 +380,17 @@ internal fun FlowContent.usernameInput(typed: String?, autofocus: Boolean = fals
     }
 }
 
-fun HTML.setupPage(token: String, error: String?, username: String? = null, tokenValid: Boolean = true) = page("Set up", null, Nav.NONE, "auth") {
+/** [installProblem]: why the username and password from the install settings weren't used (FirstAccount.kt). */
+fun HTML.setupPage(token: String, error: String?, username: String? = null, tokenValid: Boolean = true, installProblem: String? = null) = page("Set up", null, Nav.NONE, "auth") {
     if (!tokenValid) {
-        // Without the link's token the form could only fail: say where the link is instead.
-        authCard("Open the setup link from the server log", "This server has no account yet. Creating the first one needs the one-time setup link that the server prints when it starts.") {
-            p { +"Look in the server's log for a line like:" }
+        // Without the link's token the form could only fail: say how to get an account instead.
+        authCard("Create the first account", "This server has no account yet. There are two ways to make one.") {
+            installProblem?.let { div("banner error") { icon("alert"); span { +"The username and password in the app's settings weren't used. $it" } } }
+            p { b { +"In the app's settings: " }; +"enter an admin username and password (at least 12 characters), save, and let the app restart. Then sign in here." }
+            p("muted small") { +"TrueNAS, Unraid, ZimaOS, CasaOS: edit the app. Home Assistant: the add-on's Configuration tab. Docker: set GARAGE_ADMIN_USER and GARAGE_ADMIN_PASSWORD." }
+            p { b { +"With the setup link: " }; +"open the link from the server's log in this browser. It looks like:" }
             p { code { +"No account yet. Finish setup at: http://…/setup?token=…" } }
-            p("muted small") { +"Docker: docker logs <container>. Home Assistant: the add-on's Log tab. Open that exact link in this browser." }
+            p("muted small") { +"Docker: docker logs <container>. Home Assistant: the add-on's Log tab." }
         }
         return@page
     }

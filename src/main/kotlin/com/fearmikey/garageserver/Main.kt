@@ -106,6 +106,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
     // The sign-in page uses the first account's accent, as before accounts.
     ThemeService.signIn = { instance.firstUser()?.let { u -> instance.privateGarageOf(u.id)?.let { g -> registry.theme(u.id, g.id).current() } } }
 
+    FirstAccount.createIfNeeded(instance, config.firstAccount)
     if (!instance.hasUser()) {
         val token = instance.settingOrPut("setup_token") { Passwords.token() }
         val base = config.baseUrl ?: "http://<this-server>:${config.port}"
@@ -246,7 +247,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 if (instance.hasUser()) return@get call.respondRedirect("/login")
                 val token = call.request.queryParameters["token"].orEmpty()
                 val valid = setupTokenValid(token, instance.setting("setup_token"))
-                call.respondHtml(if (valid) HttpStatusCode.OK else HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = valid) }
+                call.respondHtml(if (valid) HttpStatusCode.OK else HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = valid, installProblem = config.firstAccount?.problem()) }
             }
             post("/setup") {
                 if (instance.hasUser()) return@post call.respondRedirect("/login")
@@ -255,7 +256,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
                 val user = p["username"].orEmpty().trim()
                 val pass = p["password"].orEmpty()
                 if (!setupTokenValid(token, instance.setting("setup_token"))) {
-                    return@post call.respondHtml(HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = false) }
+                    return@post call.respondHtml(HttpStatusCode.Forbidden) { setupPage(token, null, tokenValid = false, installProblem = config.firstAccount?.problem()) }
                 }
                 val error = when {
                     !user.matches(Regex("[A-Za-z0-9._-]{3,32}")) -> "Username: 3 to 32 letters, digits, dots, dashes or underscores."

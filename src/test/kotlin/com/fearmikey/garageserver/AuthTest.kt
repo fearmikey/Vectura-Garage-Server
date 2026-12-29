@@ -311,7 +311,8 @@ class AuthTest {
             val res = b.get(url)
             assertEquals(HttpStatusCode.Forbidden, res.status)
             val html = res.bodyAsText()
-            assertTrue("Open the setup link from the server log" in html, html)
+            assertTrue("With the setup link" in html && "GARAGE_ADMIN_USER" in html, html)
+            assertFalse("weren't used" in html, html)
             assertFalse("name=\"password\"" in html, "no form that can only fail")
         }
         // A post without it is refused the same way, and creates nothing.

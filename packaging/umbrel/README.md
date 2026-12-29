@@ -29,7 +29,7 @@ Rules checked on December 12, 2026: getumbrel/umbrel-apps `README.md` ("Getting 
 - `server`: `ghcr.io/fearmikey/garage-server`, pinned by version and digest, as `1000:1000` (the owner umbrelOS gives app data),
   read-only root filesystem, `tmpfs` on `/tmp`, `no-new-privileges` (the linter warns about
   `security_opt` so it can be justified: it only stops privilege escalation, which the app never needs).
-  `GARAGE_BASE_URL` is `http://${DEVICE_DOMAIN_NAME}:30659`, so the setup link and the WebDAV URL in the
+  `GARAGE_BASE_URL` is `http://${DEVICE_DOMAIN_NAME}:30659`, so the WebDAV URL in the
   UI point at the Umbrel. Data: `${APP_DATA_DIR}/data` → `/data`; `storage.dataRoot: data` lets
   umbrelOS 2.0 move it to another drive.
 - Manifest: icon and gallery are full URLs to the files in `packaging/truenas/assets/` on GitHub
@@ -37,11 +37,11 @@ Rules checked on December 12, 2026: getumbrel/umbrel-apps `README.md` ("Getting 
 
 ## First-run setup on Umbrel
 
-The setup link is only in the logs. On Umbrel that means Settings › Troubleshoot › Vectura Garage Server, which
-the description says up front. Umbrel's login also protects `/setup`, so nobody else on the network can
-use the link first. That works for a community store, but the official App Store Standard asks for
-setup "without SSH, CLI access, log scraping", so this has to change in the server before an official
-submission (see STORES.md).
+Umbrel has no install form. Instead `deterministicPassword: true` makes umbrelOS show a password that is unique
+to each install, next to the username `umbrel`, and the compose file passes the same `${APP_PASSWORD}` as
+`GARAGE_ADMIN_PASSWORD`. The server creates its first account from them, so nobody has to open the logs, which
+the official App Store Standard asks for too. Installs that already have an account ignore both values, and
+Umbrel keeps showing the first password after it is changed in the app.
 
 ## Validated so far
 

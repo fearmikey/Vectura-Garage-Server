@@ -8,6 +8,11 @@ mkdir -p /data/tmp
 find /data -xdev ! -name options.json \( ! -uid 10001 -o ! -gid 10001 \) \
     -exec chown -h 10001:10001 {} +
 
+# A string option by name. The Supervisor escapes only \" and \\ in printable text.
+string_option() {
+    printf '%s' "$opts" | sed -n 's/.*"'"$1"'": *"\(\([^"\\]\|\\.\)*\)".*/\1/p' | sed 's/\\\(["\\]\)/\1/g'
+}
+
 # options.json is flat JSON written by the Supervisor, e.g.
 # {"base_url": "http://homeassistant.local:8080", "secure_cookies": false}
 if [ -f /data/options.json ]; then
@@ -16,6 +21,11 @@ if [ -f /data/options.json ]; then
     if [ -n "$base_url" ]; then
         export GARAGE_BASE_URL="${base_url%/}"
     fi
+    # The first account; the server ignores these once it has one.
+    admin_user=$(string_option admin_username)
+    admin_pass=$(string_option admin_password)
+    if [ -n "$admin_user" ]; then export GARAGE_ADMIN_USER="$admin_user"; fi
+    if [ -n "$admin_pass" ]; then export GARAGE_ADMIN_PASSWORD="$admin_pass"; fi
     if printf '%s' "$opts" | grep -q '"secure_cookies": *true'; then
         export GARAGE_SECURE_COOKIES=true
     fi

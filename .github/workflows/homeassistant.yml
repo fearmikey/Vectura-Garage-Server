@@ -89,9 +89,12 @@ jobs:
           [ -z "$(sudo find "$DATA" -mindepth 1 ! -name options.json \( ! -uid 10001 -o ! -gid 10001 \))" ]
           # Restart (options rewritten by the Supervisor as root) must come back healthy too.
           docker stop gsha
-          echo '{"base_url": "", "secure_cookies": true}' | sudo tee "$DATA/options.json"
+          echo '{"base_url": "", "admin_username": "mike", "admin_password": "a \"quoted\" pa$$ \\ word", "secure_cookies": true}' | sudo tee "$DATA/options.json"
           docker start gsha
           wait_healthy
-          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep '^GARAGE_' | sort
+          docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep '^GARAGE_' | grep -v PASSWORD | sort
           docker exec -u 10001 gsha sh -c 'tr "\0" "\n" < /proc/1/environ' | grep -qx 'GARAGE_SECURE_COOKIES=true'
+          # The options made the first account: signing in goes on to the recovery codes.
+          curl -sS -o /dev/null -w '%{redirect_url}\n' --data-urlencode 'username=mike' \
+            --data-urlencode 'password=a "quoted" pa$$ \ word' http://127.0.0.1:8080/login | tee /dev/stderr | grep -q '/account/recovery-codes'
           docker rm -f gsha
