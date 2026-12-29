@@ -15,6 +15,9 @@ services:
       # - /path/to/garage-backups:/import:ro
     environment:
       TZ: America/Chicago
+      # First account, only used while there is none (instead of the setup link in the log).
+      # GARAGE_ADMIN_USER: mike
+      # GARAGE_ADMIN_PASSWORD: at-least-12-characters
       # Public address, used in the setup link and the WebDAV URL shown in the UI.
       # GARAGE_BASE_URL: https://garage.example.com
       # Set to true when the server is only reached over HTTPS (reverse proxy).

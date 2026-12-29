@@ -179,9 +179,10 @@ comes. It does not create the store repo or open PRs or issues on getumbrel.
 1. ~~**Treat blank `GARAGE_*` variables as unset**~~ Done (`Config.fromEnv`, `ConfigTest`): an empty
    or whitespace-only value now falls back to the default. The Unraid template still makes Base URL
    required, because without it the logged setup link shows the container port.
-2. **First-run setup without the logs**, needed for the official Umbrel store and friendlier on every
-   NAS. One option: an optional `GARAGE_SETUP_TOKEN` env var; Umbrel would set it to `${APP_PASSWORD}`
-   with `deterministicPassword: true` and the setup page would ask for it.
+2. ~~**First-run setup without the logs**~~ Done (`FirstAccount.kt`): `GARAGE_ADMIN_USER` and
+   `GARAGE_ADMIN_PASSWORD` make the first account. TrueNAS gets form fields for them; the Unraid, CasaOS,
+   Umbrel and Home Assistant packages don't set them yet (Umbrel could pass `${APP_PASSWORD}` with
+   `deterministicPassword: true`).
 3. **CI runs as 99:100 and 1000:1000 too** (`.github/workflows/truenas-catalog.yml` covers 568:568).
    Pushing workflow changes needs the token's Workflows permission.
 

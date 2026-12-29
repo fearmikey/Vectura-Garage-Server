@@ -16,6 +16,8 @@ data class Config(
     val oidcEnv: OidcProvider? = null,
     /** GARAGE_OIDC_ALLOW_INSECURE: accept plain-http issuers on any host (default: https, or http only for localhost). */
     val oidcAllowInsecure: Boolean = false,
+    /** The first account from GARAGE_ADMIN_USER and GARAGE_ADMIN_PASSWORD (FirstAccount.kt); null when neither is set. */
+    val firstAccount: FirstAccountEnv? = null,
 ) {
     /** Native libraries (sqlite-jdbc, jansi) unpack here; uploads use each garage's own tmp/ ([GaragePaths.tmpDir]). */
     val tmpDir: File get() = File(dataDir, "tmp")
@@ -32,7 +34,10 @@ data class Config(
          */
         fun fromEnv(raw: Map<String, String> = System.getenv()): Config {
             val env = raw.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() }
-            return fromSetEnv(env)
+            // The password is used exactly as typed: sign-in doesn't trim it either.
+            val user = env["GARAGE_ADMIN_USER"]
+            val pass = raw["GARAGE_ADMIN_PASSWORD"]?.takeIf { it.isNotBlank() }
+            return fromSetEnv(env).copy(firstAccount = if (user == null && pass == null) null else FirstAccountEnv(user, pass))
         }
 
         private fun fromSetEnv(env: Map<String, String>): Config = Config(

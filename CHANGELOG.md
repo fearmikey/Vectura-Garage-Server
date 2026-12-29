@@ -6,6 +6,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- **Create the first account without the logs**: set `GARAGE_ADMIN_USER` and `GARAGE_ADMIN_PASSWORD` (at least 12 characters) before the first start, then sign in. The first sign-in shows your recovery codes and Connect your phone, as the setup link does. They only count while the server has no account, so existing installs don't change and editing them later never changes a password. The setup link in the log still works. The setup page now explains both ways, and says why if the username or password couldn't be used.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

@@ -6,7 +6,9 @@ Vectura Garage Server is in the TrueNAS apps catalog, community train, since Dec
 
 The live app is `ix-dev/community/vectura-garage-server/` in <https://github.com/truenas/apps>;
 `vectura-garage-server/` here is a copy of it as of that day. TrueNAS updates the live one (library, image
-version), so start any change from theirs and refresh this copy. How it was submitted:
+version), so start any change from theirs and refresh this copy. The Initial Admin Username and Password
+questions are here first: their PR waits until the catalog runs a server release that knows
+`GARAGE_ADMIN_USER` (older ones ignore it, and the form would promise an account that never appears). How it was submitted:
 [SUBMISSION.md](SUBMISSION.md).
 
 ## What it sets up
@@ -16,7 +18,7 @@ version), so start any change from theirs and refresh this copy. How it was subm
   `/healthz`.
 - A permissions init container (library default, mode `check`) for `/data` and, when it is enabled, the
   import folder.
-- Questions: time zone, base URL, secure cookies, additional env vars, user/group, web port (default
+- Questions: time zone, initial admin username and password (optional), base URL, secure cookies, additional env vars, user/group, web port (default
   `30705`), host network (declared as a risk, off by default), data storage (ixVolume or host path), an
   optional import folder mounted read-only at `/import` (ixVolume or host path), additional storage,
   labels, resources.
@@ -34,6 +36,7 @@ so keep them stable:
 | `GARAGE_DATA_DIR` | template | `/data` |
 | `GARAGE_SECURE_COOKIES` | template | Secure Cookies question (`true`/`false`) |
 | `GARAGE_BASE_URL` | template | Base URL question (blank counts as unset) |
+| `GARAGE_ADMIN_USER`, `GARAGE_ADMIN_PASSWORD` | template, only when both are filled in | Initial Admin Username and Password questions |
 | `GARAGE_KEEP_SNAPSHOTS` | not set (Additional Environment Variables) | image default `7` |
 | `GARAGE_MAX_UPLOAD_MB` | not set (Additional Environment Variables) | image default `1024` |
 | `GARAGE_IMPORT_DIR` | template, only with the import folder | `/import` |
