@@ -105,6 +105,7 @@ fun Route.memberRoutes() {
             val r = i.leaveGarage(g.ctx.id, s.userId)
             when (r.change) {
                 InstanceStore.MemberChange.DONE -> {
+                    g.ctx.state.clearAssignmentsOf(s.userId)
                     afterPhones(call, r.phonesRevoked, g.ctx.id, s, s.user, "left")
                     i.audit("member_left", s.userId, s.user, g.ctx.id, s.user, listOfNotNull(garage.name, r.phonesRevoked.takeIf { it > 0 }?.let { "${Members.phonesWord(it)} disconnected" }).joinToString("; "), call.request.local.remoteAddress)
                     call.respondRedirect(People.back("You left ${garage.name}." + if (r.phonesRevoked > 0) " ${Members.phonesWord(r.phonesRevoked)} stopped syncing it." else ""))
@@ -200,6 +201,7 @@ fun Route.memberRoutes() {
             val r = i.removeMember(gid, s.userId, target.userId)
             when (r.change) {
                 InstanceStore.MemberChange.DONE -> {
+                    g.ctx.state.clearAssignmentsOf(target.userId)
                     // The removed person sees this entry in their own activity (section 5.3): who, where, how many phones.
                     i.audit("member_removed", s.userId, s.user, gid, target.username, listOfNotNull("from ${garage.name}", r.phonesRevoked.takeIf { it > 0 }?.let { "${Members.phonesWord(it)} disconnected" }).joinToString("; "), call.request.local.remoteAddress)
                     afterPhones(call, r.phonesRevoked, gid, s, target.username, "removed")

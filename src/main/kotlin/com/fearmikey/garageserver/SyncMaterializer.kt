@@ -114,6 +114,8 @@ class SyncMaterializer(private val paths: GaragePaths, private val store: Store,
             val id = store.addSnapshot(snap)
             store.setCurrentSnapshot(id)
             store.setSetting(LIVE_SETTING, "1")
+            // However a vehicle went (web, phone, merged, moved to another garage), its "Assigned to" label goes too.
+            store.keepAssignments(sync.live("vehicles").mapTo(HashSet()) { it.uuid })
             // Keep the previous build for pages still reading it; drop older ones.
             store.snapshots().filter { it.source == SOURCE && it.id != id }.drop(1).forEach { s ->
                 paths.snapshotDir(s.dir).deleteRecursively()

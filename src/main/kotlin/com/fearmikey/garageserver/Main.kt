@@ -303,6 +303,7 @@ fun Application.garageServer(config: Config, nhtsaFetcher: NhtsaFetcher = HttpNh
             garagePages(config, nhtsa)
             syncPages(this@garageServer)
             vehicleTransferRoutes()
+            vehicleAssignmentRoutes()
             syncEditPages(this@garageServer, config, nhtsa)
             customTaskRoutes()
             garageLicenseRoutes()
@@ -348,7 +349,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val snap = g.ctx.state.currentSnapshot()
                 val paired = ProjectLinks.phonePaired(g.ctx.sync.devices(), call.web.instance.appPasswords(s.userId, g.ctx.id)) ||
                     g.settings.setting(ProjectLinks.GET_APP_DISMISSED) != null
-                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired, warn = call.request.queryParameters["warn"]?.take(300), license = g.ctx.state.driversLicense(), licenseEditable = g.role >= Role.EDITOR) } }
+                call.respondHtml { ImageLinks.rendering(d?.imagesDir) { dashboardPage(s, snap, d, g.units(), snap?.source == SyncMaterializer.SOURCE && g.role >= Role.EDITOR, call.request.queryParameters["msg"]?.take(200), phonePaired = paired, warn = call.request.queryParameters["warn"]?.take(300), license = g.ctx.state.driversLicense(), licenseEditable = g.role >= Role.EDITOR, assignees = assignees(call.web.instance, g.ctx.id, g.ctx.state)) } }
             } finally {
                 d?.close()
             }
@@ -383,9 +384,11 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                     else -> RecallLookup.NotLoaded
                 }
                 val units = g.units()
+                val assigned = v.uuid?.let { assignees(call.web.instance, g.ctx.id, g.ctx.state)[it] }
+                val canAssign = g.canAssign(call.web.instance, v)
                 call.respondHtml {
                     ImageLinks.rendering(d.imagesDir) {
-                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300), owner = g.role == Role.OWNER)
+                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300), owner = g.role == Role.OWNER, assigned = assigned, canAssign = canAssign)
                     }
                 }
             }

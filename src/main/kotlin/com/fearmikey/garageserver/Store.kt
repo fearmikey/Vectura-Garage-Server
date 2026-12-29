@@ -47,6 +47,8 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
                 "CREATE TABLE IF NOT EXISTS drivers_license(id INTEGER PRIMARY KEY CHECK(id=1), number TEXT, state TEXT, " +
                     "expiration INTEGER, notes TEXT, updated_at INTEGER NOT NULL)",
             )
+            // Who drives a household vehicle (VehicleAssignments.kt, issue #93): a label, server-only, never synced to phones.
+            st.executeUpdate("CREATE TABLE IF NOT EXISTS vehicle_assignments(vehicle_uuid TEXT PRIMARY KEY, user_id INTEGER NOT NULL)")
         }
     }
 
@@ -145,6 +147,34 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
         }
     }
 
+    // "Assigned to" labels (VehicleAssignments.kt)
+
+    /** Vehicle uuid -> user id. */
+    @Synchronized
+    fun assignments(): Map<String, Long> = conn.createStatement().use { st ->
+        st.executeQuery("SELECT vehicle_uuid,user_id FROM vehicle_assignments").use { rs -> buildMap { while (rs.next()) put(rs.getString(1), rs.getLong(2)) } }
+    }
+
+    /** Assigns a vehicle to one person; null clears it. */
+    @Synchronized
+    fun assign(vehicleUuid: String, userId: Long?) {
+        if (userId == null) {
+            conn.prepareStatement("DELETE FROM vehicle_assignments WHERE vehicle_uuid=?").use { it.setString(1, vehicleUuid); it.executeUpdate() }
+        } else {
+            conn.prepareStatement("INSERT OR REPLACE INTO vehicle_assignments(vehicle_uuid,user_id) VALUES(?,?)").use { it.setString(1, vehicleUuid); it.setLong(2, userId); it.executeUpdate() }
+        }
+    }
+
+    /** [userId] left the garage or was removed: being added again later doesn't bring the labels back. */
+    @Synchronized
+    fun clearAssignmentsOf(userId: Long) {
+        conn.prepareStatement("DELETE FROM vehicle_assignments WHERE user_id=?").use { it.setLong(1, userId); it.executeUpdate() }
+    }
+
+    /** Drops the labels of vehicles that are gone (deleted, or moved to another garage). */
+    @Synchronized
+    fun keepAssignments(vehicleUuids: Set<String>) = assignments().keys.filter { it !in vehicleUuids }.forEach { assign(it, null) }
+
     // Snapshots
 
     @Synchronized
@@ -173,13 +203,14 @@ class Store(file: File) : SettingsAccess, AutoCloseable {
 
     /**
      * "Erase this garage's data" (issue #57): the snapshot index, which one is shown, the sync-live
-     * flag and the activity list. Garage settings, shared settings and the theme stay.
+     * flag, the activity list and who vehicles are assigned to. Garage settings, shared settings and the theme stay.
      */
     @Synchronized
     fun clearData() {
         conn.createStatement().use { st ->
             st.executeUpdate("DELETE FROM snapshots")
             st.executeUpdate("DELETE FROM activity")
+            st.executeUpdate("DELETE FROM vehicle_assignments")
             st.executeUpdate("DELETE FROM settings WHERE key IN ('current_snapshot', '${SyncMaterializer.LIVE_SETTING}')")
         }
     }

@@ -199,6 +199,20 @@ up (the old draft of this doc is in git history).
 - Audit entry in both garages' activity lists. The server's audit log names the garages, not the vehicle.
 - Code: `VehicleTransfer.kt` (the work), `VehicleTransferPages.kt` (pages, `garage:owner`).
 
+### 4.4 "Assigned to" label (#93)
+
+- A household vehicle can name one active member who drives it. Owners and editors set it, viewers
+  see it, on the vehicle card and the vehicle page.
+- **It is a label, not a per-vehicle share** (section 4.2, option B): no route, query or permission
+  looks at it. Everyone in the household keeps seeing every vehicle; separate access means separate
+  households.
+- Kept in the garage's `state.db` (`vehicle_assignments`) by vehicle uuid. It isn't in the snapshot
+  or `sync.db`, so phones and backups don't have it and the app needs no change. A vehicle shown
+  from a backup older than database version 40 has no uuid and can't be assigned.
+- Cleared when the person leaves or is removed, and when the vehicle is deleted or moved. A copy
+  starts unassigned.
+- Private garages don't have it: they have one member.
+
 ## 5. Account management
 
 ### 5.1 Creating accounts
