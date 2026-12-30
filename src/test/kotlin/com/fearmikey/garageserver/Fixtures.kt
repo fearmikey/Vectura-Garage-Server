@@ -71,6 +71,13 @@ object Fixtures {
                     // Garage v51 (app issue #168): battery % by voltage for the second vehicle.
                     st.executeUpdate("UPDATE vehicles SET batteryVoltageTable='$VOLTAGE_TABLE' WHERE id=2")
                 }
+                if (version >= 52) {
+                    // Garage v52 (app discussion #185): the second vehicle runs on gasoline and LPG.
+                    st.executeUpdate("UPDATE vehicles SET hasSecondTank=1, tank1Fuel='GASOLINE', tank2Fuel='LPG' WHERE id=2")
+                    listOf(Triple(1000, 1, 40), Triple(1000, 2, 20), Triple(1200, 2, 20), Triple(1300, 1, 40), Triple(1450, 2, 20)).forEachIndexed { i, (miles, tank, cost) ->
+                        st.executeUpdate("INSERT INTO fuel_records(id,vehicleId,date,mileage,gallons,totalCost,pricePerGallon,isFullTank,tank) VALUES(${20 + i},2,${t + (20 + i) * day},$miles,10,$cost,${cost / 10.0},1,$tank)")
+                    }
+                }
             }
         }
     }

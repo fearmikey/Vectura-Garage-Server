@@ -61,9 +61,13 @@ enum class TrendMetric(val param: String) {
 }
 
 /** The chart's selection from the query string (`?range=6m&metric=cost`). */
-data class TrendQuery(val range: TrendRange = TrendRange.DEFAULT, val metric: TrendMetric = TrendMetric.ECONOMY) {
+data class TrendQuery(val range: TrendRange = TrendRange.DEFAULT, val metric: TrendMetric = TrendMetric.ECONOMY,
+    /** `tank=`: the tank to chart on a vehicle with two (Tanks.kt); null for the one filled last. */
+    val tank: Int? = null,
+) {
     companion object {
-        fun of(range: String?, metric: String?) = TrendQuery(TrendRange.of(range), TrendMetric.of(metric))
+        fun of(range: String?, metric: String?, tank: String? = null) =
+            TrendQuery(TrendRange.of(range), TrendMetric.of(metric), tank?.toIntOrNull()?.takeIf { it in Tanks.ALL })
     }
 }
 

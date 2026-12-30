@@ -6,6 +6,15 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ## [Unreleased]
 
+### Added
+
+- **A second fuel tank** (Garage DB v52, `vehicles.hasSecondTank`, `tank1Fuel`, `tank2Fuel` and `fuel_records.tank`; `/info` feature
+  `secondFuelTank`; Vectura Garage discussion #185). For a car that runs on two fuels, such as gasoline and LPG, turned on in the app
+  or under Edit vehicle. The fuel tab, the vehicle page and the dashboard then show economy per tank instead of one mixed figure, the
+  trend chart has a tank choice, and the fuel tab has the cost of both fuels per mile or km. The fill-up form has a tank choice, and the fuel
+  log CSV a `tank` column. Nothing records which fuel you were driving on, so a tank's figures look better than they are when you
+  use both between fill-ups; the page says so. Vehicles with one tank don't change. Bundles schema 52 (MAX_KNOWN 52).
+
 ## [1.7.0] - 2026-12-29
 
 ### Added
