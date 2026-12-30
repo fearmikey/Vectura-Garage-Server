@@ -8,7 +8,7 @@ services:
       PROXY_AUTH_WHITELIST: "/dav,/dav/*,/api/sync/*"
 
   server:
-    image: ghcr.io/fearmikey/garage-server:1.2.0@sha256:3dba6ed1166c0cde9fd4c7f593300f959d1aeb1e035606d5d8302710418ed74d
+    image: ghcr.io/fearmikey/garage-server:1.7.0@sha256:9fb7e46d01fd72e52c9fd6fb8b443ea9be835692a2a9dd1e3f2b3cb958278af6
     # umbrelOS creates app data as 1000:1000; the image runs as any uid/gid that can write /data.
     user: "1000:1000"
     restart: on-failure
