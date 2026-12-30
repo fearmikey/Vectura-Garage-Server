@@ -8,7 +8,7 @@ submitting, they change.
 |---|---|---|---|---|
 | TrueNAS Community catalog | [`truenas/`](truenas/) | PR to truenas/apps | TrueNAS staff | Live since December 28, 2026, see [`truenas/README.md`](truenas/README.md) |
 | Unraid Community Applications | [`unraid/`](unraid/) | my own template repo, submitted at ca.unraid.net | CA moderators | Ready |
-| ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Ready |
+| ZimaOS / CasaOS App Store | [`casaos/`](casaos/) | PR to IceWhaleTech/CasaOS-AppStore | IceWhale | Submitted, [PR #1326](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1326) is open |
 | Umbrel | [`umbrel/`](umbrel/) | my own community app store repo | none | Ready |
 | Umbrel App Store (official) | same, adapted | PR or app request to getumbrel/umbrel-apps | Umbrel | Not yet: new apps go to a community store first |
 | Home Assistant add-on | [`homeassistant/`](homeassistant/) + `repository.yaml` at the repo root | this repo (users add its URL) | none | Live; bump its version with each release, see [`homeassistant/README.md`](homeassistant/README.md) |
