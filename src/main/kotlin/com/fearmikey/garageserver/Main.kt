@@ -459,9 +459,9 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val cur = g.units().currencyCode
                 val csv = when (call.parameters["kind"]) {
                     "service" -> csv(
-                        // shop: Garage v50 (app discussion #131); blank for older records.
-                        listOf("vehicle", "date", "odometer_miles", "task", "category", "description", "cost", "shop", "currency"),
-                        vehicles.values.flatMap { v -> d.service(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), r.task, CsvExport.category(r.category), r.description, CsvExport.money(r.cost), r.shop, cur) } },
+                        // shop: Garage v50 (app discussion #131); measured pressures as stored, with their unit: Garage v53 (#188). Blank for older records.
+                        listOf("vehicle", "date", "odometer_miles", "task", "category", "description", "cost", "shop", "tire_pressure_front", "tire_pressure_rear", "currency"),
+                        vehicles.values.flatMap { v -> d.service(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), r.task, CsvExport.category(r.category), r.description, CsvExport.money(r.cost), r.shop, r.tirePressureFront, r.tirePressureRear, cur) } },
                     )
                     "fuel" -> csv(
                         // odometer_source: MANUAL (typed) or GPS_ESTIMATE (Garage v49); odometer_miles stays a plain number.

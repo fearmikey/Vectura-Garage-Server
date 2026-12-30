@@ -798,6 +798,8 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
             if (r.miles > 0) span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(r.miles) }
             // Who did the work (Garage v50, app discussion #131).
             if (r.shop.isNotBlank()) span("record-shop") { attributes["title"] = "Shop / garage"; icon("store", "icon sm"); span("sr-only") { +"Shop: " }; +r.shop }
+            // Pressures measured in a tire pressure check (Garage v53, app discussion #188).
+            TirePressure.summary(r, units)?.let { span("record-pressure") { attributes["title"] = "Tire pressure"; icon("gauge", "icon sm"); span("sr-only") { +"Tire pressure: " }; +it } }
             if (r.attachments.isNotEmpty()) span { icon("file", "icon sm"); +"${r.attachments.size} file${if (r.attachments.size == 1) "" else "s"}" }
         }
         if (r.description.isNotBlank()) p("record-desc") { +r.description }

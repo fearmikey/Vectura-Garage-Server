@@ -504,6 +504,8 @@ class MaintenanceScheduleEngineTest {
             latestMileage = 1_000.0,
             records = emptyList(),
             customRules = timeOnlyRules,
+            // The one built-in time-only rule, so only the custom ones are counted.
+            ignoredTaskNames = setOf(TirePressure.TASK_NAME),
         )
 
         val ok = suggestions.filter { it.status == ScheduleStatus.OK }

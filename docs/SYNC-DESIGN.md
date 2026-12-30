@@ -206,7 +206,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable` and `secondFuelTank`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank` and `measuredTirePressure`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -391,6 +391,22 @@ is treated as not set up. A charging session keeps only its start and end %, nev
 - **Old app, new server:** a v51 phone pushes without the fields; absent fields are kept.
 - **New app, old server:** the store is schema-agnostic, so older servers store and serve the fields but show one mixed economy.
 - **A phone updating from v51 to v52** resets its cursor to 0 and pulls everything once, as from v50 to v51.
+
+**Measured tire pressure (additive, Dec 2026, feature `measuredTirePressure`; Vectura Garage discussion #188).** Garage DB v53 adds
+`maintenance_records.tirePressureFront` and `maintenance_records.tirePressureRear` (`TEXT NOT NULL DEFAULT ''`): the pressures measured in a
+"Tire Pressure Check", as text with its unit like the Part numbers fields (`35 PSI`, `2.4 bar`), empty when not measured.
+
+- **The task** is a built-in rule in both schedules (category `TIRES`, every month, no mileage). `TirePressure.kt` has the app's matching
+  rules (`TirePressureCheck.kt`); keep both identical. Never logged never alerts, and a custom rule about tire pressure under another name hides it.
+- **In the browser** the service form shows the fields for this task (always without JavaScript). An unchanged save keeps the stored text and adds
+  nothing to records that don't have the fields. Changing the task keeps the readings.
+- **Old app, new server:** a v52 phone pushes without the fields; absent fields are kept.
+- **New app, old server:** the store is schema-agnostic, so older servers store and serve the fields but don't show them, and their schedule
+  doesn't have the task.
+- **Snapshot:** while the newest phone reports schema 52, the snapshot is built without the columns, so a reading typed in the browser is
+  stored but not shown until a phone is on v53.
+- **A phone updating from v52 to v53** resets its cursor to 0 and pulls everything once, as from v51 to v52.
+- Dedupe's service fingerprint leaves the pressures out, so v52 and v53 copies of a record still match on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

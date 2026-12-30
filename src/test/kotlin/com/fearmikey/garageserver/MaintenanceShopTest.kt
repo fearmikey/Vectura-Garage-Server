@@ -118,8 +118,8 @@ class MaintenanceShopTest {
         assertTrue("Synthetic 5W-30" in found, found)
 
         val csv = browser.get("/g/1/export/service.csv").bodyAsText().lines()
-        assertEquals("\"vehicle\",\"date\",\"odometer_miles\",\"task\",\"category\",\"description\",\"cost\",\"shop\",\"currency\"", csv.first())
-        assertTrue(csv[1].endsWith("\"Joe's Garage & Tire\",\"USD\""), csv.toString())
+        assertEquals("\"vehicle\",\"date\",\"odometer_miles\",\"task\",\"category\",\"description\",\"cost\",\"shop\",\"tire_pressure_front\",\"tire_pressure_rear\",\"currency\"", csv.first())
+        assertTrue(csv[1].endsWith("\"Joe's Garage & Tire\",\"\",\"\",\"USD\""), csv.toString())
 
         val pdf = pdfTexts(browser.get("/g/1/vehicles/1/report.pdf").readRawBytes())
         // The service line may wrap, so look at the text as one string.

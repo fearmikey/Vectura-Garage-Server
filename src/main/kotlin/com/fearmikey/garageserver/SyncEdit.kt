@@ -107,7 +107,7 @@ private fun Route.editRoutes(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, Tanks.form(form, sync, target.vehicleUuid, target.existing), target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid), garageLicense = licenseFor(g.ctx.state, form)) }
+        call.respondHtml { editRecordPage(s, TirePressure.form(Tanks.form(form, sync, target.vehicleUuid, target.existing), sync, target.vehicleUuid, units()), target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid), garageLicense = licenseFor(g.ctx.state, form)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -137,7 +137,7 @@ private fun Route.editRoutes(
         if (form.entity != "vehicles" && (target.vehicleUuid == null || sync.get("vehicles", target.vehicleUuid)?.deleted != false)) {
             return@post call.respondText("Vehicle not found.", status = HttpStatusCode.BadRequest)
         }
-        val shownForm = Tanks.form(form, sync, target.vehicleUuid, target.existing)
+        val shownForm = TirePressure.form(Tanks.form(form, sync, target.vehicleUuid, target.existing), sync, target.vehicleUuid, u)
         val parsed = shownForm.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
         // Supplies used (service records only, issue #46): quantities to take out of stock on save.
@@ -590,7 +590,7 @@ private fun FlowContent.editField(form: EditForm, f: EditField, existing: SyncRe
                     value = shown
                     if (f.required) required = true
                     if (locked || inspectionTask) { readonly = true; attributes["aria-readonly"] = "true" }
-                    if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY)) attributes["inputmode"] = "decimal"
+                    if (f.kind in setOf(FieldKind.INT, FieldKind.NUMBER, FieldKind.DISTANCE, FieldKind.VOLUME, FieldKind.MONEY, FieldKind.PRESSURE)) attributes["inputmode"] = "decimal"
                     if (f.column == "productUrl") { type = InputType.url; placeholder = "https://" }
                     if (f.kind == FieldKind.TEXT) attributes["maxlength"] = "500"
                     if (suggested.isNotEmpty() && !inspectionTask) attributes["list"] = "$id-list"
@@ -744,7 +744,7 @@ internal fun newRecordSettingDefaults(entity: String, units: Units): Map<String,
 /**
  * Suggested values for a form's text fields: the service form's Task offers the custom task names
  * synced from the app (Garage issue #75), labeled with their category, and its Shop / garage the
- * shops used on earlier service records (app discussion #131). Built-in task names stay the app's;
+ * shops used on earlier service records (app discussion #131). Other built-in task names stay the app's;
  * any other text is still accepted.
  */
 internal fun editSuggestions(sync: SyncStore, form: EditForm): Map<String, List<Pair<String, String>>> {
@@ -752,7 +752,9 @@ internal fun editSuggestions(sync: SyncStore, form: EditForm): Map<String, List<
     val tasks = CustomTasks.list(sync)
     val shops = shopNames(sync.live("maintenance_records"))
     return buildMap {
-        if (tasks.isNotEmpty()) put("taskName", tasks.map { it.name to "${it.name} (${CustomTasks.categoryLabel(it.category)})" })
+        // The one built-in task offered here: its exact name shows the form's pressure fields (app discussion #188).
+        val pressure = TirePressure.TASK_NAME to "${TirePressure.TASK_NAME} (${CustomTasks.categoryLabel("TIRES")})"
+        put("taskName", tasks.map { it.name to "${it.name} (${CustomTasks.categoryLabel(it.category)})" } + listOf(pressure).filter { tasks.none { t -> TirePressure.isTask(t.name) } })
         if (shops.isNotEmpty()) put("shop", shops.map { it to it })
     }
 }
