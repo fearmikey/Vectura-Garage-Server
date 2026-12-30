@@ -1,4 +1,19 @@
-# Vectura Garage Server
+<h1 align="center"><img src="docs/readme/header.svg" width="100%" alt="Vectura Garage Server"></h1>
+
+<p align="center">
+  <a href="https://github.com/fearmikey/Vectura-Garage-Server/releases/latest"><img src="https://img.shields.io/github/v/release/fearmikey/Vectura-Garage-Server?style=flat-square&color=3D5AFE&labelColor=0D1024&label=release" alt="Latest release"></a>
+  <a href="https://github.com/fearmikey/Vectura-Garage-Server/pkgs/container/garage-server"><img src="https://img.shields.io/badge/image-amd64%20|%20arm64-16A9D3?style=flat-square&labelColor=0D1024" alt="image amd64 | arm64"></a>
+  <img src="https://img.shields.io/badge/hosted%20by-you-A43DF5?style=flat-square&labelColor=0D1024" alt="hosted by you">
+</p>
+
+<p align="center">
+  <a href="#how-it-fits-together">How it fits together</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#security">Security</a>
+</p>
 
 A self-hosted **web dashboard and sync server** for the [Vectura Garage](https://github.com/fearmikey/Vectura-Garage)
 Android app. Run it on your own homelab, NAS or Raspberry Pi with Docker and see your vehicles,
@@ -14,6 +29,30 @@ everything in the browser too.
 > [fearmikey/Vectura-Garage](https://github.com/fearmikey/Vectura-Garage).
 
 > **Status: proof of concept (0.1.0-poc).** Expect rough edges. Back up your data in the app as usual.
+
+<p align="center"><img src="packaging/truenas/assets/screenshot1-dashboard.png" width="85%" alt="Dashboard with vehicles and upcoming service"></p>
+
+<p align="center">
+  <img src="packaging/truenas/assets/screenshot2-vehicle.png" width="42%" alt="Vehicle page">
+  <img src="packaging/truenas/assets/screenshot3-schedule.png" width="42%" alt="Maintenance schedule">
+</p>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## How it fits together
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#DDE1FF", "primaryTextColor": "#00105C", "primaryBorderColor": "#3D5AFE", "lineColor": "#6F83FF", "edgeLabelBackground": "#DDE1FF"}}}%%
+flowchart LR
+    app["📱 Vectura Garage app"]
+    server["🗄️ Your server"]
+    web["🖥️ Any browser"]
+    app -- "backups (WebDAV, folder or upload)" --> server
+    app <-- "two-way sync (optional)" --> server
+    server <-- "dashboard" --> web
+```
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Features
 
@@ -94,6 +133,8 @@ everything in the browser too.
 - Works on phones; light and dark mode follow the system unless you pick one; can be added to the
   Home Screen.
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## How data gets in
 
 Any of these, and you can use several:
@@ -106,6 +147,8 @@ Any of these, and you can use several:
    Nextcloud or Syncthing folder) at `/import`. New backups are picked up within a minute.
 3. **Manual upload.** Export a backup in the app and upload the ZIP on the **Backups & settings**
    page, with a progress bar.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Install
 
@@ -221,6 +264,8 @@ It listens on port 8080 (changeable under **Network**) with its own login, not i
 sidebar, and its data is part of Home Assistant backups. Each add-on version runs the server release
 with the same number. Details: [`packaging/homeassistant/garage-server/DOCS.md`](packaging/homeassistant/garage-server/DOCS.md).
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -332,6 +377,8 @@ audit log.
 `garage-server sso-only off` the same way (password sign-in works again), or use a reset link: with
 SSO only on it signs you in right away.
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## Notifications
 
 **Settings › Notifications** sends a message when a custom service interval is due soon or overdue
@@ -404,6 +451,8 @@ uuid when there is one). Redirects are not followed; answer with any 2xx status.
 Vectura Garage Server reads the Vectura Garage database inside the backup. It supports Vectura Garage database versions
 30 and newer. Backups from a newer app than the server knows still open, with a notice to update
 the server image.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Development
 
