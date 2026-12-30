@@ -79,6 +79,8 @@ data class EditForm(
             val stored = old?.get(f.column)?.takeIf { it !is JsonNull }
             if (f.kind == FieldKind.BOOL) {
                 val on = p[f.column] == "on"
+                // A vehicle from an app without the second tank (before v52), left off, keeps not having the field.
+                if (f.column == Tanks.HAS_SECOND && old != null && stored == null && !on) continue
                 // An unchanged checkbox keeps the stored value as the app wrote it (0/1 stays 0/1).
                 out[f.column] = if (stored != null && truthy(stored) == on) stored else JsonPrimitive(on)
                 continue
@@ -155,7 +157,7 @@ data class EditForm(
                 FieldKind.SELECT -> {
                     val current = (old?.get(f.column) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
                     if (f.options.none { it.first == raw } && raw != current) return fail("${f.label}: pick one of the choices.")
-                    JsonPrimitive(raw)
+                    if (f.column == Tanks.COLUMN) JsonPrimitive(raw.toInt()) else JsonPrimitive(raw)
                 }
                 FieldKind.INT -> JsonPrimitive(raw.replace(",", "").toLongOrNull() ?: return fail("${f.label}: enter a whole number."))
                 FieldKind.NUMBER, FieldKind.MONEY -> JsonPrimitive(number() ?: return fail("${f.label}: enter a number."))
@@ -378,6 +380,7 @@ internal fun fuelGradeLabel(stored: String): String {
     return FUEL_GRADE_PRESETS.firstOrNull { (name, label) -> name.equals(v, ignoreCase = true) || label.equals(v, ignoreCase = true) }?.second ?: v
 }
 
+private val TANK_FUELS = listOf("" to "Not set") + Tanks.FUELS
 private val CHARGER_SPEEDS = listOf("LEVEL_2" to "Level 2 (240V)", "LEVEL_1" to "Level 1 (120V)", "DC_FAST" to "DC Fast Charging")
 private val CHARGER_VENDOR_TYPES = listOf("HOME" to "Home", "PUBLIC" to "Public")
 private val TRIP_CATEGORIES = listOf("BUSINESS" to "Business", "PERSONAL" to "Personal", "COMMUTE" to "Commute", "MEDICAL" to "Medical", "CHARITY" to "Charity", "OTHER" to "Other")
@@ -411,6 +414,9 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             EditField("year", "Year", FieldKind.INT), text("make", "Make", required = true), text("model", "Model", required = true), text("trim", "Trim"),
             text("vin", "VIN"), dist("initialMileage", "Odometer when added"), EditField("vehicleType", "Type", FieldKind.SELECT, options = VEHICLE_TYPES, default = "CAR"),
             EditField("drivetrain", "Drivetrain", FieldKind.SELECT, options = DRIVETRAINS, default = "UNKNOWN"), bool("purchasedNew", "Bought new"),
+            EditField(Tanks.HAS_SECOND, "This vehicle has a second fuel tank", FieldKind.BOOL, section = "Second fuel tank"),
+            EditField(Tanks.FUEL_1, "Fuel in the main tank", FieldKind.SELECT, options = TANK_FUELS, default = ""),
+            EditField(Tanks.FUEL_2, "Fuel in the second tank", FieldKind.SELECT, options = TANK_FUELS, default = "", hint = "For cars that run on two fuels, such as gasoline and LPG. Each tank gets its own fuel economy."),
             file("imageUri", "Photo", section = "Photos"), file("imageUri2", "Second photo"), file("imageUri3", "Third photo"),
         ),
         addLabel = "Add vehicle",

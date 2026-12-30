@@ -70,7 +70,7 @@ flowchart LR
   stay hidden, and empty ones are left out.
 - **Service history** grouped by year, searchable, filterable by category, with every
   attached receipt, photo and PDF.
-- **Fuel log** with economy per fill-up (partial fills handled) and a trend chart drawn like the
+- **Fuel log** with economy per fill-up (partial fills handled; per tank for cars with two fuels) and a trend chart drawn like the
   Vectura Garage app's: economy, cost per distance or price per volume over the last 10 fill-ups, 6 months,
   1 year or everything; evenly spaced points, a smooth line with a 3-fill average, and a tooltip
   on hover, tap or arrow keys. Unusual values such as a missed fill-up are marked and left out of

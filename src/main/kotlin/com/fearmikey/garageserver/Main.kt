@@ -389,7 +389,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                 val canAssign = g.canAssign(call.web.instance, v)
                 call.respondHtml {
                     ImageLinks.rendering(d.imagesDir) {
-                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300), owner = g.role == Role.OWNER, assigned = assigned, canAssign = canAssign)
+                        vehiclePage(s, snap, d, v, units, q["tab"] ?: "overview", q["q"].orEmpty().take(100), q["cat"].orEmpty().take(60), edit, q["msg"]?.take(200), TrendQuery.of(q["range"], q["metric"], q["tank"]), recalls, CostRange.of(q["range"]), q["warn"]?.take(300), owner = g.role == Role.OWNER, assigned = assigned, canAssign = canAssign)
                     }
                 }
             }
@@ -465,8 +465,9 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
                     )
                     "fuel" -> csv(
                         // odometer_source: MANUAL (typed) or GPS_ESTIMATE (Garage v49); odometer_miles stays a plain number.
-                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade", "odometer_source", "currency"),
-                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), CsvExport.amount(r.gallons, 3), CsvExport.money(r.totalCost), CsvExport.yesNo(r.fullTank), r.grade.orEmpty(), if (r.odometerEstimated) FuelOdometer.GPS_ESTIMATE else FuelOdometer.MANUAL, cur) } },
+                        // tank: the tank's fuel or position, only for vehicles with a second tank (Garage v52).
+                        listOf("vehicle", "date", "odometer_miles", "us_gallons", "total_cost", "full_tank", "grade", "odometer_source", "tank", "currency"),
+                        vehicles.values.flatMap { v -> d.fuel(v.id).map { r -> listOf(v.name, iso(r.dateMs), CsvExport.odometer(r.miles), CsvExport.amount(r.gallons, 3), CsvExport.money(r.totalCost), CsvExport.yesNo(r.fullTank), r.grade.orEmpty(), if (r.odometerEstimated) FuelOdometer.GPS_ESTIMATE else FuelOdometer.MANUAL, if (v.hasSecondTank) Tanks.label(r.tank, v) else "", cur) } },
                     )
                     "charging" -> csv(
                         listOf("vehicle", "date", "odometer_miles", "kwh", "total_cost", "vendor", "currency"),

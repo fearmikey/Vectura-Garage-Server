@@ -206,7 +206,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop` and `batteryVoltageTable`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable` and `secondFuelTank`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -375,6 +375,22 @@ is treated as not set up. A charging session keeps only its start and end %, nev
   feature flag.
 - **A phone updating from v50 to v51** resets its cursor to 0 (not to "never synced") and pulls everything once: it may have
   passed a vehicle whose table it couldn't store.
+
+**Second fuel tank (additive, Dec 2026, feature `secondFuelTank`; Vectura Garage discussion #185).** Garage DB v52 adds
+`vehicles.hasSecondTank` (`INTEGER NOT NULL DEFAULT 0`), `vehicles.tank1Fuel` and `vehicles.tank2Fuel` (`TEXT NOT NULL DEFAULT ''`:
+`GASOLINE`, `DIESEL`, `LPG`, `CNG`, `E85`, or empty when not set; other text is shown as it is), and `fuel_records.tank`
+(`INTEGER NOT NULL DEFAULT 0`: 1 main, 2 second, 0 not recorded, which counts as the main tank).
+
+- **Economy** follows the app's `TankEconomy`: one full-to-full chain per tank, so partial and missed fill-ups only affect their own
+  tank. An odometer gap is judged on the fill-ups of both tanks and drops the segments across it. The two figures are never
+  averaged. Cost per mile is for both fuels: everything paid after the first stop over the miles since it, without gaps and
+  stretches that end at a missed fill-up. With `hasSecondTank` off, stored tanks are ignored and nothing changes.
+- **Accuracy:** nothing records which fuel was burned, so a tank's miles include those driven on the other one. The fuel tab says so.
+- **In the browser** the vehicle form has the switch and the fuels, and the fill-up form a tank choice while the switch is on. Turning
+  it off keeps the stored tanks. An unchanged save adds nothing to records that don't have the fields.
+- **Old app, new server:** a v51 phone pushes without the fields; absent fields are kept.
+- **New app, old server:** the store is schema-agnostic, so older servers store and serve the fields but show one mixed economy.
+- **A phone updating from v51 to v52** resets its cursor to 0 and pulls everything once, as from v50 to v51.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

@@ -428,7 +428,10 @@ fun HTML.loginPage(error: String?, notice: String? = null, sso: LoginSso = Login
 
 // ---------------------------------------------------------------- dashboard
 
-private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null)
+private data class Summary(val vehicle: Vehicle, val odometer: Double, val spent: Double, val economy: Double?, val dates: List<Expiration>, val lastService: ServiceRecord?, val trend: CardTrendState? = null, val schedule: VehicleSchedule? = null,
+    /** A vehicle with a second tank (Tanks.kt): average mpg per tank instead of [economy], and the tank [trend] shows. */
+    val tankAverages: List<Pair<Int, Double>> = emptyList(), val trendTank: Int? = null,
+)
 
 fun HTML.dashboardPage(
     s: UserSession, snap: Snapshot?, d: GarageData?, units: Units, editable: Boolean = false, msg: String? = null, phonePaired: Boolean = true, warn: String? = null,
@@ -457,8 +460,12 @@ fun HTML.dashboardPage(
     val summaries = d.vehicles().map { v ->
         val fuel = d.fuel(v.id)
         val service = d.service(v.id)
-        val econ = GarageData.typical(GarageData.economy(fuel)).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
-        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) CardTrend.forVehicle(GarageData.economy(fuel), fuel.size, d.charging(v.id), units, VehicleRules.isPureEv(v, d.rows("vehicle_specs", v.id).firstOrNull())) else null, VehicleSchedule.of(d, v, units))
+        val economy = Tanks.economy(v, fuel)
+        val econ = if (v.hasSecondTank) null else GarageData.typical(economy).map { it.mpg }.takeIf { it.isNotEmpty() }?.average()
+        // Two fuels have no common economy: the graph is about the tank filled last.
+        val trendTank = if (v.hasSecondTank) Tanks.lastUsed(fuel) else null
+        val trendEconomy = if (trendTank == null) economy else economy.filter { it.tank == trendTank }
+        Summary(v, d.odometer(v), Costs.spent(d, v, units.prefs, service, fuel, zone = units.zone), econ, d.expirations(v.id), service.maxByOrNull { it.dateMs }, if (units.prefs.showFuelTrend) CardTrend.forVehicle(trendEconomy, fuel.size, d.charging(v.id), units, VehicleRules.isPureEv(v, d.rows("vehicle_specs", v.id).firstOrNull())) else null, VehicleSchedule.of(d, v, units), if (v.hasSecondTank) Tanks.averages(economy) else emptyList(), trendTank)
     }.let { list ->
         // Settings › Dashboard › Default vehicle: listed first.
         val default = units.prefs.defaultVehicle
@@ -514,6 +521,7 @@ fun HTML.dashboardPage(
                             v.uuid?.let(assignees::get)?.let { span { attributes["title"] = "Assigned to"; icon("user", "icon sm"); span("sr-only") { +"Assigned to: " }; +it } }
                             span { icon("gauge", "icon sm"); span("sr-only") { +"Odometer: " }; +units.distance(sm.odometer) }
                             sm.economy?.let { span { attributes["title"] = "Average economy, all fill-ups"; icon("fuel", "icon sm"); span("sr-only") { +"Average economy, all fill-ups: " }; +units.economy(it) } }
+                            for ((tank, mpg) in sm.tankAverages) span { attributes["title"] = "Average economy, ${Tanks.label(tank, v)}"; icon("fuel", "icon sm"); span("sr-only") { +"Average economy: " }; +"${Tanks.label(tank, v)} ${units.economy(mpg)}" }
                             span {
                                 attributes["title"] = Costs.spentHint(units.prefs)
                                 icon("dollar", "icon sm"); span("sr-only") { +"Spent, all time: " }; +units.money(sm.spent)
@@ -523,7 +531,7 @@ fun HTML.dashboardPage(
                     }
                 }
                 // Settings › Dashboard › Fuel trend graph, like the app's vehicle cards (CardTrend.kt).
-                sm.trend?.let { div("vcard-trend") { cardTrend(v, it, units) } }
+                sm.trend?.let { div("vcard-trend") { cardTrend(v, it, units, sm.trendTank?.let { t -> Tanks.label(t, v) }) } }
             }
         }
     }
@@ -619,7 +627,7 @@ fun HTML.vehiclePage(
     val service = d.service(v.id)
     val fuel = d.fuel(v.id)
     val charging = d.charging(v.id)
-    val economy = GarageData.economy(fuel)
+    val economy = Tanks.economy(v, fuel)
     val dates = d.expirations(v.id)
     val odometer = d.odometer(v)
 
@@ -647,7 +655,8 @@ fun HTML.vehiclePage(
                     // The latest reading is a fill-up's GPS estimate (Garage v49): marked like on the fuel tab.
                     if (d.odometerEstimated(v)) { +FuelOdometer.reading(units, odometer, true); span("sr-only") { +" (${FuelOdometer.LABEL})" } } else +units.distance(odometer)
                 }
-                economy.takeIf { it.isNotEmpty() }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average (all fill-ups)" } }
+                if (v.hasSecondTank) for ((tank, mpg) in Tanks.averages(economy)) span("chip") { icon("fuel", "icon sm"); +"${Tanks.label(tank, v)}: ${units.economy(mpg)} average" }
+                economy.takeIf { it.isNotEmpty() && !v.hasSecondTank }?.let { span("chip") { icon("fuel", "icon sm"); +"${units.economy(GarageData.typical(it).map { e -> e.mpg }.average())} average (all fill-ups)" } }
                 if (v.vin.isNotBlank()) span("chip mono") { +"VIN ${v.vin}" }
             }
             // What needs attention, right under the name: overdue / due-soon service from the
@@ -728,7 +737,8 @@ fun HTML.vehiclePage(
                 tile("wrench", "Service, all time", units.money(service.sumOf { it.cost }))
                 if (fuel.isNotEmpty()) tile("fuel", "Fuel, all time", units.money(fuel.sumOf { it.totalCost }))
                 if (charging.isNotEmpty()) tile("bolt", "Charging, all time", units.money(charging.sumOf { it.totalCost }))
-                if (economy.isNotEmpty()) tile("trend", "Economy, all fill-ups", units.economy(GarageData.typical(economy).map { it.mpg }.average()))
+                if (v.hasSecondTank) for ((tank, mpg) in Tanks.averages(economy)) tile("trend", "${Tanks.label(tank, v)} economy", units.economy(mpg))
+                if (economy.isNotEmpty() && !v.hasSecondTank) tile("trend", "Economy, all fill-ups", units.economy(GarageData.typical(economy).map { it.mpg }.average()))
                 allTime.costPerMile?.let { tile("dollar", if (units.metric) "Cost per km, all time" else "Cost per mile, all time", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
             }
             allTime.distanceMiles?.takeIf { allTime.costPerMile != null }?.let {
@@ -754,12 +764,14 @@ fun HTML.vehiclePage(
                         }
                         if (dates.isEmpty()) emptyState("calendar", "No dates saved", "Registration, insurance and inspection dates from Vectura Garage show up here.", compact = true) else datesList(dates.take(4), units)
                     }
-                    if (economy.size >= 2) section("card") {
+                    val chartTank = if (v.hasSecondTank) Tanks.lastUsed(fuel) else null
+                    val charted = if (chartTank == null) economy else economy.filter { it.tank == chartTank }
+                    if (charted.size >= 2) section("card") {
                         div("card-head") {
-                            h2 { icon("trend"); +"Fuel economy" }
+                            h2 { icon("trend"); +listOfNotNull("Fuel economy", chartTank?.let { Tanks.label(it, v) }).joinToString(" · ") }
                             a(garageHref("/vehicles/${v.id}?tab=fuel"), classes = "more state") { +"Fuel log"; icon("chevron", "icon sm") }
                         }
-                        trendChart(Trend.fuel(TrendMetric.ECONOMY, TrendRange.DEFAULT, fuel, economy, units), units, TrendMetric.ECONOMY)
+                        trendChart(Trend.fuel(TrendMetric.ECONOMY, TrendRange.DEFAULT, fuel, charted, units), units, TrendMetric.ECONOMY)
                     }
                 }
             }
@@ -845,6 +857,25 @@ internal fun FlowContent.serviceTab(v: Vehicle, all: List<ServiceRecord>, units:
     }
 }
 
+/** Best, average and worst per tank, what both fuels cost, and what the figures can't know (Tanks.kt). */
+private fun FlowContent.tankSummary(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units) {
+    for (tank in Tanks.ALL) {
+        val points = GarageData.typical(economy.filter { it.tank == tank })
+        if (points.isEmpty()) continue
+        h3 { +Tanks.label(tank, v) }
+        div("tiles") {
+            tile("trend", "Best", units.economy(points.maxOf { it.mpg }), "ok")
+            tile("gauge", "Average", units.economy(points.map { it.mpg }.average()))
+            tile("alert", "Worst", units.economy(points.minOf { it.mpg }), "bad")
+        }
+    }
+    if (economy.isNotEmpty()) p("muted small") { +Tanks.NOTE }
+    div("tiles") {
+        Tanks.costPerMile(fuel)?.let { tile("fuel", "Fuel cost, both tanks", units.money3(it / units.distanceValue(1.0)) + "/" + units.distanceUnit) }
+        tile("dollar", "Total", units.money(fuel.sumOf { it.totalCost }))
+    }
+}
+
 private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery, ed: EditCtx? = null, csrf: String? = null) {
     if (ed != null) div("tab-actions") { addButton(ed, "fuel_records") }
     if (fuel.isEmpty()) {
@@ -852,7 +883,8 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
         return
     }
     val usual = GarageData.typical(economy)
-    if (economy.isNotEmpty()) div("tiles") {
+    if (v.hasSecondTank) tankSummary(v, fuel, economy, units)
+    if (economy.isNotEmpty() && !v.hasSecondTank) div("tiles") {
         tile("trend", "Best", units.economy(usual.maxOf { it.mpg }), "ok")
         tile("gauge", "Average", units.economy(usual.map { it.mpg }.average()))
         tile("alert", "Worst", units.economy(usual.minOf { it.mpg }), "bad")
@@ -862,10 +894,11 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
     section("card") {
         div("card-head") { h2 { icon("fuel"); +"Fill-ups" } }
         val mpgById = economy.associateBy { it.recordId }
-        val unusual = GarageData.isUnusual(economy)
-        val likely = GarageData.likelyMissed(economy)
-        val unusualSet = economy.filterIndexed { i, _ -> unusual[i] }.toSet()
-        val likelySet = economy.filterIndexed { i, _ -> likely[i] }.toSet()
+        // Judged per tank. With two fuels a high figure usually means driving on the other one, so it
+        // is never called a missed fill-up there.
+        val unusualSet = (if (v.hasSecondTank) economy.groupBy { it.tank }.values else listOf(economy))
+            .flatMap { points -> GarageData.isUnusual(points).let { flags -> points.filterIndexed { i, _ -> flags[i] } } }.toSet()
+        val likelySet = if (v.hasSecondTank) emptySet() else GarageData.likelyMissed(economy).let { flags -> economy.filterIndexed { i, _ -> flags[i] } }.toSet()
         div("table-wrap") {
             table("data") {
                 thead { tr { th { +"Date" }; th(classes = "hide-sm") { +"Odometer" }; th { +"Amount" }; th(classes = "num") { +"Cost" }; th(classes = "num hide-sm") { +"Price" }; th(classes = "num") { +"Economy" }; if (ed != null) th(classes = "actions") { span("sr-only") { +"Actions" } } } }
@@ -883,7 +916,13 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                             +FuelOdometer.reading(units, r.miles, r.odometerEstimated)
                             if (r.odometerEstimated) div("muted small") { +FuelOdometer.LABEL }
                         }
-                        td { +units.volume(r.gallons); r.grade?.let { span("tag") { +fuelGradeLabel(it) } } }
+                        td {
+                            +units.volume(r.gallons)
+                            val tank = if (v.hasSecondTank) Tanks.label(r.tank, v) else null
+                            tank?.let { span("tag") { +it } }
+                            // A grade that only repeats the tank's name ("LPG") is left out.
+                            r.grade?.let { fuelGradeLabel(it) }?.takeUnless { it.equals(tank, ignoreCase = true) }?.let { span("tag") { +it } }
+                        }
                         td("num") { +units.money(r.totalCost) }
                         td("num muted hide-sm") { +units.pricePerVolume(r.totalCost, r.gallons) }
                         td("num") {
@@ -891,7 +930,7 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                                 if (pt in likelySet) {
                                     span("tag warn") { attributes["title"] = "Unusually high: a fill-up before this one was probably not logged. Left out of averages."; attributes["aria-label"] = "Unusually high, likely a missed fill-up, left out of averages"; +"?" }
                                 } else if (pt in unusualSet) {
-                                    span("tag warn") { attributes["title"] = "Unusual value, maybe a typo. Left out of averages."; attributes["aria-label"] = "Unusual value, left out of averages"; +"?" }
+                                    span("tag warn") { attributes["title"] = if (v.hasSecondTank) "Unusual value: a typo, or a long stretch on the other fuel. Left out of averages." else "Unusual value, maybe a typo. Left out of averages."; attributes["aria-label"] = "Unusual value, left out of averages"; +"?" }
                                 }
                                 strong { +units.economy(pt.mpg) }
                                 if (pt in likelySet && csrf != null) ed?.missed(r.id)?.let { action ->
@@ -945,9 +984,17 @@ private fun FlowContent.chargingTab(charging: List<ChargingRecord>, units: Units
  * The fuel tab's trend card, like the Vectura Garage app's: headline with the latest value and change,
  * metric and range selectors (plain links, so they work without JavaScript), chart, footer, legend.
  */
-private fun FlowContent.fuelTrendCard(v: Vehicle, fuel: List<FuelRecord>, economy: List<EconomyPoint>, units: Units, trend: TrendQuery) {
+private fun FlowContent.fuelTrendCard(v: Vehicle, allFuel: List<FuelRecord>, allEconomy: List<EconomyPoint>, units: Units, query: TrendQuery) {
+    // Two tanks are charted one at a time. One tank's cost per mile would leave out the other fuel, so
+    // that metric is only in the summary, for both together (as in the app).
+    val tank = if (v.hasSecondTank) query.tank ?: Tanks.lastUsed(allFuel) else null
+    val metrics = TrendMetric.entries.filter { tank == null || it != TrendMetric.COST_PER_DISTANCE }
+    val trend = if (query.metric in metrics) query else query.copy(metric = TrendMetric.ECONOMY)
+    val fuel = if (tank == null) allFuel else allFuel.filter { Tanks.of(it.tank) == tank }
+    val economy = if (tank == null) allEconomy else allEconomy.filter { it.tank == tank }
     val series = Trend.fuel(trend.metric, trend.range, fuel, economy, units)
-    fun href(metric: TrendMetric, range: TrendRange) = garageHref("/vehicles/${v.id}?tab=fuel&metric=${metric.param}&range=${range.param}#fuel-trend")
+    fun href(metric: TrendMetric, range: TrendRange, t: Int? = tank) =
+        garageHref("/vehicles/${v.id}?tab=fuel&metric=${metric.param}&range=${range.param}${t?.let { "&tank=$it" }.orEmpty()}#fuel-trend")
     section("card trend-card") {
         attributes["id"] = "fuel-trend"
         div("card-head trend-head") {
@@ -970,10 +1017,18 @@ private fun FlowContent.fuelTrendCard(v: Vehicle, fuel: List<FuelRecord>, econom
         }
         nav("trend-controls") {
             attributes["aria-label"] = "Chart options"
+            if (tank != null) div("seg") {
+                attributes["role"] = "group"
+                attributes["aria-label"] = "Tank"
+                for (t in Tanks.ALL) a(href(trend.metric, trend.range, t), classes = if (t == tank) "seg-btn state active" else "seg-btn state") {
+                    if (t == tank) attributes["aria-current"] = "true"
+                    +Tanks.label(t, v)
+                }
+            }
             div("seg") {
                 attributes["role"] = "group"
                 attributes["aria-label"] = "What to show"
-                for (m in TrendMetric.entries) a(href(m, trend.range), classes = if (m == trend.metric) "seg-btn state active" else "seg-btn state") {
+                for (m in metrics) a(href(m, trend.range), classes = if (m == trend.metric) "seg-btn state active" else "seg-btn state") {
                     if (m == trend.metric) attributes["aria-current"] = "true"
                     +m.label(units)
                 }

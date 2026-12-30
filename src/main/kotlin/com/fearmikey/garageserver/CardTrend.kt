@@ -262,7 +262,11 @@ object CardTrend {
  * Renders the card graph (a link to the vehicle's fuel or charging tab), or the too-few line.
  * Settings › Dashboard › Fuel trend graph turns it off.
  */
-internal fun FlowContent.cardTrend(v: Vehicle, state: CardTrendState, units: Units) {
+internal fun FlowContent.cardTrend(
+    v: Vehicle, state: CardTrendState, units: Units,
+    /** The tank the graph is about, on a vehicle with two (Tanks.kt). */
+    tankName: String? = null,
+) {
     when (state) {
         is CardTrendTooFew -> p("ct-empty") {
             icon(if (state.kind == CardTrendKind.CHARGING) "bolt" else "fuel", "icon sm")
@@ -272,7 +276,7 @@ internal fun FlowContent.cardTrend(v: Vehicle, state: CardTrendState, units: Uni
             val (lo, hi) = CardTrend.scale(state)
             div("ct-head") {
                 div("ct-now") {
-                    span("ct-title") { +state.kind.title }
+                    span("ct-title") { +listOfNotNull(state.kind.title, tankName?.takeIf { state.kind == CardTrendKind.FUEL }).joinToString(" · ") }
                     strong("ct-value") {
                         +CardTrend.num(state.latest)
                         span("ct-unit") { +" ${state.unit}" }

@@ -107,7 +107,7 @@ private fun Route.editRoutes(
         val q = call.request.queryParameters
         val target = resolveTarget(sync, form, call.parameters["uuid"].orEmpty(), q["vehicle"], null)
             ?: return@get call.respondText("Not found.", status = HttpStatusCode.NotFound)
-        call.respondHtml { editRecordPage(s, form, target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid), garageLicense = licenseFor(g.ctx.state, form)) }
+        call.respondHtml { editRecordPage(s, Tanks.form(form, sync, target.vehicleUuid, target.existing), target.existing, target.vehicleUuid, units(), backLink(sync, form, target, q["back"]), null, suggestions = editSuggestions(sync, form), vinDecode = decodeView(sync, form, target.existing?.uuid, null), supplies = suppliesFor(sync, form, target.vehicleUuid), garageLicense = licenseFor(g.ctx.state, form)) }
     }
 
     post("/sync/edit/{entity}/{uuid}") {
@@ -137,13 +137,14 @@ private fun Route.editRoutes(
         if (form.entity != "vehicles" && (target.vehicleUuid == null || sync.get("vehicles", target.vehicleUuid)?.deleted != false)) {
             return@post call.respondText("Vehicle not found.", status = HttpStatusCode.BadRequest)
         }
-        val parsed = form.parse(p, target.existing?.fields, u, uploads)
+        val shownForm = Tanks.form(form, sync, target.vehicleUuid, target.existing)
+        val parsed = shownForm.parse(p, target.existing?.fields, u, uploads)
         val back = backLink(sync, form, target, p["back"])
         // Supplies used (service records only, issue #46): quantities to take out of stock on save.
         val (supplyRequests, supplyError) = if (form.entity == SuppliesUsed.FORM_ENTITY) SuppliesUsed.requests(p) else emptyList<SuppliesUsed.Request>() to null
         val error = parsed.error ?: supplyError
         if (error != null || p.getAll("__upload_error") != null) {
-            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, form, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid), licenseFor(g.ctx.state, form)) }
+            return@post call.respondHtml(HttpStatusCode.BadRequest) { editRecordPage(s, shownForm, target.existing, target.vehicleUuid, u, back, error, p, editSuggestions(sync, form), decodeView(sync, form, target.existing?.uuid, p), suppliesFor(sync, form, target.vehicleUuid), licenseFor(g.ctx.state, form)) }
         }
         // An inspection record keeps its task name, so it stays in the inspection history (issue #53).
         var fields = keepInspectionTask(form.entity, target.existing, parsed.fields)

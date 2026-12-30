@@ -21,6 +21,10 @@ data class Vehicle(
     val uuid: String? = null,
     /** Drivetrain name (FWD, RWD, AWD, FOUR_WD, UNKNOWN), or null in old backups. */
     val drivetrain: String? = null,
+    /** A second fuel tank and the fuels of both (Garage v52+, Tanks.kt); fuels are "" when not set. */
+    val hasSecondTank: Boolean = false,
+    val tank1Fuel: String = "",
+    val tank2Fuel: String = "",
 ) {
     val name: String get() = listOfNotNull(year?.toString(), make, model, trim).filter { it.isNotBlank() }.joinToString(" ").ifBlank { vin.ifBlank { "Unnamed vehicle" } }
 }
@@ -61,6 +65,8 @@ data class FuelRecord(
     val notes: String = "",
     /** The odometer was estimated from GPS trips (fuel_records.odometerSource = GPS_ESTIMATE, Garage v49+); false = typed in. */
     val odometerEstimated: Boolean = false,
+    /** Which tank was filled (Garage v52+, Tanks.kt): 1 or 2, or 0 when not recorded (the main tank). */
+    val tank: Int = Tanks.UNSET,
 )
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.missedFuelUp (Garage v45). */
@@ -109,7 +115,10 @@ data class Expiration(
  * fuel and money that tank covered (partial fills in between included). [recordId] is the
  * full-tank fill-up the segment ends at.
  */
-data class EconomyPoint(val dateMs: Long, val mpg: Double, val miles: Double = 0.0, val gallons: Double = 0.0, val cost: Double = 0.0, val recordId: Long = 0)
+data class EconomyPoint(val dateMs: Long, val mpg: Double, val miles: Double = 0.0, val gallons: Double = 0.0, val cost: Double = 0.0, val recordId: Long = 0,
+    /** Odometer at the end of the segment, and its tank on a vehicle with two (Tanks.economy). */
+    val endMiles: Double = 0.0, val tank: Int = Tanks.MAIN,
+)
 
 /**
  * Read-only access to one Garage snapshot (`garage.db` as written by the app's backup).
@@ -169,6 +178,9 @@ class GarageData(private val dir: File) : AutoCloseable {
             themeColor = r.long("themeColor")?.toInt(),
             uuid = r.str("uuid")?.takeIf { it.isNotBlank() },
             drivetrain = r.str("drivetrain")?.takeIf { it.isNotBlank() },
+            hasSecondTank = r.bool(Tanks.HAS_SECOND) ?: false,
+            tank1Fuel = r.str(Tanks.FUEL_1).orEmpty(),
+            tank2Fuel = r.str(Tanks.FUEL_2).orEmpty(),
         )
     }
 
@@ -204,6 +216,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 missedFuelUp = r.bool("missedFuelUp") ?: false,
                 notes = r.str("notes")?.trim().orEmpty(),
                 odometerEstimated = FuelOdometer.isEstimate(r.str(FuelOdometer.COLUMN)),
+                tank = r.long(Tanks.COLUMN)?.toInt() ?: Tanks.UNSET,
             )
         }
 
@@ -395,7 +408,8 @@ class GarageData(private val dir: File) : AutoCloseable {
             return all.filterIndexed { i, e -> !isOdometerGap(e.miles, miles.filterIndexed { j, _ -> j != i }) }.sortedBy { it.dateMs }
         }
 
-        private fun segments(fuel: List<FuelRecord>): List<EconomyPoint> {
+        /** Full-to-full segments of one chain of fill-ups, before odometer gaps are taken out. */
+        internal fun segments(fuel: List<FuelRecord>): List<EconomyPoint> {
             val sorted = fuel.sortedWith(compareBy({ it.miles }, { it.dateMs }))
             val out = mutableListOf<EconomyPoint>()
             var lastFull: FuelRecord? = null
@@ -416,7 +430,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 costSince += r.totalCost
                 if (r.fullTank) {
                     val dist = r.miles - lastFull.miles
-                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince, dist, gallonsSince, costSince, r.id)
+                    if (dist > 0 && gallonsSince > 0) out += EconomyPoint(r.dateMs, dist / gallonsSince, dist, gallonsSince, costSince, r.id, r.miles)
                     lastFull = r
                     gallonsSince = 0.0
                     costSince = 0.0
