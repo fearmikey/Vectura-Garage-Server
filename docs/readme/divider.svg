@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 32" role="img" aria-label="Sync link">
+<title>Sync link</title>
+<defs>
+<clipPath id="card">
+<rect width="1200" height="32" rx="0"/>
+</clipPath>
+</defs>
+<g clip-path="url(#card)">
+<line x1="120.0" y1="16.0" x2="1080.0" y2="16.0" stroke="#6F83FF" stroke-width="2" stroke-dasharray="6 8"/>
+<rect x="560" y="6" width="20" height="20" rx="5" fill="#16A9D3" />
+<rect x="588" y="6" width="20" height="20" rx="5" fill="#3D5AFE" />
+<rect x="616" y="6" width="20" height="20" rx="5" fill="#A43DF5" />
+<circle cx="110.0" cy="16.0" r="7" fill="#3D5AFE" />
+<circle cx="1090.0" cy="16.0" r="7" fill="#3D5AFE" />
+</g>
+</svg>
