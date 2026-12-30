@@ -28,7 +28,7 @@ everything in the browser too.
 > [GitHub releases](https://github.com/fearmikey/Vectura-Garage/releases/latest). Source code:
 > [fearmikey/Vectura-Garage](https://github.com/fearmikey/Vectura-Garage).
 
-> **Status: proof of concept (0.1.0-poc).** Expect rough edges. Back up your data in the app as usual.
+> Keep backing up your data in the app as usual.
 
 <p align="center"><img src="packaging/truenas/assets/screenshot1-dashboard.png" width="85%" alt="Dashboard with vehicles and upcoming service"></p>
 
