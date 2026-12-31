@@ -8,12 +8,23 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
+- **Tire pressure check** (Garage DB v53, `maintenance_records.tirePressureFront` and `tirePressureRear`; `/info` feature `measuredTirePressure`;
+  Vectura Garage discussion #188). The schedule has a monthly "Tire Pressure Check" for every vehicle, as in the app. It never alerts
+  until it has been logged once, and it is hidden on a vehicle that has its own tire pressure interval. The service form has optional
+  front and rear pressures for it, with the pressures from Part numbers as targets. They show on the Service tab and in the service report PDF
+  in your units, and the service CSV has `tire_pressure_front` and `tire_pressure_rear` columns. Phones on an older app keep syncing and never
+  remove a reading. Bundles schema 53 (MAX_KNOWN 53).
 - **A second fuel tank** (Garage DB v52, `vehicles.hasSecondTank`, `tank1Fuel`, `tank2Fuel` and `fuel_records.tank`; `/info` feature
   `secondFuelTank`; Vectura Garage discussion #185). For a car that runs on two fuels, such as gasoline and LPG, turned on in the app
   or under Edit vehicle. The fuel tab, the vehicle page and the dashboard then show economy per tank instead of one mixed figure, the
   trend chart has a tank choice, and the fuel tab has the cost of both fuels per mile or km. The fill-up form has a tank choice, and the fuel
   log CSV a `tank` column. Nothing records which fuel you were driving on, so a tank's figures look better than they are when you
   use both between fill-ups; the page says so. Vehicles with one tank don't change. Bundles schema 52 (MAX_KNOWN 52).
+
+### Fixed
+
+- **No date alerts for tasks that were never logged**: with a reminder window as long as a task's interval, a task without any record counted as due
+  soon. It now shows "Never logged" and doesn't alert, as in the app.
 
 ## [1.7.0] - 2026-12-29
 

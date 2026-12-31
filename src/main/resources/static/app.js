@@ -62,7 +62,27 @@ document.addEventListener("DOMContentLoaded", () => {
   moveFlashToTarget();
   setupTimeZoneSuggestion();
   setupInspectionDone();
+  setupTirePressureFields();
 });
+
+/**
+ * Service form: the measured tire pressures show while the task is the tire pressure check, or when
+ * they hold a reading. Hidden fields are still sent. Without JavaScript they are always shown.
+ */
+function setupTirePressureFields() {
+  const front = document.querySelector("input[name=tirePressureFront]");
+  const rear = document.querySelector("input[name=tirePressureRear]");
+  const task = document.querySelector("input[name=taskName]");
+  if (!front || !rear || !task) return;
+  const group = front.closest("fieldset");
+  const update = () => {
+    const isCheck = task.value.trim().replace(/\s+/g, " ").toLowerCase() === "tire pressure check";
+    group.hidden = !isCheck && !front.value.trim() && !rear.value.trim();
+  };
+  task.addEventListener("input", update);
+  task.addEventListener("change", update);
+  update();
+}
 
 /**
  * "Inspection done" page: keep the shown next due date in step with the inspection date and the

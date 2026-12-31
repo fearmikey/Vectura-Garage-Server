@@ -139,6 +139,8 @@ object MaintenanceScheduleRules {
         MaintenanceRule("Power steering fluid", "FLUIDS", 50_000.0, 60, excludePureEv = true, vehicleTypes = CAR_ONLY),
         MaintenanceRule("Tire Replacement", "TIRES", 50_000.0, 48, isDeferrable = true),
         MaintenanceRule("Rotation and Balance", "TIRES", 6_000.0, 6, vehicleTypes = CAR_ONLY),
+        // Time only: tires lose air whether or not the vehicle is driven (app discussion #188).
+        MaintenanceRule(TirePressure.TASK_NAME, "TIRES", intervalMonths = 1),
         MaintenanceRule("Brake fluid flush", "FLUIDS", 30_000.0, 24),
         MaintenanceRule("Cabin air filter replacement", "FILTERS", 15_000.0, 12, isDeferrable = true, vehicleTypes = CAR_ONLY),
         MaintenanceRule("Engine air filter replacement", "FILTERS", 15_000.0, 12, isDeferrable = true, excludePureEv = true),
@@ -219,7 +221,11 @@ object MaintenanceScheduleEngine {
         upcomingWindowDays: Int = DEFAULT_UPCOMING_WINDOW_DAYS,
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<MaintenanceSuggestion> {
-        val builtInMatching = MaintenanceScheduleRules.rules.filter { it.matches(vehicle, isPureEv) }
+        // The user's own tire pressure rule (a preset's, say) replaces the built-in check (app discussion #188).
+        val hasOwnPressureRule = customRules.any { TirePressure.isCoveredBy(it.taskName) }
+        val builtInMatching = MaintenanceScheduleRules.rules.filter {
+            it.matches(vehicle, isPureEv) && !(hasOwnPressureRule && TirePressure.isTask(it.taskName))
+        }
         val ignoredLower = ignoredTaskNames.map { it.lowercase() }.toSet()
         val applicableRules = (builtInMatching + customRules)
             .mostSpecificPerTask()
@@ -315,6 +321,8 @@ object MaintenanceScheduleEngine {
             else -> addMonths(last.date, months, zone)
         }
         val status = when {
+            // Never logged: nothing to be due from. Without this a monthly task would alert under a 30-day window.
+            last == null -> ScheduleStatus.OK
             now >= next -> ScheduleStatus.OVERDUE
             next - now <= TimeUnit.DAYS.toMillis(windowDays.toLong()) -> ScheduleStatus.UPCOMING
             else -> ScheduleStatus.OK
@@ -346,6 +354,9 @@ object MaintenanceScheduleEngine {
         val desc = description.trim().lowercase()
         val task = taskName.trim().lowercase()
         if (desc.isEmpty()) return false
+        // Checked before the name match below, where a plain "tire" is part of "tire pressure check".
+        if (TirePressure.isTask(task) && !desc.contains("pressure")) return false
+        if (task.contains("tire replacement") && TirePressure.isPressureOnly(desc)) return false
         if (desc.contains(task) || task.contains(desc)) return true
         val required = requiredKeywords(task)
         if (required.isNotEmpty()) return required.all { desc.contains(it) }
@@ -368,6 +379,7 @@ object MaintenanceScheduleEngine {
         t.contains("rotation and balance") -> listOf("rotat", "balanc")
         t.contains("rotation") -> listOf("rotat")
         t.contains("tire replacement") -> listOf("tire")
+        TirePressure.isTask(t) -> listOf("pressure")
         t.contains("rust") -> listOf("rust")
         t.contains("paint") -> listOf("paint")
         t.contains("sprocket") -> listOf("sprocket")

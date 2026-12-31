@@ -409,6 +409,7 @@ class SyncTest {
         FieldKind.DATE -> "2026-12-01"
         FieldKind.SELECT -> f.options.first { it.first.isNotEmpty() }.first
         FieldKind.BOOL -> "on"
+        FieldKind.PRESSURE -> "35"
         FieldKind.LABEL_VALUES -> "Color: Blue\nTow hitch: Class III"
         FieldKind.FILE, FieldKind.ATTACHMENTS -> null
     }

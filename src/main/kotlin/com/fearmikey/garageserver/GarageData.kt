@@ -48,6 +48,9 @@ data class ServiceRecord(
     val attachments: List<Attachment>,
     /** The shop or garage that did the work (maintenance_records.shop, Garage v50+, discussion #131); "" when unset or older. */
     val shop: String = "",
+    /** Pressures measured in a tire pressure check, as text with their unit (Garage v53+, TirePressure.kt); "" when not measured. */
+    val tirePressureFront: String = "",
+    val tirePressureRear: String = "",
 )
 
 data class FuelRecord(
@@ -199,6 +202,8 @@ class GarageData(private val dir: File) : AutoCloseable {
                 cost = r.dbl("cost") ?: 0.0,
                 attachments = parseAttachments(r.str("attachments"), r.str("receiptUri")),
                 shop = r.str("shop")?.trim().orEmpty(),
+                tirePressureFront = r.str(TirePressure.FRONT)?.trim().orEmpty(),
+                tirePressureRear = r.str(TirePressure.REAR)?.trim().orEmpty(),
             )
         }
 

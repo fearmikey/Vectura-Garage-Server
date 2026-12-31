@@ -333,7 +333,7 @@ object ServiceReport {
             y += 24f
         } else {
             data.service.sortedByDescending { it.dateMs }.forEachIndexed { i, r ->
-                val lines = PdfWriter.wrap(recordText(r, data.notes[r.id]?.let(::plainNotes)), 260f, 8.5f)
+                val lines = PdfWriter.wrap(recordText(r, data.notes[r.id]?.let(::plainNotes), units.liters), 260f, 8.5f)
                 val rowHeight = maxOf(18f, lines.size * LINE + 6f)
                 if (y + rowHeight > BOTTOM) {
                     newPage()
@@ -384,8 +384,8 @@ object ServiceReport {
             else "No recall campaigns saved in Vectura Garage for $ymm. Not verified with NHTSA by this server."
     }
 
-    /** The app's recordText: task and description, the attachment count and shop, then the notes on their own line. */
-    internal fun recordText(r: ServiceRecord, notes: String?): String {
+    /** The app's recordText: task and description, the attachment count, shop and measured tire pressures, then the notes on their own line. */
+    internal fun recordText(r: ServiceRecord, notes: String?, liters: Boolean): String {
         val text = when {
             r.task.isNotBlank() && r.description.isNotBlank() && r.task != r.description -> "${r.task}: ${r.description}"
             r.description.isNotBlank() -> r.description
@@ -395,7 +395,9 @@ object ServiceReport {
         val withAttachments = if (n == 0) text else "$text · ${plural(n, "attachment", "attachments")}"
         // The shop (Garage v50, app discussion #131) after the attachment count, as in the app's report.
         val withShop = if (r.shop.isBlank()) withAttachments else "$withAttachments · Shop: ${r.shop}"
-        return if (notes.isNullOrEmpty()) withShop else "$withShop\n$notes"
+        // Pressures measured in a tire pressure check (Garage v53, app discussion #188).
+        val withPressures = TirePressure.summary(r, liters)?.let { "$withShop · $it" } ?: withShop
+        return if (notes.isNullOrEmpty()) withPressures else "$withPressures\n$notes"
     }
 
     private fun plural(n: Int, one: String, other: String) = "$n ${if (n == 1) one else other}"

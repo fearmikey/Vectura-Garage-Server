@@ -67,6 +67,23 @@ internal object PartsUnits {
         }
     }
 
+    fun tirePressureUnit(liters: Boolean): String = if (liters) "bar" else "PSI"
+
+    /** Stored pressure text as a bare number in the display unit, for an edit field; other text as it is (app tirePressureForInput). */
+    fun tirePressureForInput(stored: String?, liters: Boolean): String {
+        if (stored.isNullOrBlank()) return ""
+        if (stored.contains("N/A", ignoreCase = true)) return stored
+        val n = num(stored) ?: return stored
+        val psi = if (stored.contains("bar", ignoreCase = true)) n / 0.0689476 else if (stored.contains("kPa", ignoreCase = true)) n * 0.1450377 else n
+        return if (liters) f("%.1f", psi * 0.0689476) else psi.roundToInt().toString()
+    }
+
+    /** Typed text as stored: a bare number gets the display unit, text with its own unit stays (app tirePressureFromInput). */
+    fun tirePressureFromInput(input: String, liters: Boolean): String {
+        val t = input.trim()
+        return if (t.isEmpty() || t.any(Char::isLetter)) t else "$t ${tirePressureUnit(liters)}"
+    }
+
     fun formatWiperSize(sizeStr: String?, liters: Boolean): String? {
         if (sizeStr.isNullOrBlank()) return null
         if (sizeStr.contains("N/A", ignoreCase = true)) return sizeStr

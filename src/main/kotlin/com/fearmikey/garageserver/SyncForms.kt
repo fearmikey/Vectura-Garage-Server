@@ -22,7 +22,7 @@ import java.util.Locale
  * back into wire fields (miles, US gallons, epoch ms, enum names) and fills computed columns.
  */
 
-enum class FieldKind { TEXT, LONGTEXT, INT, NUMBER, DISTANCE, VOLUME, MONEY, DATE, BOOL, SELECT, FILE, ATTACHMENTS, LABEL_VALUES }
+enum class FieldKind { TEXT, LONGTEXT, INT, NUMBER, DISTANCE, VOLUME, MONEY, DATE, BOOL, SELECT, FILE, ATTACHMENTS, LABEL_VALUES, PRESSURE }
 
 data class EditField(
     val column: String,
@@ -138,14 +138,14 @@ data class EditForm(
             if (old != null && f.column !in old && f.default != null && raw == f.default && columnDefault(entity, f.column) == f.default) continue
             // Likewise a text column an older app didn't send (a v49 service record's shop), left blank, when its
             // own default is '': the record keeps not having it instead of gaining an empty value.
-            if (old != null && f.column !in old && f.default == null && raw.isEmpty() && (f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT) &&
+            if (old != null && f.column !in old && f.default == null && raw.isEmpty() && (f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.PRESSURE) &&
                 columnDefault(entity, f.column) == ""
             ) continue
             if (raw.isEmpty()) {
                 if (f.required) return fail("${f.label} is required.")
                 out[f.column] = when {
                     f.column !in notNull -> JsonNull
-                    f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT -> JsonPrimitive(f.default ?: "")
+                    f.kind == FieldKind.TEXT || f.kind == FieldKind.LONGTEXT || f.kind == FieldKind.SELECT || f.kind == FieldKind.PRESSURE -> JsonPrimitive(f.default ?: "")
                     else -> JsonPrimitive(0)
                 }
                 continue
@@ -153,6 +153,7 @@ data class EditForm(
             fun number(): Double? = raw.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
             out[f.column] = when (f.kind) {
                 FieldKind.TEXT -> JsonPrimitive(raw.take(500))
+                FieldKind.PRESSURE -> JsonPrimitive(PartsUnits.tirePressureFromInput(raw.take(40), units.liters))
                 FieldKind.LONGTEXT -> JsonPrimitive(raw.replace("\r\n", "\n").take(20_000))
                 FieldKind.SELECT -> {
                     val current = (old?.get(f.column) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
@@ -325,6 +326,7 @@ internal fun unitSuffix(f: EditField, units: Units): String = when (f.kind) {
     FieldKind.DISTANCE -> if (units.metric) " (km)" else " (mi)"
     FieldKind.VOLUME -> if (units.liters) " (L)" else " (US gal)"
     FieldKind.MONEY -> " (${units.currency})"
+    FieldKind.PRESSURE -> " (${PartsUnits.tirePressureUnit(units.liters)})"
     else -> ""
 }
 
@@ -343,6 +345,7 @@ internal fun displayValue(f: EditField, v: JsonElement?, units: Units): String {
         FieldKind.VOLUME -> p.doubleOrNull?.let { trimNum(if (units.liters) it * Units.L_PER_GAL else it, 3) }.orEmpty()
         FieldKind.MONEY -> p.doubleOrNull?.let { trimNum(it, 2) }.orEmpty()
         FieldKind.NUMBER -> p.doubleOrNull?.let { trimNum(it, 3) }.orEmpty()
+        FieldKind.PRESSURE -> PartsUnits.tirePressureForInput(p.content, units.liters)
         else -> p.content
     }
 }
@@ -429,6 +432,9 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             select("category", "Category", MAINTENANCE_CATEGORIES), text("taskName", "Task", hint = "e.g. Oil change; matches your schedule intervals"),
             money("cost", "Cost", required = true), text("shop", "Shop / garage", hint = "Who did the work; leave blank for your own work"),
             long("description", "Description"),
+            // Optional; app.js hides them while another task is typed and both are empty.
+            EditField(TirePressure.FRONT, "Front tires", FieldKind.PRESSURE, section = "Measured tire pressure"),
+            EditField(TirePressure.REAR, "Rear tires", FieldKind.PRESSURE),
             EditField("attachments", "Receipts and photos", FieldKind.ATTACHMENTS, section = "Attachments"),
             bool("isDeferred", "Deferred (do it later)"), EditField("deferredMiles", "Deferred by", FieldKind.DISTANCE), EditField("deferredMonths", "Deferred by (months)", FieldKind.INT),
         ),
