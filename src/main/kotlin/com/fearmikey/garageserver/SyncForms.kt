@@ -312,7 +312,7 @@ internal fun columnDefault(entity: String, column: String): String? =
 /** Values for every NOT NULL column of a new record (the phone inserts the row as-is). */
 internal fun newRecordDefaults(entity: String): Map<String, JsonElement> {
     val table = SyncMaterializer.loadSchema(SyncMaterializer.BUNDLED_SCHEMAS.max())?.tables?.firstOrNull { it.name == entity } ?: return emptyMap()
-    return table.columns.filter { it.name !in setOf("id", "vehicleId", "uuid", "updatedAt") && it.notNull }.associate { c ->
+    return table.columns.filter { it.name !in setOf("id", "vehicleId", "uuid", "updatedAt", "garageId") && it.notNull }.associate { c ->
         val d = c.default?.trim('\'')
         c.name to when {
             d != null && c.affinity == "TEXT" -> JsonPrimitive(d)

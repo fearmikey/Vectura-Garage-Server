@@ -74,7 +74,7 @@ internal object BackupDownload {
 
     /**
      * Adds what the app's Room database has but a sync-built snapshot lacks: tables the server
-     * leaves out (`lubelogger_pending_deletes`), their indices, and `room_master_table` with the
+     * leaves out (`lubelogger_pending_deletes`, `sync_garages`), their indices, and `room_master_table` with the
      * schema's identity hash, all from the bundled `schema/<user_version>.json`. Without the
      * missing table the app's schema check fails after a restore and it crashes on every start.
      * A backup the app made already has all of it, and a version without a bundled schema is left

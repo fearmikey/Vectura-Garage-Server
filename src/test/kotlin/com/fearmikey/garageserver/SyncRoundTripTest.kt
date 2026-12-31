@@ -64,7 +64,7 @@ class SyncRoundTripTest {
     private val schemaVersion = SyncMaterializer.BUNDLED_SCHEMAS.max()
     private val schema = SyncMaterializer.loadSchema(schemaVersion)!!
     private val fileColumn = Regex("(imageUri\\d?|.*ImageUri\\d?|receiptUri)")
-    private val local = setOf("id", "vehicleId", "uuid", "updatedAt")
+    private val local = setOf("id", "vehicleId", "uuid", "updatedAt", "garageId")
     private val vehicle = "rt-vehicle-0001"
 
     /** Tables that are synced but edited somewhere other than EDIT_FORMS, and where. */
@@ -121,9 +121,9 @@ class SyncRoundTripTest {
         val appPw = store.createAppPassword("Phone")
 
         val sent = records()
-        // Every table of the newest schema is synced (only the device-local LubeLogger queue isn't) and
+        // Every table of the newest schema is synced (only the phone's own LubeLogger queue and household list aren't) and
         // has a browser form, or is listed with where it is edited instead.
-        assertTrue("lubelogger_pending_deletes" !in sent)
+        assertTrue("lubelogger_pending_deletes" !in sent && "sync_garages" !in sent)
         for (t in sent.keys) assertTrue(t in EDIT_FORMS || t in noEditForm, "$t has no edit form and no reason")
         val files = sent.values.flatMap { (_, f) -> SyncStore.referencedFiles(f) }.toSet()
         // Every file column of the schema is one the server counts as a file (retention, downloads).
@@ -192,7 +192,7 @@ class SyncRoundTripTest {
                         for (col in t.columns) {
                             val where = "snapshot ${t.name}.${col.name}"
                             when (col.name) {
-                                "id", "uuid", "updatedAt" -> {}
+                                "id", "uuid", "updatedAt", "garageId" -> {}
                                 "vehicleId" -> assertEquals(vehicleId, rs.getLong(col.name), where)
                                 else -> {
                                     val v = f[col.name]!!.jsonPrimitive

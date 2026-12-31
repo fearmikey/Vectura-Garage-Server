@@ -156,14 +156,17 @@ class SyncMaterializer(private val paths: GaragePaths, private val store: Store,
     companion object {
         const val SOURCE = "Sync"
         const val LIVE_SETTING = "sync_live"
-        val BUNDLED_SCHEMAS = listOf(38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54)
+        val BUNDLED_SCHEMAS = listOf(38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55)
+
+        /** Tables of the phone's own bookkeeping: never synced, so not in a sync-built snapshot. A backup download adds them empty. */
+        private val LOCAL_TABLES = setOf("lubelogger_pending_deletes", "sync_garages")
 
         /** Reads a Room schema export bundled from `schema/<v>.json`; vehicles come first. */
         fun loadSchema(version: Int): Schema? {
             val text = SyncMaterializer::class.java.getResourceAsStream("/schema/$version.json")?.use { it.readBytes().decodeToString() } ?: return null
             val db = SyncStore.json.parseToJsonElement(text).jsonObject["database"]!!.jsonObject
             val entities = (db["entities"] as JsonArray).map { it.jsonObject }
-                .filter { it["tableName"]!!.jsonPrimitive.content != "lubelogger_pending_deletes" }
+                .filter { it["tableName"]!!.jsonPrimitive.content !in LOCAL_TABLES }
                 .sortedBy { if (it["tableName"]!!.jsonPrimitive.content == "vehicles") 0 else 1 }
             val statements = entities.flatMap { e ->
                 val name = e["tableName"]!!.jsonPrimitive.content
