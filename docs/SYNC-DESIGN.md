@@ -206,7 +206,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank` and `measuredTirePressure`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank`, `measuredTirePressure` and `fuelAttachments`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -407,6 +407,20 @@ is treated as not set up. A charging session keeps only its start and end %, nev
   stored but not shown until a phone is on v53.
 - **A phone updating from v52 to v53** resets its cursor to 0 and pulls everything once, as from v51 to v52.
 - Dedupe's service fingerprint leaves the pressures out, so v52 and v53 copies of a record still match on a first sync.
+
+**Receipts on fill-ups (additive, Dec 2026, feature `fuelAttachments`; Vectura Garage discussion #191).** Garage DB v54 adds
+`fuel_records.attachments` and `fuel_records.lubeLoggerFileLocations` (`TEXT NOT NULL DEFAULT '[]'`), with the format and meaning they have in
+`maintenance_records`: the attached files (`[{"filename", "name", "lubeLoggerLocation"}]`) and the LubeLogger files the app already mirrored.
+
+- **Files** travel like every other attachment. The file sweep, backups and moving or copying a vehicle look at `attachments` in any table.
+- **In the browser** the fuel tab shows the receipts and the fill-up form adds and removes them. An unchanged save adds nothing to records that
+  don't have the field.
+- **Old app, new server:** a v53 phone pushes without the fields; absent fields are kept.
+- **New app, old server:** the store is schema-agnostic, so older servers store and serve the fields and files but don't show them.
+- **Snapshot:** while the newest phone reports schema 53, the snapshot is built without the columns, so a receipt added in the browser is
+  stored but not shown until a phone is on v54.
+- **A phone updating from v53 to v54** resets its cursor to 0 and pulls everything once, as from v52 to v53.
+- Dedupe's fill-up fingerprint leaves the receipts out, so v53 and v54 copies of a record still match on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color
