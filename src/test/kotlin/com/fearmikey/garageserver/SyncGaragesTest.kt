@@ -174,6 +174,8 @@ class SyncGaragesTest {
 
         val info = fx.call("cleo", fx.all.getValue("cleo"), HttpMethod.Get, "/info", fx.h).json()
         assertEquals("viewer", info["role"]!!.jsonPrimitive.content)
+        assertEquals(fx.h, info["garageId"]!!.jsonPrimitive.long)
+        assertEquals(fx.private.getValue("cleo"), fx.call("cleo", fx.all.getValue("cleo"), HttpMethod.Get, "/info").json()["garageId"]!!.jsonPrimitive.long)
         assertEquals("all", info["scope"]!!.jsonPrimitive.content)
         assertTrue(GARAGES_FEATURE in info["features"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals("owner", fx.call("cleo", fx.all.getValue("cleo"), HttpMethod.Get, "/info").json()["role"]!!.jsonPrimitive.content)

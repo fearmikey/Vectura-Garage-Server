@@ -70,7 +70,8 @@ fun Route.syncApi(app: Application, limiter: RateLimiter) {
                     put("serverVersion", SERVER_VERSION)
                     put("knownSchema", SchemaSupport.MAX_KNOWN)
                     put("serverTime", System.currentTimeMillis())
-                    // The garage this answer is about: what this person may do there, and whether the app password reaches their others.
+                    // The garage this answer is about (a phone connected again with another app password sees it changed): what this person may do there, and whether the app password reaches their others.
+                    put("garageId", t.ctx.id)
                     put("role", t.role.wire)
                     put("scope", if (t.binding.allGarages) InstanceStore.SCOPE_ALL else InstanceStore.SCOPE_GARAGE)
                     put("empty", sync.isEmpty())

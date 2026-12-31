@@ -711,7 +711,8 @@ password is bound to: after the upgrade that's the private garage.
   exactly as before. A header naming a garage outside the user's memberships, a malformed one, or any header
   with a `scope = garage` password is 404. The membership is read on every request, so someone who is removed
   or leaves gets 404 on the next one.
-- `/info` reports the named garage's `empty` and `seq`, plus `role` (this person's role in it) and `scope`
+- `/info` reports the named garage's `empty` and `seq`, plus `garageId` (so a phone that is connected again with
+  another app password notices that its own garage changed), `role` (this person's role in it) and `scope`
   (`all` or `garage`: whether the app password reaches the other garages).
 - A **viewer** reads everything. Every write (`/push`, `PUT /settings`, `PUT /files/*`, `PUT /appearance`)
   answers **403** `{error: "read_only", message}` and changes nothing.

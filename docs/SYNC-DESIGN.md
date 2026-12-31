@@ -215,7 +215,7 @@ Clients check `features` before relying on any of them. Nothing was removed or c
 
 **Several garages on one phone (additive, Dec 2026, feature `garages`; issue #105).** With an app password for
 all garages, every endpoint takes `X-Garage-Id: <id>` and works on that garage; without the header it works
-on the bound garage as before. `GET /garages` lists them, and `/info` adds `role` and `scope`. A garage the person isn't
+on the bound garage as before. `GET /garages` lists them, and `/info` adds `garageId`, `role` and `scope`. A garage the person isn't
 in is 404, and a viewer's write is 403 `{error: "read_only"}`. Each garage has its own `seq`, so the client keeps
 one cursor per garage. See MULTI-USER-DESIGN.md section 15.3.
 
