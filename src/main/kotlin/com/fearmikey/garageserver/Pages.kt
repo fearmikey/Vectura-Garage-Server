@@ -1115,6 +1115,7 @@ fun HTML.statusPage(
     isError: Boolean = false,
     theme: ThemeService.Theme? = null,
     appPasswords: List<AppPassword> = emptyList(),
+    ownPrivateGarage: Boolean = false,
 ) = page("Backups", s, Nav.BACKUPS) {
     section("hero compact") { div("hero-text") { h1 { +"Backups" } } }
     message?.let { if (isError) errorBanner(it) else messageBanner(it) }
@@ -1155,7 +1156,7 @@ fun HTML.statusPage(
                         for (ap in appPasswords) li {
                             div("row-main") {
                                 strong { +ap.label }
-                                span("muted") { +("Created ${units.date(ap.createdMs)} · " + (ap.lastUsedMs?.let { "last used ${units.dateTime(it)}" } ?: "never used")) }
+                                span("muted") { +("Created ${units.date(ap.createdMs)} · " + (ap.lastUsedMs?.let { "last used ${units.dateTime(it)}" } ?: "never used") + if (ap.allGarages) " · all your garages" else "") }
                             }
                             form(action = garageHref("/app-passwords/${ap.id}/revoke"), method = FormMethod.post, classes = "inline") {
                                 hiddenInput(name = "csrf") { value = s.csrf }
@@ -1164,9 +1165,10 @@ fun HTML.statusPage(
                         }
                     }
                 }
-                form(action = garageHref("/app-passwords"), method = FormMethod.post, classes = "inline-form") {
+                form(action = garageHref("/app-passwords"), method = FormMethod.post, classes = if (ownPrivateGarage) "stack" else "inline-form") {
                     hiddenInput(name = "csrf") { value = s.csrf }
                     input(InputType.text, name = "label") { placeholder = "Device name, e.g. Pixel 9"; attributes["aria-label"] = "Device name for the new app password" }
+                    if (ownPrivateGarage) allGaragesChoice()
                     button(classes = "btn tonal") { icon("key", "icon sm"); +"Create" }
                 }
             }

@@ -8,6 +8,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
+- **One phone, several garages: server side** (#105, [design](docs/MULTI-USER-DESIGN.md#15-phase-2-household-vehicles-on-members-phones); `/info` feature `garages`).
+  An app password can now cover your private garage and every household you are in: tick "Also sync my household garages" under
+  Settings › Connect a phone or on your Backups page. It needs a version of Vectura Garage that can show several garages; older versions
+  keep syncing your private garage with it. App passwords you already have don't change. Household viewers can sync that household but
+  not change it. Removing a member, or disconnecting their phones, stops the household on their phones without touching their own garage.
 - **Tire pressure check** (Garage DB v53, `maintenance_records.tirePressureFront` and `tirePressureRear`; `/info` feature `measuredTirePressure`;
   Vectura Garage discussion #188). The schedule has a monthly "Tire Pressure Check" for every vehicle, as in the app. It never alerts
   until it has been logged once, and it is hidden on a vehicle that has its own tire pressure interval. The service form has optional

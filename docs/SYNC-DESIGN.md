@@ -199,6 +199,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 | `PUT /files/<name>` | upload bytes; header `X-Content-SHA256`; verified before it's stored |
 | `GET /files/<name>` | download (only names referenced by a live record) |
 | `GET /conflicts?limit=` | conflict log for the app's viewer |
+| `GET /garages` *(added Dec 2026, feature `garages`)* | `{garages:[{id, name, kind, role, main, syncLive, currency}]}`: the garages this app password can name in `X-Garage-Id` |
 | `POST /match` *(added Dec 2026, feature `match`)* | `{records:[{entity, uuid, fields}], vehicleMap?}` (≤ 5000) → `{matches:[{entity, uuid, serverUuid}]}`: which of the device's own rows already exist on the server under another uuid (section 8.1) |
 | `PUT /appearance` *(added Dec 2026, feature `appearance`)* | the app's `appearance.json` (≤ 64 KB, below) → `{stored}`; 400 when a scheme lacks an accent role |
 | `GET /settings` *(added Dec 2026, feature `settings`)* | `{settings: {<key>: {value, updatedAt}}}`: the shared settings the server has a value for (below) |
@@ -206,11 +207,17 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank` and `measuredTirePressure`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank`, `measuredTirePressure` and `garages`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
 Clients check `features` before relying on any of them. Nothing was removed or changed in meaning.
+
+**Several garages on one phone (additive, Dec 2026, feature `garages`; issue #105).** With an app password for
+all garages, every endpoint takes `X-Garage-Id: <id>` and works on that garage; without the header it works
+on the bound garage as before. `GET /garages` lists them, and `/info` adds `role` and `scope`. A garage the person isn't
+in is 404, and a viewer's write is 403 `{error: "read_only"}`. Each garage has its own `seq`, so the client keeps
+one cursor per garage. See MULTI-USER-DESIGN.md section 15.3.
 
 **Custom tasks (additive, Dec 2026, feature `customTasks`; Garage issue #75).** Garage DB v42 adds
 `custom_tasks` (`name`, `category` = MaintenanceCategory name, `createdAt`; no vehicle link): task

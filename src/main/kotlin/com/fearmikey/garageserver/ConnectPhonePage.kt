@@ -13,12 +13,14 @@ import kotlinx.html.FormMethod
 import kotlinx.html.HTML
 import kotlinx.html.a
 import kotlinx.html.button
+import kotlinx.html.checkBoxInput
 import kotlinx.html.code
 import kotlinx.html.div
 import kotlinx.html.form
 import kotlinx.html.h1
 import kotlinx.html.h2
 import kotlinx.html.hiddenInput
+import kotlinx.html.label
 import kotlinx.html.p
 import kotlinx.html.section
 import kotlinx.html.strong
@@ -44,9 +46,9 @@ object ConnectPhone {
     private val pending = ConcurrentHashMap<String, String>()
 
     /** Creates an app password for [userId]'s garage [garageId] and returns the key that shows it once. */
-    fun create(instance: InstanceStore, userId: Long, user: String, garageId: Long, label: String, via: String): String {
-        val plain = instance.createAppPassword(userId, garageId, label)
-        instance.audit("app_password_created", userId, user, garageId, "$label ($via)")
+    fun create(instance: InstanceStore, userId: Long, user: String, garageId: Long, label: String, via: String, allGarages: Boolean = false): String {
+        val plain = instance.createAppPassword(userId, garageId, label, allGarages = allGarages)
+        instance.audit("app_password_created", userId, user, garageId, "$label ($via${if (allGarages) ", all garages" else ""})")
         val key = Passwords.token(12)
         pending["$userId:$garageId:$key"] = plain
         return key
@@ -83,7 +85,7 @@ fun Route.connectPhonePages() {
             if (!call.checkCsrf(s, p["csrf"])) return@post
             val first = p["first"] == "1"
             val key = if (first) ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.SETUP_LABEL, "setup")
-            else ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.LABEL, "settings")
+            else ConnectPhone.create(call.web.instance, s.userId, s.user, g.ctx.id, ConnectPhone.LABEL, "settings", allGarages = p["scope"] == InstanceStore.SCOPE_ALL)
             call.respondRedirect(ConnectPhone.url(key, first = first))
         }
     }
@@ -100,8 +102,9 @@ fun HTML.connectPhonePage(s: UserSession, baseUrl: String, password: String?, me
             p("muted small") { +"The code works for one phone. Each time you create one, a new app password is made for it; you can revoke it any time under "; a(garageHref("/status#app-passwords")) { +"app passwords" }; +"." }
             p("muted small") { +"Server address in the code: "; code { +baseUrl } }
             loopbackWarning(baseUrl)
-            form(action = "/settings/connect", method = FormMethod.post, classes = "inline-form") {
+            form(action = "/settings/connect", method = FormMethod.post, classes = "stack") {
                 hiddenInput(name = "csrf") { value = s.csrf }
+                allGaragesChoice()
                 button(classes = "btn filled") { icon("phone", "icon sm"); +"Create QR code" }
             }
         } else {
@@ -109,6 +112,15 @@ fun HTML.connectPhonePage(s: UserSession, baseUrl: String, password: String?, me
             div("form-actions") { a("/settings/connect", classes = "btn tonal") { +"Done" } }
         }
     }
+}
+
+/** The explicit choice to make an app password for every garage (docs/MULTI-USER-DESIGN.md section 15); off unless ticked. */
+internal fun FlowContent.allGaragesChoice() {
+    label("check-field") {
+        checkBoxInput(name = "scope") { value = InstanceStore.SCOPE_ALL }
+        +" Also sync my household garages"
+    }
+    p("muted small") { +"For a version of Vectura Garage that can show several garages. The phone can then reach every household garage you are in, now or later, with the role you have there. Without it, the phone syncs only your private garage." }
 }
 
 /** The first page after setup: connect a phone now (Create QR code makes the app password), or skip. */
