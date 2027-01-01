@@ -89,7 +89,7 @@ Rules:
 
 `customSpecs` is a JSON list of `{"label", "value", "group"?, "subgroup"?}`. No schema change or `/info` feature:
 
-- **`group`** is a fixed, untranslated key (`engine`, `wheels`, `battery`, `electrical`, `weights`, `body`, `other`) or
+- **`group`** is a fixed, untranslated key (`engine`, `wheels`, `battery`, `electrical`, `weights`, `body`, `manufacturing`, `other`) or
   `custom:<name>` for a group the user made, so a group named "engine" is `custom:engine` and never the fixed one. Missing,
   blank or unknown: shown under "Other specs" (the app first tries the group of a preset with that label). Unknown keys are kept.
 - **`subgroup`** is the user's text, left out when empty. The same label may appear in several subgroups.
@@ -100,7 +100,8 @@ Rules:
   row keeps every key it had. Unchanged rows, and a form saved unchanged, stay byte for byte.
 - **Older versions** don't fail on the new values and show such rows under "Other specs". An older app (up to 1.8.0) keeps `group`
   but drops `subgroup` from every row when that vehicle's specs are saved on it. An older server (up to 1.4.2) keeps both on rows
-  it doesn't touch, and drops `subgroup` from a row whose value is changed there.
+  it doesn't touch, and drops `subgroup` from a row whose value is changed there. `manufacturing` is newer than the other fixed keys
+  (Vectura Garage#198): an app up to 1.9.0 and a server up to 1.7.0 show those rows under "Other specs" and keep the key.
 
 ## 4. Room migration 39 → 40 (app)
 
