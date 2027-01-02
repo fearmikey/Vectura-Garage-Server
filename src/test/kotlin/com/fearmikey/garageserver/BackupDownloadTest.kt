@@ -141,6 +141,7 @@ class BackupDownloadTest {
         assertEquals(built, got.filterKeys { it in built })
         // What the app's Room expects and the sync snapshot leaves out: without it the app crashes after a restore.
         assertEquals(0, got["lubelogger_pending_deletes"])
+        assertEquals(0, got["sync_garages"])
         assertEquals(1, got["room_master_table"])
         val schema = SyncStore.json.parseToJsonElement(File(generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "schema") }.first { it.isDirectory }, "${SchemaSupport.MAX_KNOWN}.json").readText()).jsonObject["database"]!!.jsonObject
         val tables = schema["entities"]!!.jsonArray.map { it.jsonObject["tableName"]!!.jsonPrimitive.content }

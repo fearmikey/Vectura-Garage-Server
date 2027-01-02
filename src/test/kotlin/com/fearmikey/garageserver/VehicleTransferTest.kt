@@ -81,7 +81,7 @@ class VehicleTransferTest {
     private fun fullRecords(): Map<String, JsonObject> {
         var i = 0
         return schema.tables.filter { it.name == "vehicles" || it in childTables }.associate { t ->
-            t.name to JsonObject(t.columns.filter { it.name !in setOf("id", "vehicleId", "uuid", "updatedAt") }.associate { it.name to value(t.name, it.name, it.affinity, i++) })
+            t.name to JsonObject(t.columns.filter { it.name !in setOf("id", "vehicleId", "uuid", "updatedAt", "garageId") }.associate { it.name to value(t.name, it.name, it.affinity, i++) })
         }
     }
 
@@ -256,6 +256,7 @@ class VehicleTransferTest {
                             col.name == "id" || col.name == "vehicleId" -> ps.setLong(i + 1, 1)
                             col.name == "uuid" -> ps.setString(i + 1, if (t.name == "vehicles") "v1" else Dedupe.derivedUuid(t.name, "v1", f) ?: "old-${t.name}")
                             col.name == "updatedAt" -> ps.setLong(i + 1, 5)
+                            col.name == "garageId" -> ps.setLong(i + 1, 7) // the phone's own number: must not be copied
                             col.affinity == "TEXT" -> ps.setString(i + 1, v!!.content)
                             col.affinity == "REAL" -> ps.setDouble(i + 1, v!!.content.toDouble())
                             else -> ps.setLong(i + 1, v!!.content.toLong())

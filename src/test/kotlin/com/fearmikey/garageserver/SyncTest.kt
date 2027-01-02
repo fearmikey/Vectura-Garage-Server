@@ -446,8 +446,8 @@ class SyncTest {
         val live = SyncStore(config.syncDb).allLive()
         for (form in EDIT_FORMS.values) {
             val r = live.filter { it.entity == form.entity }.maxBy { it.seq }
-            // Every NOT NULL column is present, so the phone can insert the row as-is.
-            for (c in notNullColumns(form.entity) - setOf("id", "vehicleId", "uuid", "updatedAt")) assertTrue(c in r.fields, "${form.entity}.$c missing")
+            // Every NOT NULL column is present, so the phone can insert the row as-is (it fills in garageId itself).
+            for (c in notNullColumns(form.entity) - setOf("id", "vehicleId", "uuid", "updatedAt", "garageId")) assertTrue(c in r.fields, "${form.entity}.$c missing")
             if (form.entity != "vehicles") assertEquals("v1", r.vehicleUuid, form.entity)
         }
         assertEquals("v1", live.single { it.entity == "vehicle_specs" }.uuid)

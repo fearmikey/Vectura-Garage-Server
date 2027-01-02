@@ -224,7 +224,7 @@ object VehicleTransfer {
     }
 
     /** Columns that never travel as fields (same as the app's SyncWire.LOCAL_COLUMNS). */
-    private val LOCAL_COLUMNS = setOf("id", "vehicleId", "uuid", "updatedAt")
+    private val LOCAL_COLUMNS = setOf("id", "vehicleId", "uuid", "updatedAt", "garageId")
     private const val LEGACY_RECEIPT = "receiptUri"
     internal val LUBELOGGER_LINK = setOf("lubeLoggerId", "lubeLoggerSyncHash", "lubeLoggerRecordType")
     internal const val LUBELOGGER_FILES = "lubeLoggerFileLocations"
