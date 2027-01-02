@@ -410,7 +410,7 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val appPasswords = call.web.instance.appPasswords(s.userId, g.ctx.id)
             val theme = call.web.registry.theme(s.userId, g.ctx.id).current()
             call.respondHtml {
-                statusPage(s, g.ctx.state, config, g.units(), davUrl, created?.let { pendingAppPassword.remove("${s.userId}:${g.ctx.id}:$it") }, message, call.request.queryParameters["kind"] == "error", theme, appPasswords)
+                statusPage(s, g.ctx.state, config, g.units(), davUrl, created?.let { pendingAppPassword.remove("${s.userId}:${g.ctx.id}:$it") }, message, call.request.queryParameters["kind"] == "error", theme, appPasswords, call.web.instance.privateGarageOf(s.userId)?.id == g.ctx.id)
             }
         }
 
@@ -508,8 +508,10 @@ private fun Route.garagePages(config: Config, nhtsa: NhtsaService) {
             val p = call.receiveParameters()
             if (!call.checkCsrf(s, p["csrf"])) return@post
             val label = p["label"].orEmpty().trim().ifBlank { "Phone" }
-            val plain = call.web.instance.createAppPassword(s.userId, g.ctx.id, label)
-            call.web.instance.audit("app_password_created", s.userId, s.user, g.ctx.id, label.take(60))
+            // Only a password for the private garage can cover the household garages too (section 15).
+            val all = p["scope"] == InstanceStore.SCOPE_ALL && call.web.instance.privateGarageOf(s.userId)?.id == g.ctx.id
+            val plain = call.web.instance.createAppPassword(s.userId, g.ctx.id, label, allGarages = all)
+            call.web.instance.audit("app_password_created", s.userId, s.user, g.ctx.id, label.take(60) + if (all) " (all garages)" else "")
             val key = Passwords.token(12)
             pendingAppPassword["${s.userId}:${g.ctx.id}:$key"] = plain
             call.respondRedirect(s.g("/status?created=$key#app-passwords"))

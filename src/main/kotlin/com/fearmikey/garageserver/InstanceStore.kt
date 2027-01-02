@@ -25,10 +25,14 @@ data class Membership(val garageId: Long, val userId: Long, val role: Role, val 
     val active: Boolean get() = status == "active"
 }
 
-data class AppPassword(val id: Long, val label: String, val createdMs: Long, val lastUsedMs: Long?)
+/** [allGarages]: it also syncs the household garages its owner is in (`scope = all`), not only the garage it is bound to. */
+data class AppPassword(val id: Long, val label: String, val createdMs: Long, val lastUsedMs: Long?, val allGarages: Boolean = false)
 
-/** What an app password unlocks: one user and the garage it is bound to (section 8). */
-data class AppPasswordBinding(val userId: Long, val garageId: Long)
+/**
+ * What an app password unlocks: one user and the garage it is bound to (section 8). With [allGarages]
+ * (section 15) the sync API also takes `X-Garage-Id` for any garage that user is in.
+ */
+data class AppPasswordBinding(val userId: Long, val garageId: Long, val id: Long = 0, val allGarages: Boolean = false)
 
 /**
  * The instance tables in `server.db` (section 6.2). [ensure] creates what is missing and adds the
@@ -76,6 +80,11 @@ object InstanceSchema {
             addColumn(conn, "app_passwords", "user_id", "INTEGER NOT NULL DEFAULT 0")
             addColumn(conn, "app_passwords", "garage_id", "INTEGER NOT NULL DEFAULT 0")
             addColumn(conn, "app_passwords", "scope", "TEXT NOT NULL DEFAULT 'garage'")
+            // Which garages a `scope = all` app password synced by X-Garage-Id, and the ones an owner disconnected it from (section 15).
+            st.executeUpdate(
+                "CREATE TABLE IF NOT EXISTS app_password_garages(app_password_id INTEGER NOT NULL, garage_id INTEGER NOT NULL, " +
+                    "last_used INTEGER, blocked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(app_password_id, garage_id))",
+            )
             st.executeUpdate(
                 "CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, created_by INTEGER NOT NULL, " +
                     "created INTEGER NOT NULL, expires INTEGER NOT NULL, username TEXT, is_admin INTEGER NOT NULL DEFAULT 0, " +
@@ -486,23 +495,63 @@ class InstanceStore(file: File) : AutoCloseable {
 
     // ------------------------------------------------------------ app passwords (bound to a user and one garage)
 
-    /** Creates an app password and returns its plain text, shown to the user once. */
+    /**
+     * Creates an app password and returns its plain text, shown to the user once. [allGarages] (section 15)
+     * lets the sync API reach every garage the user is in; only for a password bound to their private garage,
+     * so leaving a household never disconnects the whole phone.
+     */
     @Synchronized
-    fun createAppPassword(userId: Long, garageId: Long, label: String, nowMs: Long = System.currentTimeMillis()): String {
+    fun createAppPassword(userId: Long, garageId: Long, label: String, nowMs: Long = System.currentTimeMillis(), allGarages: Boolean = false): String {
+        require(!allGarages || privateGarageOf(userId)?.id == garageId) { "an app password for all garages is bound to the private garage" }
         val plain = Passwords.token(18)
-        conn.prepareStatement("INSERT INTO app_passwords(label,hash,created,user_id,garage_id,scope) VALUES(?,?,?,?,?,'garage')").use {
-            it.setString(1, label.take(60)); it.setString(2, Passwords.hash(plain)); it.setLong(3, nowMs); it.setLong(4, userId); it.setLong(5, garageId); it.executeUpdate()
+        conn.prepareStatement("INSERT INTO app_passwords(label,hash,created,user_id,garage_id,scope) VALUES(?,?,?,?,?,?)").use {
+            it.setString(1, label.take(60)); it.setString(2, Passwords.hash(plain)); it.setLong(3, nowMs); it.setLong(4, userId); it.setLong(5, garageId)
+            it.setString(6, if (allGarages) SCOPE_ALL else SCOPE_GARAGE); it.executeUpdate()
         }
+        // SQLite may give a new row the id of a deleted one: never inherit that one's garages.
+        conn.createStatement().use { it.executeUpdate("DELETE FROM app_password_garages WHERE app_password_id=last_insert_rowid() OR app_password_id NOT IN (SELECT id FROM app_passwords)") }
         return plain
+    }
+
+    /** False when an owner disconnected app password [id] from [garageId] (or erased that garage) since it was made. */
+    @Synchronized
+    fun appPasswordAllowed(id: Long, garageId: Long): Boolean = conn.prepareStatement("SELECT 1 FROM app_password_garages WHERE app_password_id=? AND garage_id=? AND blocked=1").use { ps ->
+        ps.setLong(1, id); ps.setLong(2, garageId); ps.executeQuery().use { !it.next() }
+    }
+
+    /** Notes that app password [id] synced [garageId] by `X-Garage-Id`, at most once a minute. */
+    @Synchronized
+    fun touchAppPasswordGarage(id: Long, garageId: Long, nowMs: Long = System.currentTimeMillis()) {
+        conn.prepareStatement(
+            "INSERT INTO app_password_garages(app_password_id,garage_id,last_used) VALUES(?,?,?) " +
+                "ON CONFLICT(app_password_id,garage_id) DO UPDATE SET last_used=excluded.last_used WHERE COALESCE(last_used,0) < excluded.last_used - 60000",
+        ).use { it.setLong(1, id); it.setLong(2, garageId); it.setLong(3, nowMs); it.executeUpdate() }
+    }
+
+    /**
+     * Shuts [garageId] for every `scope = all` app password of its members ([userId]: only that member's), also
+     * ones that never synced it, so each phone needs a new app password as with a bound one. Returns how many had synced it.
+     */
+    private fun blockAllGaragePhones(garageId: Long, userId: Long? = null): Int {
+        val who = if (userId == null) "(SELECT user_id FROM memberships WHERE garage_id=?)" else "(?)"
+        val n = conn.prepareStatement(
+            "SELECT COUNT(*) FROM app_password_garages x JOIN app_passwords a ON a.id=x.app_password_id WHERE x.garage_id=? AND x.blocked=0 AND a.garage_id<>x.garage_id AND a.user_id IN $who",
+        ).use { ps -> ps.setLong(1, garageId); ps.setLong(2, userId ?: garageId); ps.executeQuery().use { it.next(); it.getInt(1) } }
+        if (userId != null && n == 0) return 0 // this member has no such phone here
+        conn.prepareStatement(
+            "INSERT INTO app_password_garages(app_password_id,garage_id,blocked) SELECT id,?,1 FROM app_passwords WHERE scope='$SCOPE_ALL' AND garage_id<>? AND user_id IN $who " +
+                "ON CONFLICT(app_password_id,garage_id) DO UPDATE SET blocked=1",
+        ).use { it.setLong(1, garageId); it.setLong(2, garageId); it.setLong(3, userId ?: garageId); it.executeUpdate() }
+        return n
     }
 
     /** [userId]'s app passwords bound to [garageId] (the Backups page lists only mine for this garage). */
     @Synchronized
     fun appPasswords(userId: Long, garageId: Long): List<AppPassword> = conn.prepareStatement(
-        "SELECT id,label,created,last_used FROM app_passwords WHERE user_id=? AND garage_id=? ORDER BY id",
+        "SELECT id,label,created,last_used,scope FROM app_passwords WHERE user_id=? AND garage_id=? ORDER BY id",
     ).use { ps ->
         ps.setLong(1, userId); ps.setLong(2, garageId)
-        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(AppPassword(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4).takeIf { !rs.wasNull() })) } }
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(AppPassword(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4).takeIf { !rs.wasNull() }, rs.getString(5) == SCOPE_ALL)) } }
     }
 
     /** Revokes one of [userId]'s app passwords for [garageId]; an id from another user or garage does nothing. */
@@ -510,10 +559,13 @@ class InstanceStore(file: File) : AutoCloseable {
     fun revokeAppPassword(userId: Long, garageId: Long, id: Long): Boolean =
         conn.prepareStatement("DELETE FROM app_passwords WHERE id=? AND user_id=? AND garage_id=?").use { it.setLong(1, id); it.setLong(2, userId); it.setLong(3, garageId); it.executeUpdate() } == 1
 
-    /** Revokes every app password bound to [garageId], whoever made it (erasing the garage's data); returns how many. */
+    /**
+     * Revokes every app password bound to [garageId], whoever made it (erasing the garage's data), and shuts the
+     * garage for its members' passwords for all garages; returns how many phones that disconnects.
+     */
     @Synchronized
     fun revokeGarageAppPasswords(garageId: Long): Int =
-        conn.prepareStatement("DELETE FROM app_passwords WHERE garage_id=?").use { it.setLong(1, garageId); it.executeUpdate() }
+        blockAllGaragePhones(garageId) + conn.prepareStatement("DELETE FROM app_passwords WHERE garage_id=?").use { it.setLong(1, garageId); it.executeUpdate() }
 
     /**
      * HTTP Basic for WebDAV and sync: the username picks the user, the password must match one of
@@ -523,16 +575,16 @@ class InstanceStore(file: File) : AutoCloseable {
         if (password.isEmpty()) return null
         val user = userByName(username)?.takeIf { it.active } ?: return null
         val rows = synchronized(this) {
-            conn.prepareStatement("SELECT id,hash,garage_id FROM app_passwords WHERE user_id=?").use { ps ->
+            conn.prepareStatement("SELECT id,hash,garage_id,scope FROM app_passwords WHERE user_id=?").use { ps ->
                 ps.setLong(1, user.id)
-                ps.executeQuery().use { rs -> buildList { while (rs.next()) add(Triple(rs.getLong(1), rs.getString(2), rs.getLong(3))) } }
+                ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(2) to AppPasswordBinding(user.id, rs.getLong(3), rs.getLong(1), rs.getString(4) == SCOPE_ALL)) } }
             }
         }
-        val match = rows.firstOrNull { Passwords.verify(password, it.second) } ?: return null
+        val match = rows.firstOrNull { Passwords.verify(password, it.first) }?.second ?: return null
         synchronized(this) {
-            conn.prepareStatement("UPDATE app_passwords SET last_used=? WHERE id=?").use { it.setLong(1, nowMs); it.setLong(2, match.first); it.executeUpdate() }
+            conn.prepareStatement("UPDATE app_passwords SET last_used=? WHERE id=?").use { it.setLong(1, nowMs); it.setLong(2, match.id); it.executeUpdate() }
         }
-        return AppPasswordBinding(user.id, match.third)
+        return match
     }
 
     @Synchronized
@@ -772,31 +824,33 @@ class InstanceStore(file: File) : AutoCloseable {
 
     // ------------------------------------------------------------ household members (docs/PEOPLE-DESIGN.md sections 5 and 9)
 
-    /** One row of /g/{gid}/people: [phones] = the member's app passwords bound to this garage, [lastSyncMs] the newest use. */
+    /** One row of /g/{gid}/people: [phones] = the member's app passwords bound to this garage plus the [allGaragePhones] for all their garages that synced it, [lastSyncMs] the newest use. */
     data class Member(
         val userId: Long, val username: String, val displayName: String?, val role: Role, val status: String, val userActive: Boolean,
-        val invitedBy: Long?, val sinceMs: Long, val phones: Int, val lastSyncMs: Long?,
+        val invitedBy: Long?, val sinceMs: Long, val phones: Int, val lastSyncMs: Long?, val allGaragePhones: Int = 0,
     ) {
         val active: Boolean get() = status == "active"
     }
 
     /** Members of [garageId], active ones first, then pending invitations; usernames only (no directory of other accounts). */
     @Synchronized
-    fun members(garageId: Long): List<Member> = conn.prepareStatement(
+    fun members(garageId: Long): List<Member> = ("FROM app_password_garages x JOIN app_passwords a ON a.id=x.app_password_id " +
+        "WHERE x.garage_id=m.garage_id AND x.blocked=0 AND a.user_id=u.id AND a.garage_id<>m.garage_id").let { allPhones -> conn.prepareStatement(
         "SELECT u.id, u.username, u.display_name, m.role, m.status, u.status, m.invited_by, m.created, " +
             "(SELECT COUNT(*) FROM app_passwords a WHERE a.user_id=u.id AND a.garage_id=m.garage_id), " +
-            "(SELECT MAX(a.last_used) FROM app_passwords a WHERE a.user_id=u.id AND a.garage_id=m.garage_id) " +
+            "(SELECT MAX(a.last_used) FROM app_passwords a WHERE a.user_id=u.id AND a.garage_id=m.garage_id), " +
+            "(SELECT COUNT(*) $allPhones), (SELECT MAX(x.last_used) $allPhones) " +
             "FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.garage_id=? ORDER BY m.status<>'active', u.username COLLATE NOCASE",
     ).use { ps ->
         ps.setLong(1, garageId)
         ps.executeQuery().use { rs ->
             buildList {
                 while (rs.next()) Role.of(rs.getString(4))?.let {
-                    add(Member(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getString(5), rs.getString(6) == "active", rs.getLong(7).takeIf { !rs.wasNull() }, rs.getLong(8), rs.getInt(9), rs.getLong(10).takeIf { !rs.wasNull() }))
+                    add(Member(rs.getLong(1), rs.getString(2), rs.getString(3), it, rs.getString(5), rs.getString(6) == "active", rs.getLong(7).takeIf { !rs.wasNull() }, rs.getLong(8), rs.getInt(9) + rs.getInt(11), maxOf(rs.getLong(10), rs.getLong(12)).takeIf { ms -> ms > 0 }, rs.getInt(11)))
                 }
             }
         }
-    }
+    } }
 
     /** Why a member change was refused (sections 5 and 9.2). */
     enum class MemberChange { DONE, UNCHANGED, NOT_FOUND, NOT_ALLOWED, PRIVATE, LAST_OWNER, ALREADY_MEMBER, ALREADY_INVITED }
@@ -826,7 +880,9 @@ class InstanceStore(file: File) : AutoCloseable {
 
     /** The membership row goes, with the person's phones for this garage and their sent-alert marks (section 5.3). */
     private fun dropMember(garageId: Long, userId: Long): Int {
-        val revoked = revokePhones(garageId, userId)
+        val revoked = revokePhones(garageId, userId) + blockAllGaragePhones(garageId, userId)
+        // No membership, no access. If they are added again, their passwords for all garages work here again.
+        conn.prepareStatement("DELETE FROM app_password_garages WHERE garage_id=? AND app_password_id IN (SELECT id FROM app_passwords WHERE user_id=?)").use { it.setLong(1, garageId); it.setLong(2, userId); it.executeUpdate() }
         conn.prepareStatement("DELETE FROM notified_alerts WHERE user_id=? AND garage_id=?").use { it.setLong(1, userId); it.setLong(2, garageId); it.executeUpdate() }
         conn.prepareStatement("DELETE FROM memberships WHERE user_id=? AND garage_id=?").use { it.setLong(1, userId); it.setLong(2, garageId); it.executeUpdate() }
         return revoked
@@ -875,7 +931,8 @@ class InstanceStore(file: File) : AutoCloseable {
     /**
      * Owner [actorId] gives active member [targetId] [role] (section 5.2). The last active owner keeps the role
      * (section 9.2), checked and changed under the store lock so two owners demoting each other can't both win.
-     * Demoting to viewer deletes their app passwords for this garage in the same transaction: viewers can't sync.
+     * Demoting to viewer deletes their app passwords for this garage in the same transaction: those need an editor.
+     * A password for all garages stays and syncs the household read-only from then on (MULTI-USER-DESIGN.md section 15).
      */
     @Synchronized
     fun changeRole(garageId: Long, actorId: Long, targetId: Long, role: Role): MemberResult {
@@ -916,7 +973,7 @@ class InstanceStore(file: File) : AutoCloseable {
         householdOr(garageId).second?.let { return memberResult(it) }
         if (!isActiveOwner(garageId, actorId)) return memberResult(MemberChange.NOT_ALLOWED)
         membership(garageId, targetId)?.takeIf { it.active } ?: return memberResult(MemberChange.NOT_FOUND)
-        val n = revokePhones(garageId, targetId)
+        val n = tx { revokePhones(garageId, targetId) + blockAllGaragePhones(garageId, targetId) }
         return MemberResult(if (n == 0) MemberChange.UNCHANGED else MemberChange.DONE, n)
     }
 
@@ -1289,6 +1346,9 @@ class InstanceStore(file: File) : AutoCloseable {
         /** pw_hash of an account made by single sign-on: never matches a password ([Passwords.verify] needs an argon2id hash). */
         const val NO_PASSWORD = "!sso"
         const val HOUSEHOLD = "household"
+        /** `app_passwords.scope`: only the bound garage, or every garage of the user (section 15). */
+        const val SCOPE_GARAGE = "garage"
+        const val SCOPE_ALL = "all"
         /** Open invites per admin, so a script can't fill the table (docs/PEOPLE-DESIGN.md section 4). */
         const val MAX_OPEN_INVITES = 20
         const val INVITE_KEEP_MS = 30L * 24 * 3600 * 1000

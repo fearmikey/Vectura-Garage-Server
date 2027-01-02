@@ -91,7 +91,7 @@ fun Route.memberRoutes() {
             val g = call.garage(Role.VIEWER) ?: return@get
             val i = call.web.instance
             val garage = i.garage(g.ctx.id)!!
-            val phones = i.appPasswords(g.session.userId, g.ctx.id).size
+            val phones = i.members(g.ctx.id).firstOrNull { it.userId == g.session.userId }?.phones ?: 0
             val onlyMember = i.memberships(g.ctx.id).count { it.active } == 1
             call.respondHtml { leavePage(g.session, garage, g.role, phones, onlyMember) }
         }
@@ -162,7 +162,7 @@ fun Route.memberRoutes() {
             val target = memberOf(call, gid) ?: return@post
             val role = Role.of(p["role"]) ?: return@post call.respondRedirect(Members.back(gid, "Pick owner, editor or viewer.", true))
             // Demoting to viewer disconnects their phones for this garage (section 5.2): say so first.
-            if (role == Role.VIEWER && target.role != Role.VIEWER && target.phones > 0 && p["confirm"] != "yes") {
+            if (role == Role.VIEWER && target.role != Role.VIEWER && target.phones > target.allGaragePhones && p["confirm"] != "yes") {
                 return@post call.respondHtml { memberConfirmPage(s, i.garage(gid)!!, target, "role", role) }
             }
             val r = i.changeRole(gid, s.userId, target.userId, role)
@@ -469,7 +469,7 @@ fun HTML.memberConfirmPage(s: UserSession, garage: Garage, m: InstanceStore.Memb
     val (title, text, btn) = when (action) {
         "remove" -> Triple("Remove ${m.username} from ${garage.name}?", "${m.username} will lose access to ${garage.name}.$phones Records they added stay.", "Remove ${m.username}")
         "disconnect" -> Triple("Disconnect ${m.username}'s phones?", "${Members.phonesWord(m.phones)} of ${m.username} will be disconnected from ${garage.name}. They stay a member and can connect again with a new app password.", "Disconnect phones")
-        else -> Triple("Make ${m.username} a viewer?", "Viewers can't sync phones, so ${Members.phonesWord(m.phones)} of ${m.username} will be disconnected from this garage.", "Make viewer")
+        else -> Triple("Make ${m.username} a viewer?", "An app password made for this garage needs an editor, so ${Members.phonesWord(m.phones - m.allGaragePhones)} of ${m.username} will be disconnected from this garage." + if (m.allGaragePhones > 0) " ${Members.phonesWord(m.allGaragePhones)} that sync${if (m.allGaragePhones == 1) "s" else ""} all their garages can still read it." else "", "Make viewer")
     }
     hero(title, text)
     section("card") {
@@ -558,7 +558,7 @@ internal fun FlowContent.householdEmpty(s: UserSession, g: InstanceStore.MyGarag
         div("card-head") { h2 { icon("users"); +"Get started" } }
         ul("delete-facts") {
             li { a(Members.path(g.id)) { +"Members" }; +(": " + if (g.role == Role.OWNER) "add family members by username and pick what they may do." else "see who else is in this garage.") }
-            if (editor) li { +"Add vehicles and records here in the browser, or sync a phone that keeps only this garage's vehicles: make an app password on its "; a(garageHref("/status#app-passwords")) { +"Backups page" }; +" and enter it in the app (Vectura Garage Server sync). Each phone syncs one garage today." }
+            if (editor) li { +"Add vehicles and records here in the browser, or sync a phone that keeps only this garage's vehicles: make an app password on its "; a(garageHref("/status#app-passwords")) { +"Backups page" }; +" and enter it in the app (Vectura Garage Server sync)." }
             li { a(Households.settingsPath(g.id)) { +"Garage settings" }; +": currency, mileage rate and tabs hidden for new vehicles in this garage." }
         }
     }

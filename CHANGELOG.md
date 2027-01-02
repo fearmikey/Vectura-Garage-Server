@@ -8,6 +8,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
+- **One phone, several garages: server side** (#105, [design](docs/MULTI-USER-DESIGN.md#15-phase-2-household-vehicles-on-members-phones); `/info` feature `garages`).
+  An app password can now cover your private garage and every household you are in: tick "Also sync my household garages" under
+  Settings › Connect a phone or on your Backups page. It needs a version of Vectura Garage that can show several garages; older versions
+  keep syncing your private garage with it. App passwords you already have don't change. Household viewers can sync that household but
+  not change it. Removing a member, or disconnecting their phones, stops the household on their phones without touching their own garage.
 - **Receipts on fill-ups** (Garage DB v54, `fuel_records.attachments` and `lubeLoggerFileLocations`; `/info` feature `fuelAttachments`;
   Vectura Garage discussion #191). Photos and PDFs attached to a fill-up in the app show under it on the fuel tab, and the fill-up form can
   add and remove them, as on service records. They are in backups and go along when a vehicle is moved or copied. Phones on an older app keep

@@ -137,7 +137,8 @@ Garage roles:
 | Add, edit and delete records and vehicles in the browser; restore conflicts | yes | yes | no |
 | Move or copy a vehicle **into** this garage | yes | yes | no |
 | Move a vehicle **out** of this garage | yes | no | no |
-| Sync a phone with this garage (app password bound to it) | yes | yes | no (phase 2: read-only) |
+| Sync a phone with this garage (app password bound to it) | yes | yes | no |
+| Sync a phone with this garage as one of several (app password for all my garages, section 15) | yes | yes | read-only |
 | Garage settings (name, currency, mileage rate, hidden tabs, custom tasks) | yes | custom tasks only | no |
 | Invite, remove and change members; change roles | yes | no | no |
 | Upload or roll back backups, forget devices, merge duplicates | yes | no | no |
@@ -450,7 +451,7 @@ restore steps in its README. The CHANGELOG says to run the rollback before start
   `garage-server reset-password <username>` prints a reset link for that user; without a username it
   works as today when there is exactly one user, else lists usernames and exits with status 2. New
   shell commands for a locked-out admin: `list-users` and `make-admin <username>` (audit-logged).
-- **App passwords belong to a user and one garage.** Created from that garage's Backups page (or
+- **App passwords belong to a user and one garage** (or all of that user's garages, section 15). Created from that garage's Backups page (or
   Settings › Security, picking the garage). The Basic username selects the user; the password must
   match one of **that user's** app passwords; the request then uses its bound garage. A household
   needs an active owner or editor membership at request time. The Backups page lists only my app
@@ -697,19 +698,33 @@ vehicles (for example a shared tablet in the van) sync that household. Its setti
 household's garage keys and that person's user keys. Old apps keep syncing whatever their app
 password is bound to: after the upgrade that's the private garage.
 
-### 15.3 Server additions (additive v1, feature `garages` in `/info`)
+### 15.3 Server additions (additive v1, feature `garages` in `/info`; built, issue #105)
 
-- `GET /api/sync/v1/garages` → `[{id, name, kind, role, syncLive, currency}]` for the app
-  password's user (only with `scope = all`).
-- Garage selection by header **`X-Garage-Id: <id>`** on every endpoint. No header = the bound
-  garage, exactly as today, so old apps are untouched. A header naming a garage outside the user's
-  memberships, or any header on a `scope = garage` app password, is 404.
-- `/info` with the header reports that garage's `empty`, `seq`, and a `role` field; push from a
-  viewer answers **403** `{error: "read_only"}`.
-- Per-garage everything else as already built: `/changes`, `/push`, `/match`, `/conflicts`,
-  `/files/*`, the mass-delete guard. `/settings` sends user keys plus that garage's keys.
-- Device ids: a phone gets one `devices` row per garage it syncs; attribution shows the user
-  ("Pixel 8 (Jamie)").
+- **App passwords for all garages** (`app_passwords.scope = 'all'`): an explicit choice when making one,
+  "Also sync my household garages", on Settings › Connect a phone and on the private garage's Backups page.
+  Existing app passwords keep `scope = 'garage'` and their bound garage; nothing upgrades them. An `all`
+  password is always bound to its owner's **private** garage, so leaving a household never disconnects the
+  whole phone, and an older app that gets one syncs the private garage as before. WebDAV ignores the scope.
+- `GET /api/sync/v1/garages` → `{garages: [{id, name, kind, role, main, syncLive, currency}]}` for the app
+  password's user; `main` marks the bound garage. 404 with a `scope = garage` password.
+- Garage selection by header **`X-Garage-Id: <id>`** on every endpoint. No header = the bound garage,
+  exactly as before. A header naming a garage outside the user's memberships, a malformed one, or any header
+  with a `scope = garage` password is 404. The membership is read on every request, so someone who is removed
+  or leaves gets 404 on the next one.
+- `/info` reports the named garage's `empty` and `seq`, plus `garageId` (so a phone that is connected again with
+  another app password notices that its own garage changed), `role` (this person's role in it) and `scope`
+  (`all` or `garage`: whether the app password reaches the other garages).
+- A **viewer** reads everything. Every write (`/push`, `PUT /settings`, `PUT /files/*`, `PUT /appearance`)
+  answers **403** `{error: "read_only", message}` and changes nothing.
+- Per garage as already built: `/changes`, `/push`, `/match`, `/conflicts`, `/files/*`, the mass-delete
+  guard. `/settings` has the user's keys plus that garage's keys.
+- **Devices:** a phone gets one `devices` row per garage it syncs. In a garage named by the header the name
+  carries the person ("Pixel 8 (jamie)"). `/changes` takes an optional `deviceName`, because a viewer's
+  phone never pushes one.
+- **Owner actions** (`app_password_garages`): the member list counts phones that synced the household with an
+  `all` password. "Disconnect phones" and erasing the household's data shut that garage for the members'
+  current `all` passwords (404, not listed) without touching their private garage; a new app password connects
+  again, as with bound ones. Demoting to viewer deletes bound passwords only: an `all` password goes on, read-only.
 
 ### 15.4 What the app would need
 
