@@ -25,6 +25,7 @@ internal object SpecGroups {
         "electrical" to "Electrical system",
         "weights" to "Weights & Towing",
         "body" to "Body",
+        "manufacturing" to "Manufacturing",
     )
     private const val OTHER_TITLE = "Other specs"
 

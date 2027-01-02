@@ -20,9 +20,10 @@ class SpecGroupsTest {
             {"label":"Controller","value":"48 V","group":"electrical"},
             {"label":"Power","value":"500","group":"engine"},
             {"label":"Lock","value":"U","group":"custom:engine"},
+            {"label":"Year","value":"2024","group":"manufacturing"},
             {"label":"Future","value":"y","group":"cooling"},
             {"label":"Empty","value":"","group":"body"}]"""))
-        assertEquals(listOf("Engine & Drivetrain", "Electrical system", "Extras", "engine", "Other specs"), sections.map { it.title })
+        assertEquals(listOf("Engine & Drivetrain", "Electrical system", "Manufacturing", "Extras", "engine", "Other specs"), sections.map { it.title })
         // Rows without a subgroup come first, whatever their stored position.
         assertEquals(listOf(null to listOf("Power" to "500"), "Unlocked" to listOf("Gear 1" to "25")), sections[0].blocks)
         assertEquals(listOf("Note" to "x", "Future" to "y"), sections.last().blocks.single().second)

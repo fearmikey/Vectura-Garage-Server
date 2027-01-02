@@ -25,6 +25,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   log CSV a `tank` column. Nothing records which fuel you were driving on, so a tank's figures look better than they are when you
   use both between fill-ups; the page says so. Vehicles with one tank don't change. Bundles schema 52 (MAX_KNOWN 52).
 
+### Changed
+
+- **Your own specs under Manufacturing**: the app can now add specs to its Manufacturing group (Vectura Garage#198). The Specs tab and the
+  specs form show them under "Manufacturing" instead of "Other specs".
+
 ### Fixed
 
 - **No date alerts for tasks that were never logged**: with a reminder window as long as a task's interval, a task without any record counted as due
