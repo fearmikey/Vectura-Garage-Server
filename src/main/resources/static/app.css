@@ -349,6 +349,8 @@ a.tile:hover { text-decoration: none; }
 .filechip { display: inline-flex; align-items: center; gap: .4rem; min-height: 32px; padding: 0 .75rem; border-radius: var(--shape-sm); border: 1px solid var(--outline-variant); font-size: .85rem; font-weight: 500; color: var(--on-surface-variant); }
 .filechip .icon { color: var(--primary); }
 .filechip:hover { text-decoration: none; }
+/* Receipts in the fill-up table: a long file name wraps instead of widening the first column. */
+.data .filechip { max-width: 14rem; overflow-wrap: anywhere; }
 .year-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: 1.25rem 0 .6rem; }
 .year-head:first-of-type { margin-top: .75rem; }
 .year-head h3 { font-size: 1.1rem; }

@@ -8,6 +8,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
+- **Receipts on fill-ups** (Garage DB v54, `fuel_records.attachments` and `lubeLoggerFileLocations`; `/info` feature `fuelAttachments`;
+  Vectura Garage discussion #191). Photos and PDFs attached to a fill-up in the app show under it on the fuel tab, and the fill-up form can
+  add and remove them, as on service records. They are in backups and go along when a vehicle is moved or copied. Phones on an older app keep
+  syncing and never remove a receipt. Bundles schema 54 (MAX_KNOWN 54).
 - **Tire pressure check** (Garage DB v53, `maintenance_records.tirePressureFront` and `tirePressureRear`; `/info` feature `measuredTirePressure`;
   Vectura Garage discussion #188). The schedule has a monthly "Tire Pressure Check" for every vehicle, as in the app. It never alerts
   until it has been logged once, and it is hidden on a vehicle that has its own tire pressure interval. The service form has optional
