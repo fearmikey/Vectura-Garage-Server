@@ -8,8 +8,6 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
 
 ### Added
 
-- **Reads backups from phones with household garages** (Garage DB v55, #105). The new `vehicles.garageId` and `sync_garages` are only used on the
-  phone: they are never synced, and backups leave household vehicles out. Bundles schema 55 (MAX_KNOWN 55).
 - **Receipts on fill-ups** (Garage DB v54, `fuel_records.attachments` and `lubeLoggerFileLocations`; `/info` feature `fuelAttachments`;
   Vectura Garage discussion #191). Photos and PDFs attached to a fill-up in the app show under it on the fuel tab, and the fill-up form can
   add and remove them, as on service records. They are in backups and go along when a vehicle is moved or copied. Phones on an older app keep
@@ -26,6 +24,8 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   trend chart has a tank choice, and the fuel tab has the cost of both fuels per mile or km. The fill-up form has a tank choice, and the fuel
   log CSV a `tank` column. Nothing records which fuel you were driving on, so a tank's figures look better than they are when you
   use both between fill-ups; the page says so. Vehicles with one tank don't change. Bundles schema 52 (MAX_KNOWN 52).
+- **Reads backups from phones with household garages** (Garage DB v55, #105). The new `vehicles.garageId` and `sync_garages` are only used on the
+  phone: they are never synced, and backups leave household vehicles out. Bundles schema 55 (MAX_KNOWN 55).
 
 ### Changed
 
