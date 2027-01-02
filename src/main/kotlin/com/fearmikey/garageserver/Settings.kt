@@ -53,6 +53,7 @@ data class AppCurrency(val code: String, val symbol: String, val name: String) {
             AppCurrency("IDR", "Rp", "Indonesian Rupiah"),
             AppCurrency("CZK", "Kč", "Czech Koruna"),
             AppCurrency("HUF", "Ft", "Hungarian Forint"),
+            AppCurrency("RON", "lei", "Romanian Leu"),
             AppCurrency("ILS", "₪", "Israeli Shekel"),
             AppCurrency("THB", "฿", "Thai Baht"),
             AppCurrency("AED", "AED", "UAE Dirham"),
@@ -63,7 +64,7 @@ data class AppCurrency(val code: String, val symbol: String, val name: String) {
          * Currencies written after the amount ("138.00 zł"), the app's AppCurrency.isSymbolAfterAmount
          * (Vectura Garage issue #150). All others go before it.
          */
-        val SYMBOL_AFTER_AMOUNT: Set<String> = setOf("PLN", "CZK", "HUF", "SEK", "NOK", "DKK")
+        val SYMBOL_AFTER_AMOUNT: Set<String> = setOf("PLN", "CZK", "HUF", "RON", "SEK", "NOK", "DKK")
 
         /** Like the app's fromCode: the list first, then any ISO 4217 code the JDK knows, else null. */
         fun byCode(code: String?): AppCurrency? {
