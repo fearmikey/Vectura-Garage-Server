@@ -13,6 +13,10 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   Settings › Connect a phone or on your Backups page. It needs a version of Vectura Garage that can show several garages; older versions
   keep syncing your private garage with it. App passwords you already have don't change. Household viewers can sync that household but
   not change it. Removing a member, or disconnecting their phones, stops the household on their phones without touching their own garage.
+- **Receipts on fill-ups** (Garage DB v54, `fuel_records.attachments` and `lubeLoggerFileLocations`; `/info` feature `fuelAttachments`;
+  Vectura Garage discussion #191). Photos and PDFs attached to a fill-up in the app show under it on the fuel tab, and the fill-up form can
+  add and remove them, as on service records. They are in backups and go along when a vehicle is moved or copied. Phones on an older app keep
+  syncing and never remove a receipt. Bundles schema 54 (MAX_KNOWN 54).
 - **Tire pressure check** (Garage DB v53, `maintenance_records.tirePressureFront` and `tirePressureRear`; `/info` feature `measuredTirePressure`;
   Vectura Garage discussion #188). The schedule has a monthly "Tire Pressure Check" for every vehicle, as in the app. It never alerts
   until it has been logged once, and it is hidden on a vehicle that has its own tire pressure interval. The service form has optional
@@ -25,6 +29,11 @@ All notable changes to Vectura Garage Server are recorded here. The format follo
   trend chart has a tank choice, and the fuel tab has the cost of both fuels per mile or km. The fill-up form has a tank choice, and the fuel
   log CSV a `tank` column. Nothing records which fuel you were driving on, so a tank's figures look better than they are when you
   use both between fill-ups; the page says so. Vehicles with one tank don't change. Bundles schema 52 (MAX_KNOWN 52).
+
+### Changed
+
+- **Your own specs under Manufacturing**: the app can now add specs to its Manufacturing group (Vectura Garage#198). The Specs tab and the
+  specs form show them under "Manufacturing" instead of "Other specs".
 
 ### Fixed
 

@@ -89,7 +89,7 @@ Rules:
 
 `customSpecs` is a JSON list of `{"label", "value", "group"?, "subgroup"?}`. No schema change or `/info` feature:
 
-- **`group`** is a fixed, untranslated key (`engine`, `wheels`, `battery`, `electrical`, `weights`, `body`, `other`) or
+- **`group`** is a fixed, untranslated key (`engine`, `wheels`, `battery`, `electrical`, `weights`, `body`, `manufacturing`, `other`) or
   `custom:<name>` for a group the user made, so a group named "engine" is `custom:engine` and never the fixed one. Missing,
   blank or unknown: shown under "Other specs" (the app first tries the group of a preset with that label). Unknown keys are kept.
 - **`subgroup`** is the user's text, left out when empty. The same label may appear in several subgroups.
@@ -100,7 +100,8 @@ Rules:
   row keeps every key it had. Unchanged rows, and a form saved unchanged, stay byte for byte.
 - **Older versions** don't fail on the new values and show such rows under "Other specs". An older app (up to 1.8.0) keeps `group`
   but drops `subgroup` from every row when that vehicle's specs are saved on it. An older server (up to 1.4.2) keeps both on rows
-  it doesn't touch, and drops `subgroup` from a row whose value is changed there.
+  it doesn't touch, and drops `subgroup` from a row whose value is changed there. `manufacturing` is newer than the other fixed keys
+  (Vectura Garage#198): an app up to 1.9.0 and a server up to 1.7.0 show those rows under "Other specs" and keep the key.
 
 ## 4. Room migration 39 → 40 (app)
 
@@ -207,7 +208,7 @@ and an **app password** (same check as `/dav/`, rate-limited per IP). Every requ
 
 **Additive v1 changes (Dec 2026).** All optional, so the first sync client keeps working:
 `/info` gains `retentionDays`, `features` (`massDeleteGuard`, `match`, `retention`, later
-`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank`, `measuredTirePressure` and `garages`) and
+`appearance`, `settings`, `customTasks`, `recurringCosts`, `missedFuelUp`, `fuelNotes`, `modPartNumber`, `customDocumentAttachments`, `fuelOdometerSource`, `maintenanceShop`, `batteryVoltageTable`, `secondFuelTank`, `measuredTirePressure`, `fuelAttachments` and `garages`) and
 `massDeleteGuard {minDeletes, maxFraction, confirmField}`; `/push` accepts `confirmDeletes: true`
 (or header `X-Garage-Confirm-Deletes: true`) and can answer **409** with
 `{error: "mass_delete", message, deletes, liveRecords, minDeletes}` (section 9); `/match` is new.
@@ -414,6 +415,20 @@ is treated as not set up. A charging session keeps only its start and end %, nev
   stored but not shown until a phone is on v53.
 - **A phone updating from v52 to v53** resets its cursor to 0 and pulls everything once, as from v51 to v52.
 - Dedupe's service fingerprint leaves the pressures out, so v52 and v53 copies of a record still match on a first sync.
+
+**Receipts on fill-ups (additive, Dec 2026, feature `fuelAttachments`; Vectura Garage discussion #191).** Garage DB v54 adds
+`fuel_records.attachments` and `fuel_records.lubeLoggerFileLocations` (`TEXT NOT NULL DEFAULT '[]'`), with the format and meaning they have in
+`maintenance_records`: the attached files (`[{"filename", "name", "lubeLoggerLocation"}]`) and the LubeLogger files the app already mirrored.
+
+- **Files** travel like every other attachment. The file sweep, backups and moving or copying a vehicle look at `attachments` in any table.
+- **In the browser** the fuel tab shows the receipts and the fill-up form adds and removes them. An unchanged save adds nothing to records that
+  don't have the field.
+- **Old app, new server:** a v53 phone pushes without the fields; absent fields are kept.
+- **New app, old server:** the store is schema-agnostic, so older servers store and serve the fields and files but don't show them.
+- **Snapshot:** while the newest phone reports schema 53, the snapshot is built without the columns, so a receipt added in the browser is
+  stored but not shown until a phone is on v54.
+- **A phone updating from v53 to v54** resets its cursor to 0 and pulls everything once, as from v52 to v53.
+- Dedupe's fill-up fingerprint leaves the receipts out, so v53 and v54 copies of a record still match on a first sync.
 
 **Appearance (additive, Dec 2026, feature `appearance`).** So the web pages can match the app's
 accent color, including wallpaper (Material You) colors, the app sends its **resolved** color

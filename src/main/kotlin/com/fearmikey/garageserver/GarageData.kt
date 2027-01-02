@@ -70,6 +70,8 @@ data class FuelRecord(
     val odometerEstimated: Boolean = false,
     /** Which tank was filled (Garage v52+, Tanks.kt): 1 or 2, or 0 when not recorded (the main tank). */
     val tank: Int = Tanks.UNSET,
+    /** Receipt photos and PDFs (Garage v54+, app discussion #191). */
+    val attachments: List<Attachment> = emptyList(),
 )
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.missedFuelUp (Garage v45). */
@@ -77,6 +79,9 @@ const val MISSED_FUEL_UP_FEATURE = "missedFuelUp"
 
 /** `/api/sync/v1/info` feature: the server understands fuel_records.notes (Garage v46). */
 const val FUEL_NOTES_FEATURE = "fuelNotes"
+
+/** `/api/sync/v1/info` feature: the server shows and edits fuel_records.attachments (Garage v54, app discussion #191). */
+const val FUEL_ATTACHMENTS_FEATURE = "fuelAttachments"
 
 /** `/api/sync/v1/info` feature: the server understands maintenance_records.shop (Garage v50, app discussion #131). */
 const val MAINTENANCE_SHOP_FEATURE = "maintenanceShop"
@@ -222,6 +227,7 @@ class GarageData(private val dir: File) : AutoCloseable {
                 notes = r.str("notes")?.trim().orEmpty(),
                 odometerEstimated = FuelOdometer.isEstimate(r.str(FuelOdometer.COLUMN)),
                 tank = r.long(Tanks.COLUMN)?.toInt() ?: Tanks.UNSET,
+                attachments = parseAttachments(r.str("attachments"), null),
             )
         }
 

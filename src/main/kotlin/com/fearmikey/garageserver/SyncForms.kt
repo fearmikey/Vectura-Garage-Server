@@ -104,6 +104,8 @@ data class EditForm(
                     stored != null && remove.isEmpty() && added.isEmpty() -> out[f.column] = stored
                     // An older app's record saved unchanged keeps having no list (nothing is converted behind the user's back).
                     legacy != null && remove.isEmpty() && added.isEmpty() -> {}
+                    // Nor does a record whose app didn't know the list yet (a v53 fill-up).
+                    old != null && stored == null && added.isEmpty() && f.legacyFile == null -> {}
                     else -> {
                         out[f.column] = JsonPrimitive(mergeAttachments(stored ?: legacy?.let(::JsonPrimitive), remove, added).toString())
                         // Removing the old single file here removes it for phones still on the older app too.
@@ -209,7 +211,7 @@ data class EditForm(
     }
 }
 
-/** Service attachments JSON (`[{"filename", "name", "lubeLoggerLocation"}]`) minus removed files, plus uploads. */
+/** Service and fill-up attachments JSON (`[{"filename", "name", "lubeLoggerLocation"}]`) minus removed files, plus uploads. */
 internal fun mergeAttachments(old: JsonElement?, remove: Set<String>, uploads: List<Upload>): JsonArray {
     val existing = when {
         old is JsonArray -> old
@@ -447,6 +449,7 @@ val EDIT_FORMS: Map<String, EditForm> = listOf(
             EditField("gallons", "Fuel", FieldKind.VOLUME, required = true), money("totalCost", "Total cost", required = true),
             bool("isFullTank", "Filled the tank", defaultOn = true), bool("missedFuelUp", "Missed a fill-up before this one"), select("fuelGrade", "Grade", FUEL_GRADES, required = false),
             long("notes", "Notes"),
+            EditField("attachments", "Receipts and photos", FieldKind.ATTACHMENTS, section = "Attachments"),
         ),
         tab = "fuel",
     ),

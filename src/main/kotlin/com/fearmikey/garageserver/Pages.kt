@@ -803,19 +803,25 @@ private fun FlowContent.recordCard(r: ServiceRecord, units: Units, ed: EditCtx? 
             if (r.attachments.isNotEmpty()) span { icon("file", "icon sm"); +"${r.attachments.size} file${if (r.attachments.size == 1) "" else "s"}" }
         }
         if (r.description.isNotBlank()) p("record-desc") { +r.description }
-        if (r.attachments.isNotEmpty()) div("attachments") {
-            for (att in r.attachments) {
-                if (att.isImage) {
-                    a(ImageLinks.original(att.file), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; photo(att.file, att.label, PhotoSlot.THUMB) }
-                } else {
-                    a(garageHref("/files/${att.file}"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +att.label }
-                }
-            }
-        }
+        recordAttachments(r.attachments)
     }
     div("record-end") {
         if (r.cost > 0) div("record-cost") { +units.money(r.cost) } else div("record-cost none") { attributes["aria-label"] = "No cost"; +"–" }
         rowEditButtons(ed, "maintenance_records", r.id, r.task.ifBlank { "service record" })
+    }
+}
+
+/** Receipts of a service record or fill-up: photos as thumbnails, PDFs and other files as named chips. */
+private fun FlowContent.recordAttachments(list: List<Attachment>) {
+    if (list.isEmpty()) return
+    div("attachments") {
+        for (att in list) {
+            if (att.isImage) {
+                a(ImageLinks.original(att.file), classes = "thumb") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; attributes["title"] = att.label; photo(att.file, att.label, PhotoSlot.THUMB) }
+            } else {
+                a(garageHref("/files/${att.file}"), classes = "filechip state") { attributes["target"] = "_blank"; attributes["rel"] = "noopener"; icon("file", "icon sm"); +att.label }
+            }
+        }
     }
 }
 
@@ -913,6 +919,7 @@ private fun FlowContent.fuelTab(v: Vehicle, fuel: List<FuelRecord>, economy: Lis
                             if (r.notes.isNotEmpty()) div("muted small fuel-notes") { +r.notes }
                             // Phones hide the odometer column; an estimate is worth saying there too.
                             if (r.odometerEstimated) div("muted small show-sm") { +"${FuelOdometer.reading(units, r.miles, true)} (${FuelOdometer.LABEL})" }
+                            recordAttachments(r.attachments)
                         }
                         td("hide-sm") {
                             +FuelOdometer.reading(units, r.miles, r.odometerEstimated)
